@@ -230,9 +230,9 @@ const PlanetViolet: React.FC<{ onViolet: () => void; compact: boolean }> = ({ on
         <mesh material={m.ring2}><ringGeometry args={[R * 1.78, R * 1.8, 128]} /></mesh>
       </group>
       <Clouds R={R} mat={m.cloud} />
-      {/* Violet stands on top and waves */}
-      <group position={[0, R - 0.08, 0.25]} scale={0.95}>
-        <Scientist look={VIOLET_LOOK} wave happy={happy}
+      {/* Violet sits on top of her planet, legs dangling over the front, and waves */}
+      <group position={[0, Math.cos(0.32) * R - 0.04, Math.sin(0.32) * R]} rotation={[0.32, 0, 0]} scale={1.05}>
+        <Scientist look={VIOLET_LOOK} wave sit happy={happy}
           onClick={(e: any) => { e.stopPropagation(); happy.current++; onViolet(); }}
           onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
           onPointerOut={() => { document.body.style.cursor = ''; }} />
@@ -272,6 +272,7 @@ export default function HeroScene({ onGo, onViolet }: { onGo: (p: Portal) => voi
       <directionalLight position={[5, 9, 6]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]} color="#fff1e0" />
       <pointLight position={[-7, 2, 3]} intensity={60} color="#ff5fa2" distance={18} />
       <pointLight position={[7, -1, 3]} intensity={60} color="#46c2ff" distance={18} />
+      <pointLight position={[0, 2.4, 5.5]} intensity={22} distance={8.5} color="#fff0e2" />
       <Suspense fallback={null}>
         <Environment resolution={256} frames={1}>
           <Lightformer intensity={1.4} color="#ffffff" position={[0, 5, -5]} scale={[12, 3, 1]} />

@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
+const Portrait = import.meta.env.DEV ? lazy(() => import('./three/Portrait')) : null;
 import { usePath, metaFor, SITE } from './router';
 import { Nav, Footer, Toasts } from './ui';
 import Home from './pages/Home';
@@ -11,6 +12,7 @@ import PlayPage from './pages/Play';
 import LabPage from './pages/Lab';
 
 function Page({ path }: { path: string }) {
+  if (Portrait && path === '/__violet/') return <Suspense fallback={null}><Portrait /></Suspense>;
   if (path === '/') return <Home />;
   if (path === '/play/') return <PlayPage />;
   if (path === '/lab/') return <LabPage />;

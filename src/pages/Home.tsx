@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, navigate } from '../router';
-import { SectionHead, VideoCard, VideoPlayer, Tilt, Sticker, RankBar } from '../ui';
+import { SectionHead, VideoCard, VideoPlayer, Tilt, Sticker, RankBar, VioletFace } from '../ui';
 import { EXPERIMENTS, bySlug, type Experiment, thumb } from '../data/videos';
 import { SCIENCE_NODES } from '../data/scienceData';
 import { soundFx, bgMusic } from '../utils/audio';
@@ -55,7 +55,7 @@ export default function Home() {
         {/* Violet's speech bubble */}
         <div className="absolute left-1/2 -translate-x-1/2 bottom-28 sm:bottom-32 w-[min(92vw,520px)]">
           <button key={fact} onClick={onViolet} className="pop-in w-full text-left flex items-center gap-3 bg-white text-grape rounded-3xl px-4 py-3 shadow-[0_6px_0_#d9c9ff,0_20px_40px_-15px_rgba(0,0,0,.6)]">
-            <span className="w-11 h-11 shrink-0 rounded-2xl grid place-items-center text-2xl bg-gradient-to-br from-candy to-violet">👩🏽‍🔬</span>
+            <VioletFace size={48} />
             <span><span className="block font-display text-[11px] tracking-widest text-candy uppercase">Violet says</span><span className="font-semibold leading-snug">{FACTS[fact]}</span></span>
           </button>
         </div>

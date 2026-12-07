@@ -5,7 +5,7 @@ import { INGREDIENTS, REACTIONS, findReaction, blend, type Reaction } from '../d
 import type { Fx, Pour } from '../three/LabScene';
 import { soundFx } from '../utils/audio';
 import { addOnce, addStars, useProgress } from '../store/progress';
-import { toast, Sticker } from '../ui';
+import { toast, Sticker, VioletFace } from '../ui';
 
 const LabScene = lazy(() => import('../three/LabScene'));
 const MAX = 6;
@@ -134,7 +134,7 @@ export default function Lab() {
         {result?.kind === 'boom' && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[200px] sm:bottom-[190px] w-[min(92vw,500px)] boom-note">
             <div className="card-solid p-4 text-grape flex gap-3 items-start">
-              <span className="text-3xl">👩🏾‍🔬</span>
+              <VioletFace size={52} />
               <p className="text-[15px] leading-snug"><b className="font-display">Violet:</b> Whoa, KABOOM! That’s why real scientists never mix random chemicals. Follow a recipe, wear goggles, and always ask a grown-up! Press <b>Empty</b> and try a real recipe.</p>
             </div>
           </div>

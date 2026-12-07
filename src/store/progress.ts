@@ -6,12 +6,16 @@ export type Look = {
   name: string;
   skin: string;
   hair: string;
-  hairStyle: 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz';
+  hairStyle: 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz' | 'curlyback';
   coat: string;
   shirt: string;
   goggles: 'none' | 'round' | 'lab' | 'star';
   hat: 'none' | 'beanie' | 'helmet' | 'crown' | 'cap';
   pet: 'none' | 'robot' | 'dino' | 'cat' | 'alien';
+  tips?: string; // lighter color at the ends of the hair
+  earrings?: boolean;
+  logo?: boolean; // science print on the lab coat
+  face?: 'smile' | 'smirk';
 };
 
 export type Progress = {

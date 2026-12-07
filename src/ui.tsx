@@ -237,3 +237,9 @@ export const RankBar: React.FC = () => {
 export const Sticker: React.FC<{ children: React.ReactNode; color?: string; rotate?: number; className?: string }> = ({ children, color = '#ffd23f', rotate = -6, className = '' }) => (
   <span className={`inline-flex items-center gap-1 font-display text-sm px-3 py-1.5 rounded-xl text-grape ${className}`} style={{ background: color, transform: `rotate(${rotate}deg)`, boxShadow: '0 4px 0 rgba(0,0,0,.2), 0 0 0 3px #fff' }}>{children}</span>
 );
+
+// Violet's cartoon portrait (rendered from her 3D character) for speech bubbles across the site
+export const VioletFace: React.FC<{ size?: number; className?: string }> = ({ size = 44, className = '' }) => (
+  <img src="/violet.png" alt="Violet" width={size} height={size} loading="lazy" decoding="async"
+    className={`shrink-0 rounded-full bg-gradient-to-br from-sun via-peach to-candy shadow-[0_3px_0_rgba(0,0,0,.18)] ring-2 ring-white ${className}`} style={{ width: size, height: size }} />
+);

@@ -6,7 +6,7 @@ import { ZONES, itemId, TOTAL_ITEMS, isLocked, LOCKS, SKINS, HAIRS, COATS, SHIRT
 import { bySlug } from '../data/videos';
 import type { Input, GameEvents } from '../three/Island';
 import { soundFx } from '../utils/audio';
-import { toast, RankBar } from '../ui';
+import { toast, RankBar, VioletFace } from '../ui';
 
 const IslandGame = lazy(() => import('../three/Island'));
 const CreatorStage = lazy(() => import('../three/Island').then((m) => ({ default: m.CreatorStage })));
@@ -102,7 +102,7 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
           ))}</div>
           <div className="mt-3 flex-1 min-h-0 overflow-y-auto pr-1">
             {tab === 'skin' && <Swatches list={SKINS} value={look.skin} field="skin" />}
-            {tab === 'hair' && <div className="space-y-4"><Swatches list={HAIRS} value={look.hair} field="hair" /><Choices list={HAIR_STYLES} value={look.hairStyle} field="hairStyle" names={{ puffs: 'Puffs', curls: 'Curls', bob: 'Bob', spiky: 'Spiky', bun: 'Bun', buzz: 'Buzz' }} /></div>}
+            {tab === 'hair' && <div className="space-y-4"><Swatches list={HAIRS} value={look.hair} field="hair" /><Choices list={HAIR_STYLES} value={look.hairStyle} field="hairStyle" names={{ curlyback: 'Curly halo', puffs: 'Puffs', curls: 'Curls', bob: 'Bob', spiky: 'Spiky', bun: 'Bun', buzz: 'Buzz' }} /></div>}
             {tab === 'outfit' && <div className="space-y-3"><div className="text-sm font-semibold">Lab coat</div><Swatches list={COATS} value={look.coat} field="coat" /><div className="text-sm font-semibold">Shirt</div><Swatches list={SHIRTS} value={look.shirt} field="shirt" /></div>}
             {tab === 'goggles' && <Choices list={GOGGLES} value={look.goggles} field="goggles" names={{ none: 'None', round: 'Round', lab: 'Lab', star: 'Star ⭐' }} />}
             {tab === 'hat' && <Choices list={HATS} value={look.hat} field="hat" names={{ none: 'None', beanie: 'Beanie', cap: 'Cap', helmet: 'Space helmet', crown: 'Crown 👑' }} />}
@@ -245,7 +245,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
 
 const Bubble: React.FC<{ children: React.ReactNode; who?: string }> = ({ children, who = 'Violet' }) => (
   <div className="card-solid text-grape p-4 sm:p-5 pop-in">
-    <div className="flex gap-3 items-start"><span className="text-3xl shrink-0">👩🏾‍🔬</span><div className="min-w-0"><div className="font-display text-candy text-sm">{who}</div>{children}</div></div>
+    <div className="flex gap-3 items-start"><VioletFace size={52} /><div className="min-w-0"><div className="font-display text-candy text-sm">{who}</div>{children}</div></div>
   </div>
 );
 

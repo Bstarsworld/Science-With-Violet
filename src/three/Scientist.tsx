@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { useFrame, type ThreeElements } from '@react-three/fiber';
 import type { Look } from '../store/progress';
 
+// matched to the real Violet: warm brown skin, dark curls with golden-brown ends, royal blue shirt
 export const VIOLET_LOOK: Look = {
-  name: 'Violet', skin: '#d49b6a', hair: '#22130c', hairStyle: 'puffs', coat: '#ffffff', shirt: '#ff5fa2',
-  goggles: 'lab', hat: 'none', pet: 'none',
+  name: 'Violet', skin: '#a86c48', hair: '#2e1d0e', tips: '#8a6a3a', hairStyle: 'curlyback', coat: '#ffffff', shirt: '#2f5bd8',
+  goggles: 'none', hat: 'none', pet: 'none', earrings: true, logo: true, face: 'smirk',
 };
 
 const soft = (color: string, rough = 0.55, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) =>
@@ -17,24 +18,27 @@ type Props = {
   walk?: React.MutableRefObject<number>; // 0..1 walking speed, read every frame
   wave?: boolean;
   happy?: React.MutableRefObject<number>; // bump this to make them jump for joy
+  sit?: boolean; // sitting with legs out (Violet on her planet)
   onClick?: (e: any) => void;
   onPointerOver?: (e: any) => void;
   onPointerOut?: (e: any) => void;
 } & Omit<ThreeElements['group'], 'onClick' | 'onPointerOver' | 'onPointerOut'>;
 
-export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, ...group }) => {
+export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...group }) => {
   const m = useMemo(() => ({
-    skin: soft(look.skin, 0.6),
-    hair: soft(look.hair, 0.85),
+    skin: soft(look.skin, 0.55, { sheen: 0.12 }),
+    hair: soft(look.hair, 0.75, { sheen: 0.6, sheenRoughness: 0.45, sheenColor: new THREE.Color(look.tips || '#5a3a1a') }),
+    brow: soft(look.hair, 0.8, { sheen: 0 }),
+    stud: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0.3, clearcoat: 1, emissive: '#bfe9ff', emissiveIntensity: 0.5 }),
     coat: soft(look.coat, 0.6),
     shirt: soft(look.shirt, 0.5),
     pants: soft('#3a2a78', 0.7),
     shoe: soft('#ffffff', 0.3, { clearcoat: 1, clearcoatRoughness: 0.15 }),
     sole: soft('#ff5fa2', 0.4),
-    eye: new THREE.MeshPhysicalMaterial({ color: '#1a0f0a', roughness: 0.15, clearcoat: 1 }),
+    eye: new THREE.MeshPhysicalMaterial({ color: '#2a160b', roughness: 0.15, clearcoat: 1 }),
     white: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-    cheek: new THREE.MeshBasicMaterial({ color: '#ff6b8f', transparent: true, opacity: 0.45, depthWrite: false }),
-    mouth: new THREE.MeshBasicMaterial({ color: '#a3194f' }),
+    cheek: new THREE.MeshBasicMaterial({ color: '#ff6b8f', transparent: true, opacity: look.face === 'smirk' ? 0.22 : 0.45, depthWrite: false }),
+    mouth: new THREE.MeshBasicMaterial({ color: look.face === 'smirk' ? '#7a2a34' : '#a3194f' }),
     lens: new THREE.MeshPhysicalMaterial({ color: '#b6ecff', roughness: 0.05, transmission: 0.6, thickness: 0.2, transparent: true, opacity: 0.55, clearcoat: 1 }),
     rim: soft(look.goggles === 'star' ? '#ffd23f' : '#ff5fa2', 0.3, { clearcoat: 1 }),
     band: soft('#2a1166', 0.6),
@@ -64,10 +68,13 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, ...group }
     jump.current = Math.max(0, jump.current - dt * 1.6);
     const j = Math.sin(jump.current * Math.PI) * 0.6;
     if (body.current) {
-      body.current.position.y = Math.abs(Math.sin(phase.current)) * 0.08 * s + Math.sin(t * 2) * 0.02 * (1 - s) + j;
+      body.current.position.y = (sit ? -0.5 : 0) + Math.abs(Math.sin(phase.current)) * 0.08 * s + Math.sin(t * 2) * 0.02 * (1 - s) + j;
       body.current.rotation.z = Math.sin(phase.current) * 0.04 * s;
     }
-    if (legL.current && legR.current) { legL.current.rotation.x = sw * 0.7; legR.current.rotation.x = -sw * 0.7; }
+    if (legL.current && legR.current) {
+      if (sit) { legL.current.rotation.set(-1.2 + Math.sin(t * 2.2) * 0.16, 0, -0.12); legR.current.rotation.set(-1.2 + Math.sin(t * 2.2 + 1.8) * 0.16, 0, 0.12); }
+      else { legL.current.rotation.x = sw * 0.7; legR.current.rotation.x = -sw * 0.7; }
+    }
     if (armL.current) { armL.current.rotation.x = -sw * 0.8; armL.current.rotation.z = 0.12 + j * 1.5; }
     if (armR.current) {
       if (wave && s < 0.1) { armR.current.rotation.z = -2.3 + Math.sin(t * 7) * 0.35; armR.current.rotation.x = 0; }
@@ -93,7 +100,9 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, ...group }
         ))}
         {/* lab coat + shirt */}
         <mesh geometry={coatLong} material={m.coat} position={[0, 1.02, 0]} castShadow />
-        <mesh material={m.shirt} position={[0, 1.3, 0.3]} rotation={[0.25, 0, 0]} scale={[1, 1.25, 0.5]}><coneGeometry args={[0.2, 0.42, 3]} /></mesh>
+        <mesh material={m.shirt} position={[0, 1.33, 0.33]} rotation={[0.25, 0, Math.PI]} scale={[1.15, 1.1, 0.45]}><coneGeometry args={[0.2, 0.4, 3]} /></mesh>
+        {[-1, 1].map((sx) => <mesh key={'c' + sx} material={m.coat} position={[sx * 0.15, 1.47, 0.27]} rotation={[0.5, sx * 0.5, sx * 0.55]} scale={[1, 1, 0.3]}><coneGeometry args={[0.15, 0.3, 3]} /></mesh>)}
+        {look.logo && <CoatLogo />}
         {[0.98, 0.78].map((y) => <mesh key={y} material={m.button} position={[0, y, 0.47]}><sphereGeometry args={[0.045, 12, 10]} /></mesh>)}
         <mesh material={m.coat} position={[0.27, 0.82, 0.44]} rotation={[0.25, 0.4, 0]} scale={[1, 0.8, 0.25]}><boxGeometry args={[0.2, 0.18, 0.1]} /></mesh>
         <mesh material={m.rim} position={[0.27, 0.93, 0.45]} rotation={[0.25, 0.4, 0]}><capsuleGeometry args={[0.015, 0.12, 4, 8]} /></mesh>
@@ -117,9 +126,17 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, ...group }
             ))}
           </group>
           {[-1, 1].map((sx) => <mesh key={sx} material={m.cheek} position={[sx * 0.33, -0.15, 0.47]} rotation={[0, sx * 0.55, 0]}><circleGeometry args={[0.085, 20]} /></mesh>)}
-          <mesh material={m.mouth} position={[0, -0.2, 0.53]} rotation={[0, 0, Math.PI]}><torusGeometry args={[0.09, 0.022, 8, 20, Math.PI]} /></mesh>
+          {look.face === 'smirk'
+            ? <mesh material={m.mouth} position={[0.03, -0.21, 0.535]} rotation={[0, 0.05, Math.PI + 0.22]}><torusGeometry args={[0.075, 0.022, 8, 20, Math.PI * 0.8]} /></mesh>
+            : <mesh material={m.mouth} position={[0, -0.2, 0.53]} rotation={[0, 0, Math.PI]}><torusGeometry args={[0.09, 0.022, 8, 20, Math.PI]} /></mesh>}
+          {/* eyebrows: one raised for Violet's famous "really?" look */}
+          {[-1, 1].map((sx) => { const up = look.face === 'smirk' && sx < 0; return (
+            <mesh key={'b' + sx} material={m.brow} position={[sx * 0.2, up ? 0.215 : 0.175, 0.525]} rotation={[0, sx * 0.3, Math.PI / 2 + (up ? 0.22 : -sx * 0.12)]}><capsuleGeometry args={[0.024, 0.11, 4, 8]} /></mesh>
+          ); })}
+          {look.earrings && [-1, 1].map((sx) => <mesh key={'e' + sx} material={m.stud} position={[sx * 0.61, -0.13, 0.04]}><icosahedronGeometry args={[0.035, 0]} /></mesh>)}
           <mesh material={m.skin} position={[0, -0.07, 0.58]}><sphereGeometry args={[0.045, 12, 10]} /></mesh>
           {/* hair */}
+          {look.hairStyle === 'curlyback' && <CurlyHalo hair={look.hair} tips={look.tips || look.hair} mat={m.hair} />}
           {hair.map(([x, y, z, r, sy = 1], i) => (
             <mesh key={i} material={m.hair} position={[x, y, z]} scale={[1, sy, 1]} castShadow><sphereGeometry args={[r, 20, 16]} /></mesh>
           ))}
@@ -151,12 +168,80 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, ...group }
 // [x, y, z, radius, scaleY] relative to the head center
 type H = [number, number, number, number, number?];
 const HAIR: Record<Look['hairStyle'], H[]> = {
+  curlyback: [],
   puffs: [[0, 0.42, -0.08, 0.5], [-0.42, 0.25, -0.05, 0.36], [0.42, 0.25, -0.05, 0.36], [0, 0.12, -0.42, 0.46], [-0.36, -0.08, -0.3, 0.32], [0.36, -0.08, -0.3, 0.32], [-0.48, -0.25, -0.05, 0.25], [0.48, -0.25, -0.05, 0.25], [-0.22, 0.5, 0.18, 0.26], [0.22, 0.5, 0.18, 0.26]],
   curls: [[0, 0.38, -0.05, 0.42], [-0.35, 0.3, 0.05, 0.25], [0.35, 0.3, 0.05, 0.25], [-0.15, 0.48, 0.25, 0.2], [0.15, 0.48, 0.25, 0.2], [0, 0.15, -0.4, 0.38], [-0.4, 0.05, -0.25, 0.24], [0.4, 0.05, -0.25, 0.24]],
   bob: [[0, 0.12, -0.06, 0.64, 0.95], [-0.42, -0.2, 0.02, 0.28, 1.3], [0.42, -0.2, 0.02, 0.28, 1.3], [0, 0.35, 0.28, 0.36, 0.45]],
   spiky: [[0, 0.3, -0.05, 0.56, 0.7], [-0.25, 0.62, 0.1, 0.16, 1.8], [0, 0.7, 0.05, 0.17, 1.9], [0.25, 0.62, 0.1, 0.16, 1.8], [0.12, 0.6, -0.25, 0.16, 1.7], [-0.12, 0.6, -0.25, 0.16, 1.7]],
   bun: [[0, 0.2, -0.06, 0.6, 0.85], [0, 0.72, -0.18, 0.28], [0, 0.4, 0.3, 0.33, 0.45]],
   buzz: [[0, 0.12, -0.04, 0.6, 0.92]],
+};
+
+// Violet's hair: smoothed back on top, a halo of springy curls around the sides and back, ears peeking through.
+function seeded(n: number) { let x = n; return () => { x = (x * 16807) % 2147483647; return (x - 1) / 2147483646; }; }
+const CURLS = (() => {
+  const rnd = seeded(11); const out: { p: [number, number, number]; r: number; k: number; rot: [number, number, number] }[] = [];
+  for (let i = 0; i < 400 && out.length < 190; i++) {
+    const a = (rnd() * 2 - 1) * 1.85; // around the head, 0 = back
+    const y = 0.32 - rnd() * 0.85;
+    if (Math.abs(a) > 1.35 && y > -0.32 && y < 0.06) continue; // leave the ears showing
+    if (Math.abs(a) > 1.6 && y < -0.32) continue;
+    const flare = 0.58 + (0.32 - y) * 0.16 + rnd() * 0.1 + (Math.abs(a) > 1 ? 0.07 : 0);
+    out.push({ p: [Math.sin(a) * flare, y, -Math.cos(a) * flare - 0.04], r: 0.075 + rnd() * 0.06, k: rnd(), rot: [rnd() * 6, rnd() * 6, rnd() * 6] });
+  }
+  // a fluffy ridge of curls at the crown, behind the smooth top
+  for (let i = 0; i < 26; i++) { const a = (rnd() * 2 - 1) * 1.3; const fl = 0.5 + rnd() * 0.08; out.push({ p: [Math.sin(a) * fl, 0.4 + rnd() * 0.12, -Math.cos(a) * fl - 0.12], r: 0.08 + rnd() * 0.05, k: rnd() * 0.5, rot: [rnd() * 6, rnd() * 6, rnd() * 6] }); }
+  return out;
+})();
+const CurlyHalo: React.FC<{ hair: string; tips: string; mat: THREE.Material }> = ({ hair, tips, mat }) => {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const curlMat = useMemo(() => new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color(tips) }), [tips]);
+  React.useLayoutEffect(() => {
+    const im = ref.current; if (!im) return;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Color(hair), tip = new THREE.Color(tips);
+    CURLS.forEach((cu, i) => {
+      sc.setScalar(cu.r * 1.05); q.setFromEuler(new THREE.Euler(...cu.rot)); m4.compose(new THREE.Vector3(...cu.p), q, sc); im.setMatrixAt(i, m4);
+      c.copy(base).lerp(tip, Math.min(0.85, cu.k * cu.k * 0.7 + Math.max(0, -cu.p[1] - 0.1) * 0.5)); im.setColorAt(i, c);
+    });
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  }, [hair, tips]);
+  return (
+    <group>
+      {/* smooth top, combed back from the forehead */}
+      <mesh material={mat} position={[0, 0.1, -0.09]} scale={[1.02, 0.98, 1.02]} castShadow><sphereGeometry args={[0.6, 40, 28, 0, Math.PI * 2, 0, Math.PI * 0.5]} /></mesh>
+      <mesh material={mat} position={[0, 0.1, -0.09]} scale={[1.02, 1.1, 1.02]}><sphereGeometry args={[0.6, 40, 20, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.22]} /></mesh>
+      <instancedMesh ref={ref} args={[undefined, undefined, CURLS.length]} material={curlMat} castShadow>
+        <torusGeometry args={[0.75, 0.42, 8, 14]} />
+      </instancedMesh>
+    </group>
+  );
+};
+
+// the print on Violet's lab coat: a blue microscope and three test tubes
+let logoTex: THREE.CanvasTexture | null = null;
+function coatLogo() {
+  if (logoTex) return logoTex;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 192; const g = c.getContext('2d')!;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.fillStyle = '#2346c8'; g.strokeStyle = '#2346c8'; g.lineWidth = 12;
+  g.beginPath(); g.moveTo(40, 40); g.lineTo(80, 110); g.stroke(); // tube
+  g.beginPath(); g.arc(55, 120, 26, 0, Math.PI * 2); g.lineWidth = 9; g.stroke(); // lens
+  g.fillRect(30, 150, 80, 16); g.fillRect(88, 70, 14, 85); // base and arm
+  g.beginPath(); g.ellipse(46, 34, 16, 10, -0.9, 0, Math.PI * 2); g.fill();
+  const tubes = ['#e8343c', '#f2c11c', '#34b35a'];
+  tubes.forEach((col, i) => {
+    const x = 140 + i * 34;
+    g.fillStyle = col; g.fillRect(x - 9, 80, 18, 50);
+    g.strokeStyle = '#1b1b2a'; g.lineWidth = 5; g.strokeRect(x - 10, 46, 20, 86);
+    g.beginPath(); g.arc(x + 4, 30 - i * 4, 6, 0, Math.PI * 2); g.stroke();
+  });
+  g.fillStyle = '#1b1b2a'; g.fillRect(122, 132, 110, 10); g.fillRect(122, 162, 110, 8);
+  logoTex = new THREE.CanvasTexture(c); logoTex.colorSpace = THREE.SRGBColorSpace; logoTex.anisotropy = 4;
+  return logoTex;
+}
+const CoatLogo: React.FC = () => {
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: coatLogo(), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }), []);
+  return <mesh material={mat} position={[-0.2, 1.17, 0.422]} rotation={[-0.19, -0.45, 0]}><planeGeometry args={[0.26, 0.195]} /></mesh>;
 };
 
 const Pet: React.FC<{ kind: Look['pet'] }> = ({ kind }) => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from '../router';
-import { SectionHead, Tilt, Sticker } from '../ui';
+import { SectionHead, Tilt, Sticker, VioletFace } from '../ui';
 import { LEARN, SHOP, VISIT_LA, VISIT_USA, type Resource } from '../data/resources';
 import { PLAYLIST_URL, EPISODES } from '../data/videos';
 import { ExternalLink, ShieldCheck, Mail, Play } from 'lucide-react';
@@ -46,6 +46,7 @@ export const GrownUpsPage: React.FC = () => (
 
 export const AboutPage: React.FC = () => (
   <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-28 sm:pt-32">
+    <div className="flex mb-6"><VioletFace size={140} className="bob ring-4" /></div>
     <SectionHead as="h1" kicker="About the show" title={<>Hi, I&apos;m <span className="h-pop-pink h-pop">Violet!</span></>} text="I'm a young scientist from Los Angeles, and I love finding out why things happen. On my show, I do real experiments, go on science field trips, and ask the experts big questions." />
     <div className="mt-12 grid md:grid-cols-3 gap-5">
       {[['🧪', 'Real experiments', 'Foam towers, soda geysers, slime, clouds in a bottle and rockets. Everything you see really happened.'], ['🚗', 'Field trips', 'From the LA Auto Show to the Electrify Expo, Violet takes science out into the real world.'], ['🌍', 'A whole science world', 'Games, a potion lab, a story to explore and experiments to try at home, all on this site.']].map(([e, t, d]) => (
