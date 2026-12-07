@@ -1,0 +1,86 @@
+// The player's progress: their scientist, Science Stars, badges, story and lab discoveries.
+// Saved only on this device (localStorage). Nothing is sent anywhere.
+import { useSyncExternalStore } from 'react';
+
+export type Look = {
+  name: string;
+  skin: string;
+  hair: string;
+  hairStyle: 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz';
+  coat: string;
+  shirt: string;
+  goggles: 'none' | 'round' | 'lab' | 'star';
+  hat: 'none' | 'beanie' | 'helmet' | 'crown' | 'cap';
+  pet: 'none' | 'robot' | 'dino' | 'cat' | 'alien';
+};
+
+export type Progress = {
+  look: Look | null;
+  stars: number;
+  badges: string[];
+  found: string[]; // collectibles picked up in the world
+  quests: string[]; // finished quests
+  chapter: number;
+  reactions: string[]; // lab reactions discovered
+  unlocked: string[]; // costume items unlocked with stars
+  sound: boolean;
+};
+
+export const DEFAULT_LOOK: Look = {
+  name: 'Explorer', skin: '#c98d5e', hair: '#2b1a12', hairStyle: 'puffs', coat: '#ffffff', shirt: '#ff5fa2',
+  goggles: 'round', hat: 'none', pet: 'robot',
+};
+
+const KEY = 'swv-progress-v1';
+const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true };
+
+let state: Progress = BASE;
+let loaded = false;
+const listeners = new Set<() => void>();
+
+function load() {
+  if (loaded || typeof window === 'undefined') return;
+  loaded = true;
+  try {
+    const raw = window.localStorage.getItem(KEY);
+    if (raw) state = { ...BASE, ...JSON.parse(raw) };
+  } catch { /* private mode: play without saving */ }
+}
+
+function save() {
+  try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+}
+
+export function getProgress(): Progress { load(); return state; }
+
+export function setProgress(fn: (p: Progress) => Partial<Progress>) {
+  load();
+  state = { ...state, ...fn(state) };
+  save();
+  listeners.forEach((l) => l());
+}
+
+export function addStars(n: number) { setProgress((p) => ({ stars: p.stars + n })); }
+export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked'>(key: K, id: string): boolean {
+  if (getProgress()[key].includes(id)) return false;
+  setProgress((p) => ({ [key]: [...p[key], id] } as Partial<Progress>));
+  return true;
+}
+
+function subscribe(l: () => void) { listeners.add(l); return () => listeners.delete(l); }
+export function useProgress(): Progress {
+  return useSyncExternalStore(subscribe, getProgress, () => BASE);
+}
+
+// ranks a scientist climbs as they earn Science Stars
+export const RANKS = [
+  { at: 0, name: 'Curious Kid', emoji: '🐣' },
+  { at: 10, name: 'Junior Scientist', emoji: '🔬' },
+  { at: 40, name: 'Lab Assistant', emoji: '🧪' },
+  { at: 90, name: 'Field Explorer', emoji: '🧭' },
+  { at: 160, name: 'Inventor', emoji: '💡' },
+  { at: 260, name: 'Chief Scientist', emoji: '🏅' },
+  { at: 400, name: 'Cosmic Genius', emoji: '🌌' },
+];
+export const rankOf = (stars: number) => [...RANKS].reverse().find((r) => stars >= r.at)!;
+export const nextRank = (stars: number) => RANKS.find((r) => r.at > stars);

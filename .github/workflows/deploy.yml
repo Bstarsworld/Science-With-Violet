@@ -24,7 +24,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       # Use "npm ci" instead if your repo has a package-lock.json
       - name: Install dependencies
@@ -36,7 +36,7 @@ jobs:
       # Makes deep links work on refresh for single-page apps.
       # Harmless if your site is a single page.
       - name: Add SPA fallback
-        run: cp dist/index.html dist/404.html
+        run: test -f dist/404.html || cp dist/index.html dist/404.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

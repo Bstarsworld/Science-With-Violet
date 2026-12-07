@@ -1,0 +1,331 @@
+// Science Island: make your scientist, then explore the island in story mode. The 3D loads after the page shows.
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '../router';
+import { useProgress, setProgress, addOnce, addStars, DEFAULT_LOOK, rankOf, type Look } from '../store/progress';
+import { ZONES, itemId, TOTAL_ITEMS, isLocked, LOCKS, SKINS, HAIRS, COATS, SHIRTS, HAIR_STYLES, GOGGLES, HATS, PETS, sillyName, type Zone } from '../data/island';
+import { bySlug } from '../data/videos';
+import type { Input, GameEvents } from '../three/Island';
+import { soundFx } from '../utils/audio';
+import { toast, RankBar } from '../ui';
+
+const IslandGame = lazy(() => import('../three/Island'));
+const CreatorStage = lazy(() => import('../three/Island').then((m) => ({ default: m.CreatorStage })));
+
+type Mode = 'creator' | 'game';
+
+export default function Play() {
+  const p = useProgress();
+  const [mounted, setMounted] = useState(false);
+  const [mode, setMode] = useState<Mode>('creator');
+  useEffect(() => { setMounted(true); if (p.look) setMode('game'); }, []);
+  return (
+    <>
+      <section className="relative h-[100svh] min-h-[620px] w-full overflow-hidden select-none" aria-label="Science Island 3D game">
+        {!mounted ? <Loading /> : mode === 'creator'
+          ? <Creator initial={p.look || { ...DEFAULT_LOOK, name: sillyName() }} onDone={(look) => { setProgress(() => ({ look })); setMode('game'); soundFx.playFanfare?.(); }} />
+          : <Game onEdit={() => setMode('creator')} />}
+      </section>
+      <About />
+    </>
+  );
+}
+
+const Loading: React.FC = () => (
+  <div className="absolute inset-0 grid place-items-center text-center bg-gradient-to-b from-[#2a1166] to-night">
+    <div><div className="text-6xl animate-bounce">🏝️</div><div className="mt-3 font-display text-2xl text-white">Flying to Science Island…</div></div>
+  </div>
+);
+
+// ---------------- the scientist creator ----------------
+const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initial, onDone }) => {
+  const p = useProgress();
+  const [look, setLook] = useState<Look>(initial);
+  const [tab, setTab] = useState('skin');
+  const spin = useRef(0), bump = useRef(0);
+  const drag = useRef<number | null>(null);
+  const set = (patch: Partial<Look>) => { setLook((l) => ({ ...l, ...patch })); bump.current++; soundFx.playPop?.(1 + Math.random() * 0.4); };
+  const locked = (k: string) => isLocked(k, p.stars, p.chapter);
+  const randomize = () => {
+    const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+    const ok = <T extends string>(field: string, a: T[]) => pick(a.filter((v) => !locked(`${field}:${v}`)));
+    set({ skin: pick(SKINS), hair: pick(HAIRS), hairStyle: pick(HAIR_STYLES), coat: pick(COATS), shirt: pick(SHIRTS), goggles: ok('goggles', GOGGLES), hat: ok('hat', HATS), pet: ok('pet', PETS) });
+    spin.current += Math.PI * 2;
+  };
+  const TABS = [
+    { id: 'skin', label: 'Skin', emoji: '✋' }, { id: 'hair', label: 'Hair', emoji: '💇' }, { id: 'outfit', label: 'Outfit', emoji: '🥼' },
+    { id: 'goggles', label: 'Goggles', emoji: '🥽' }, { id: 'hat', label: 'Hats', emoji: '🎩' }, { id: 'pet', label: 'Buddy', emoji: '🤖' },
+  ];
+  const Swatches = ({ list, value, field }: { list: string[]; value: string; field: keyof Look }) => (
+    <div className="flex flex-wrap gap-2.5">{list.map((c) => (
+      <button key={c} aria-label={`${field} ${c}`} onClick={() => set({ [field]: c } as Partial<Look>)} className={`w-11 h-11 rounded-full transition hover:scale-110 ${value === c ? 'ring-4 ring-sun scale-110' : 'ring-2 ring-white/70'}`} style={{ background: c, boxShadow: '0 4px 0 rgba(0,0,0,.25)' }} />
+    ))}</div>
+  );
+  const Choices = <T extends string>({ list, value, field, names }: { list: T[]; value: T; field: 'hairStyle' | 'goggles' | 'hat' | 'pet'; names: Record<string, string> }) => (
+    <div className="grid grid-cols-3 gap-2">{list.map((v) => {
+      const key = `${field}:${v}`; const lk = locked(key); const l = LOCKS[key];
+      return (
+        <button key={v} disabled={lk} onClick={() => set({ [field]: v } as Partial<Look>)} className={`rounded-2xl px-2 py-2.5 font-display text-sm transition ${value === v ? 'bg-sun text-grape shadow-[0_4px_0_#c98a00]' : lk ? 'bg-[#ece6fb] text-grape/45' : 'bg-white text-grape shadow-[0_4px_0_#b9a3ff] hover:-translate-y-0.5'}`}>
+          {names[v] || v}
+          {lk && <div className="text-[11px] font-sans font-semibold mt-0.5">🔒 {l?.stars !== undefined ? `⭐ ${l.stars}` : 'Finish the story'}</div>}
+        </button>
+      );
+    })}</div>
+  );
+  return (
+    <div className="absolute inset-0 bg-gradient-to-b from-[#3a1890] via-[#5b2bd0] to-[#2a1166]">
+      <div className="absolute inset-0 opacity-40" style={{ background: 'radial-gradient(circle at 30% 45%, #ff9ad0 0%, transparent 45%), radial-gradient(circle at 75% 30%, #46c2ff 0%, transparent 40%)' }} />
+      <div className="relative h-full max-w-6xl mx-auto px-4 pt-20 sm:pt-24 pb-4 flex flex-col lg:flex-row gap-4 lg:gap-8">
+        {/* the 3D scientist */}
+        <div className="relative flex-1 min-h-[34vh] lg:min-h-0 cursor-grab active:cursor-grabbing"
+          onPointerDown={(e) => { drag.current = e.clientX; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); }}
+          onPointerMove={(e) => { if (drag.current !== null) { spin.current += (e.clientX - drag.current) * 0.012; drag.current = e.clientX; } }}
+          onPointerUp={() => { drag.current = null; }}>
+          <div className="absolute inset-0"><Suspense fallback={null}><CreatorStage look={look} spin={spin} bump={bump} /></Suspense></div>
+          <div className="absolute top-0 left-0">
+            <div className="kicker">Join the science team</div>
+            <div className="font-display text-3xl sm:text-5xl h-pop h-pop-sun leading-none mt-1">Make your scientist</div>
+          </div>
+          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 text-white/60 text-xs whitespace-nowrap">Drag to spin around</div>
+        </div>
+        {/* the controls */}
+        <div className="lg:w-[420px] card-solid !bg-white/95 text-grape p-4 sm:p-5 flex flex-col min-h-0 max-h-[52vh] lg:max-h-none">
+          <label className="block">
+            <span className="kicker !text-candy">Scientist name</span>
+            <div className="mt-1 flex gap-2">
+              <input value={look.name} maxLength={16} onChange={(e) => setLook({ ...look, name: e.target.value.replace(/[^\p{L}\p{N} .'-]/gu, '') })} className="flex-1 min-w-0 rounded-xl border-2 border-[#d9c9ff] px-3 py-2 font-display text-lg focus:outline-none focus:border-violet" />
+              <button className="btn btn-sky btn-sm" onClick={() => set({ name: sillyName() })} title="Silly name">🎲</button>
+            </div>
+            <span className="text-[11px] text-grape/60">Use a fun nickname, not your real name.</span>
+          </label>
+          <div className="mt-3 flex flex-wrap gap-1.5">{TABS.map((t) => (
+            <button key={t.id} onClick={() => { setTab(t.id); soundFx.playHover?.(); }} className={`shrink-0 rounded-xl px-3 py-1.5 text-sm font-display ${tab === t.id ? 'bg-violet text-white' : 'bg-[#f1ebff]'}`}>{t.emoji} {t.label}</button>
+          ))}</div>
+          <div className="mt-3 flex-1 min-h-0 overflow-y-auto pr-1">
+            {tab === 'skin' && <Swatches list={SKINS} value={look.skin} field="skin" />}
+            {tab === 'hair' && <div className="space-y-4"><Swatches list={HAIRS} value={look.hair} field="hair" /><Choices list={HAIR_STYLES} value={look.hairStyle} field="hairStyle" names={{ puffs: 'Puffs', curls: 'Curls', bob: 'Bob', spiky: 'Spiky', bun: 'Bun', buzz: 'Buzz' }} /></div>}
+            {tab === 'outfit' && <div className="space-y-3"><div className="text-sm font-semibold">Lab coat</div><Swatches list={COATS} value={look.coat} field="coat" /><div className="text-sm font-semibold">Shirt</div><Swatches list={SHIRTS} value={look.shirt} field="shirt" /></div>}
+            {tab === 'goggles' && <Choices list={GOGGLES} value={look.goggles} field="goggles" names={{ none: 'None', round: 'Round', lab: 'Lab', star: 'Star ⭐' }} />}
+            {tab === 'hat' && <Choices list={HATS} value={look.hat} field="hat" names={{ none: 'None', beanie: 'Beanie', cap: 'Cap', helmet: 'Space helmet', crown: 'Crown 👑' }} />}
+            {tab === 'pet' && <Choices list={PETS} value={look.pet} field="pet" names={{ none: 'None', robot: 'Robot 🤖', cat: 'Cat 🐱', dino: 'Dino 🦕', alien: 'Alien 👽' }} />}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button className="btn btn-white btn-sm" onClick={randomize}>🔀 Surprise me</button>
+            <button className="btn btn-sun flex-1" onClick={() => onDone({ ...look, name: look.name.trim() || 'Explorer' })}>🚀 Start the adventure</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ---------------- the game ----------------
+const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
+  const p = useProgress();
+  const look = p.look || DEFAULT_LOOK;
+  const input = useRef<Input>({ x: 0, y: 0, jump: false });
+  const hud = useRef<{ arrow: HTMLElement | null; dist: HTMLElement | null }>({ arrow: null, dist: null });
+  const happy = useRef(0);
+  const [near, setNear] = useState<string | null>(null);
+  const [intro, setIntro] = useState(() => p.quests.length === 0 && p.chapter === 0 && p.found.length === 0 ? 0 : -1);
+  const [finale, setFinale] = useState(false);
+  const [quizWrong, setQuizWrong] = useState<number | null>(null);
+  const [touch, setTouch] = useState(false);
+  useEffect(() => { setTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
+
+  const ev = useMemo<GameEvents>(() => ({
+    hud,
+    onNear: (s) => { setNear(s); setQuizWrong(null); if (s) soundFx.playHover?.(); },
+    onCollect: (id) => {
+      if (id.startsWith('daily-')) { if (addOnce('found', id)) { addStars(5); soundFx.playFanfare?.(); toast('Golden Star of the day! +5 Science Stars', '🌟'); } return; }
+      if (!addOnce('found', id)) return;
+      addStars(1); soundFx.playCollect?.();
+      const z = ZONES.find((x) => id.startsWith(x.id + '-'))!;
+      const got = z.items.filter((_, i) => p.found.includes(itemId(z, i)) || itemId(z, i) === id).length;
+      const all = z.items.every((_, i) => [...p.found, id].includes(itemId(z, i)));
+      toast(all ? `All ${z.item.plural} found! Go to the ${z.name} pad ${z.emoji}` : `Found a ${z.item.name}! ${got}/${z.items.length}`, z.emoji);
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [p.found]);
+
+  const done = ZONES.filter((z) => p.quests.includes(z.id)).length;
+  const next = ZONES.find((z) => !p.quests.includes(z.id));
+  const zone = ZONES.find((z) => z.id === near);
+  const zoneFound = (z: Zone) => z.items.filter((_, i) => p.found.includes(itemId(z, i))).length;
+
+  // finishing the story
+  useEffect(() => {
+    if (near === 'lab' && done === 5 && p.chapter < 1) {
+      setProgress(() => ({ chapter: 1 })); addOnce('badges', 'chapter-1'); addOnce('unlocked', 'hat:crown'); addStars(25);
+      happy.current++; soundFx.playFanfare?.(); setFinale(true);
+    } else if (near === 'lab') happy.current++;
+  }, [near]);
+
+  const answer = (z: Zone, i: number) => {
+    if (i === z.quiz.right) {
+      if (addOnce('quests', z.id)) { addStars(10); soundFx.playFanfare?.(); toast(`Power Crystal ${done + 1}/5! +10 Science Stars`, '💎'); }
+    } else { setQuizWrong(i); soundFx.playDrip?.(); }
+  };
+
+  let panel: React.ReactNode = null;
+  if (near === 'lab' && !finale) {
+    panel = <Bubble>{done < 5
+      ? <p className="text-[15px]">Hi <b>{look.name}</b>! The lab has <b>{done}/5</b> Power Crystals. Follow the arrow to <b>{next?.emoji} {next?.name}</b>!</p>
+      : <p className="text-[15px]">You saved my lab, <b>{look.name}</b>! 🎉 Chapter 2 is coming soon. Until then, find each day’s golden star and earn stars to unlock new costumes!</p>}</Bubble>;
+  } else if (zone) {
+    const f = zoneFound(zone); const qd = p.quests.includes(zone.id);
+    const vid = zone.video ? bySlug(zone.video) : null;
+    panel = (
+      <Bubble who={`Violet · ${zone.emoji} ${zone.name}`}>
+        {!qd && f < zone.items.length && <p className="text-[15px]">{zone.intro} <b>({f}/{zone.items.length} found)</b></p>}
+        {!qd && f >= zone.items.length && (
+          <div>
+            <p className="font-display text-lg leading-tight">{zone.quiz.q}</p>
+            <div className={`mt-2 grid gap-2 ${quizWrong !== null ? 'shake' : ''}`} key={quizWrong ?? 'q'}>
+              {zone.quiz.answers.map((a, i) => <button key={a} onClick={() => answer(zone, i)} className={`text-left rounded-xl px-3 py-2 font-semibold transition ${quizWrong === i ? 'bg-[#ffe0e8] text-[#b0164e]' : 'bg-[#f1ebff] hover:bg-sun'}`}>{['🅰️', '🅱️', '©️'][i]} {a}</button>)}
+            </div>
+            {quizWrong !== null && <p className="mt-2 text-sm">Not quite! Think about it and try again. 💭</p>}
+          </div>
+        )}
+        {qd && (
+          <div>
+            <p className="text-[15px]"><b>Power Crystal won!</b> {zone.quiz.fact}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {vid && <Link to={`/experiments/${vid.slug}/`} className="btn btn-sun btn-sm">▶ Watch: {vid.title}</Link>}
+              {zone.world && <Link to={`/worlds/${zone.world}/`} className="btn btn-white btn-sm">🪐 Explore this world</Link>}
+            </div>
+          </div>
+        )}
+      </Bubble>
+    );
+  }
+
+  return (
+    <div className="absolute inset-0">
+      <Suspense fallback={<Loading />}>
+        <IslandGame look={look} input={input} found={p.found} quests={p.quests} ev={ev} paused={intro >= 0 || finale} violetHappy={happy} />
+      </Suspense>
+
+      {/* HUD: crystals and items */}
+      <div className="absolute left-3 sm:left-5 top-20 sm:top-24 pointer-events-none">
+        <div className="flex gap-1.5 bg-black/35 backdrop-blur rounded-2xl px-2.5 py-2">
+          {ZONES.map((z) => { const on = p.quests.includes(z.id); return <span key={z.id} title={z.name} className="w-7 h-7 sm:w-8 sm:h-8 grid place-items-center rotate-45 rounded-md transition" style={{ background: on ? z.color : 'rgba(255,255,255,.12)', boxShadow: on ? `0 0 14px ${z.color}` : 'none' }}><span className="-rotate-45 text-sm">{on ? '💎' : ''}</span></span>; })}
+        </div>
+        <div className="mt-2 inline-block bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">🔎 {p.found.filter((f) => !f.startsWith('daily-')).length}/{TOTAL_ITEMS} treasures · {rankOf(p.stars).emoji} {rankOf(p.stars).name}</div>
+      </div>
+      {/* objective + compass */}
+      <div className="absolute left-1/2 -translate-x-1/2 top-[170px] sm:top-24 pointer-events-none">
+        <div className="flex items-center gap-2.5 bg-white/95 text-grape rounded-full pl-2 pr-4 py-1.5 shadow-[0_5px_0_#b9a3ff]">
+          <span className="w-9 h-9 rounded-full bg-violet grid place-items-center"><span ref={(el) => { hud.current.arrow = el; }} className="block text-white text-xl leading-none">⬆</span></span>
+          <div className="leading-tight"><div className="text-[11px] font-semibold text-grape/60">{next ? 'Next stop' : 'Head home'}</div><div className="font-display text-sm sm:text-base whitespace-nowrap">{next ? `${next.emoji} ${next.name}` : '🏠 Violet’s Lab'}</div></div>
+          <span ref={(el) => { hud.current.dist = el; }} className="text-xs font-semibold text-grape/60 w-10 text-right" />
+        </div>
+      </div>
+      <div className="absolute right-3 sm:right-5 top-20 sm:top-24">
+        <button className="btn btn-white btn-sm" onClick={onEdit}>🧑‍🔬 <span className="hidden sm:inline">My scientist</span></button>
+      </div>
+
+      {/* what Violet says */}
+      {panel && <div className={`absolute left-1/2 -translate-x-1/2 ${touch ? 'bottom-[180px]' : 'bottom-8'} w-[min(94vw,520px)] z-10`}>{panel}</div>}
+
+      {/* controls */}
+      {touch ? (
+        <>
+          <Joystick input={input} />
+          <button aria-label="Jump" className="absolute right-6 bottom-8 w-20 h-20 rounded-full bg-sun text-grape font-display text-lg shadow-[0_6px_0_#c98a00] active:translate-y-1" onPointerDown={() => { input.current.jump = true; }}>Jump</button>
+        </>
+      ) : (
+        <div className="absolute left-5 bottom-5 text-white/70 text-sm bg-black/30 backdrop-blur rounded-xl px-3 py-2 pointer-events-none"><b className="text-white">W A S D</b> or <b className="text-white">arrows</b> to walk · <b className="text-white">Space</b> to jump</div>
+      )}
+
+      {intro >= 0 && <Intro step={intro} name={look.name} onNext={() => { soundFx.playPop?.(1.2); setIntro(intro >= 2 ? -1 : intro + 1); }} />}
+      {finale && <Finale name={look.name} onClose={() => setFinale(false)} onEdit={onEdit} />}
+    </div>
+  );
+};
+
+const Bubble: React.FC<{ children: React.ReactNode; who?: string }> = ({ children, who = 'Violet' }) => (
+  <div className="card-solid text-grape p-4 sm:p-5 pop-in">
+    <div className="flex gap-3 items-start"><span className="text-3xl shrink-0">👩🏾‍🔬</span><div className="min-w-0"><div className="font-display text-candy text-sm">{who}</div>{children}</div></div>
+  </div>
+);
+
+const Joystick: React.FC<{ input: React.MutableRefObject<Input> }> = ({ input }) => {
+  const knob = useRef<HTMLDivElement>(null); const base = useRef<HTMLDivElement>(null); const id = useRef<number | null>(null);
+  const move = (e: React.PointerEvent) => {
+    if (id.current !== e.pointerId || !base.current) return;
+    const r = base.current.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = (e.clientX - cx) / (r.width / 2), dy = (e.clientY - cy) / (r.height / 2); const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    input.current.x = Math.abs(dx) > 0.2 ? dx : 0; input.current.y = Math.abs(dy) > 0.15 ? -dy : 0;
+    if (knob.current) knob.current.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`;
+  };
+  const end = () => { id.current = null; input.current.x = 0; input.current.y = 0; if (knob.current) knob.current.style.transform = ''; };
+  return (
+    <div ref={base} className="absolute left-6 bottom-8 w-32 h-32 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none"
+      onPointerDown={(e) => { id.current = e.pointerId; (e.target as HTMLElement).setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+      <div ref={knob} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 w-16 h-16 rounded-full bg-white shadow-[0_5px_0_#b9a3ff] transition-transform duration-75" />
+    </div>
+  );
+};
+
+const STORY = [
+  { emoji: '🌠', title: 'Last night…', text: 'A giant meteor shower zoomed over Science Island. Whoosh! Whoosh! WHOOSH!' },
+  { emoji: '💥', title: 'KA-THUNK!', text: 'The meteors knocked out the power in Violet’s lab and scattered her science treasures all over the planet.' },
+  { emoji: '💎', title: 'Your mission', text: 'Find the treasures in all 5 zones, answer Violet’s science question in each one, and win 5 Power Crystals to turn the lab back on!' },
+];
+const Intro: React.FC<{ step: number; name: string; onNext: () => void }> = ({ step, name, onNext }) => {
+  const s = STORY[step];
+  return (
+    <div className="absolute inset-0 z-20 bg-night/75 backdrop-blur-sm grid place-items-center p-4">
+      <div key={step} className="card-solid text-grape w-full max-w-lg p-6 sm:p-8 text-center pop-in">
+        <div className="kicker !text-candy">Chapter 1 · The Meteor Mix-up</div>
+        <div className="text-7xl mt-3 bob">{s.emoji}</div>
+        <div className="font-display text-3xl mt-3">{s.title}</div>
+        <p className="mt-2 text-lg">{step === 2 ? <>Scientist <b>{name}</b>, {s.text.charAt(0).toLowerCase() + s.text.slice(1)}</> : s.text}</p>
+        <div className="mt-5 flex justify-center gap-1.5">{STORY.map((_, i) => <span key={i} className={`w-2.5 h-2.5 rounded-full ${i === step ? 'bg-candy' : 'bg-[#e3d9ff]'}`} />)}</div>
+        <button className="btn btn-sun btn-lg mt-5" onClick={onNext}>{step < 2 ? 'Next →' : '🚀 Let’s go!'}</button>
+      </div>
+    </div>
+  );
+};
+
+const Finale: React.FC<{ name: string; onClose: () => void; onEdit: () => void }> = ({ name, onClose, onEdit }) => (
+  <div className="absolute inset-0 z-20 bg-night/70 backdrop-blur-sm grid place-items-center p-4">
+    <div className="card-solid text-grape w-full max-w-lg p-6 sm:p-8 text-center pop-in">
+      <div className="text-7xl bob">🎉</div>
+      <div className="font-display text-3xl sm:text-4xl mt-2">The lab is back on!</div>
+      <p className="mt-2 text-lg">Amazing work, <b>{name}</b>! You won all 5 Power Crystals and saved Violet’s lab. <b>+25 Science Stars</b></p>
+      <div className="mt-4 rounded-2xl bg-[#fff6d6] p-3 font-semibold">👑 You unlocked the <b>Science Crown</b>! Wear it in My Scientist.</div>
+      <div className="mt-3 rounded-2xl bg-[#f1ebff] p-3 text-sm"><b>Chapter 2: The Comet Mystery</b> is coming soon. Come back every day to find a new ⭐ golden star hidden on the island!</div>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        <button className="btn btn-sun" onClick={() => { onClose(); onEdit(); }}>👑 Put on the crown</button>
+        <button className="btn btn-white" onClick={onClose}>Keep exploring</button>
+      </div>
+    </div>
+  </div>
+);
+
+// ---------------- the words (for parents, teachers and Google) ----------------
+const About: React.FC = () => (
+  <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 text-white">
+    <div className="kicker">Free 3D science game for kids</div>
+    <h1 className="mt-2 font-display text-3xl sm:text-5xl">Science Island: a science adventure game</h1>
+    <p className="mt-4 text-lg text-white/80 max-w-3xl">Kids make their own scientist, then explore a tiny planet in story mode. A meteor shower knocked out the power in Violet’s lab, so players collect science treasures in five zones, answer a real science question in each one and win Power Crystals to turn the lab back on. It works on computers, tablets and phones, right in the browser.</p>
+    <div className="mt-8"><RankBar /></div>
+    <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {ZONES.map((z) => (
+        <div key={z.id} className="card p-4">
+          <div className="flex items-center gap-2"><span className="text-2xl">{z.emoji}</span><h2 className="font-display text-lg">{z.name}</h2></div>
+          <p className="mt-2 text-sm text-white/75">Collect {z.items.length} {z.item.plural}, then answer: “{z.quiz.q}”</p>
+        </div>
+      ))}
+      <div className="card p-4">
+        <div className="flex items-center gap-2"><span className="text-2xl">🌟</span><h2 className="font-display text-lg">Daily golden star</h2></div>
+        <p className="mt-2 text-sm text-white/75">A new golden star hides somewhere on the island every day. Find it for 5 bonus Science Stars.</p>
+      </div>
+    </div>
+    <div className="mt-10 grid md:grid-cols-2 gap-4">
+      <div className="card p-5"><h2 className="font-display text-xl">🧑‍🔬 Make your scientist</h2><p className="mt-2 text-white/75">Pick skin, hair, lab coat, goggles, hats and a science buddy. Earn Science Stars to unlock the space helmet, star goggles, an alien buddy and the Science Crown.</p></div>
+      <div className="card p-5"><h2 className="font-display text-xl">🛡️ Safe for kids</h2><p className="mt-2 text-white/75">No sign-up, no chat and no ads. Progress is saved only on your own device. Players use a fun nickname, never their real name. <Link to="/grown-ups/" className="text-sun underline">More for grown-ups</Link>.</p></div>
+    </div>
+  </section>
+);

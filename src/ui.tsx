@@ -1,0 +1,239 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, usePath } from './router';
+import { useProgress, rankOf, nextRank, setProgress } from './store/progress';
+import { soundFx, bgMusic } from './utils/audio';
+import { type Experiment, thumb, embed, watchUrl, CATEGORY_LABEL, PLAYLIST_URL } from './data/videos';
+import { Volume2, VolumeX, Menu, X, Play, ExternalLink } from 'lucide-react';
+
+export const NAV = [
+  { to: '/play/', label: 'Play', emoji: '🏝️', cls: 'btn-mint' },
+  { to: '/lab/', label: 'Lab', emoji: '🧪', cls: '' },
+  { to: '/games/', label: 'Games', emoji: '🎮', cls: 'btn-sun' },
+  { to: '/videos/', label: 'Videos', emoji: '🎬', cls: 'btn-sky' },
+  { to: '/experiments/', label: 'Experiments', emoji: '🔬', cls: 'btn-violet' },
+];
+
+export const Wordmark: React.FC<{ small?: boolean }> = ({ small }) => (
+  <span className={`font-display leading-none select-none inline-flex items-baseline gap-1 ${small ? 'text-[19px]' : 'text-2xl'}`}>
+    {'Science'.split('').map((c, i) => (
+      <span key={i} className="bob" style={{ animationDelay: `${i * 0.12}s`, color: ['#ff5fa2', '#ffd23f', '#3ee0b5', '#46c2ff', '#b07cff', '#ff9a6b', '#ff5fa2'][i], textShadow: '0 3px 0 rgba(0,0,0,.25)' }}>{c}</span>
+    ))}
+    <span className="text-white/80 text-[.6em] mx-0.5">with</span>
+    <span className="text-white" style={{ textShadow: '0 3px 0 #7c4dff' }}>Violet</span>
+  </span>
+);
+
+export const StarBadge: React.FC = () => {
+  const p = useProgress();
+  const r = rankOf(p.stars);
+  return (
+    <Link to="/play/" title={`${p.stars} Science Stars · ${r.name}`} className="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full pl-1.5 pr-3 py-1 transition-colors">
+      <span className="w-7 h-7 rounded-full grid place-items-center bg-sun text-[15px] shadow-[0_2px_0_#c98a00]">⭐</span>
+      <span className="font-display text-sm text-white tabular-nums">{p.stars}</span>
+      <span className="text-[11px] text-white/70 font-semibold hidden lg:inline">{r.emoji} {r.name}</span>
+    </Link>
+  );
+};
+
+export const SoundToggle: React.FC = () => {
+  const p = useProgress();
+  useEffect(() => { soundFx.enabled = p.sound; }, [p.sound]);
+  return (
+    <button
+      onClick={() => { const on = !p.sound; setProgress(() => ({ sound: on })); soundFx.enabled = on; bgMusic.setEnabled(on); if (on) soundFx.playPop(1.2); }}
+      className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 grid place-items-center text-white transition-colors"
+      aria-label={p.sound ? 'Turn sound off' : 'Turn sound on'}>
+      {p.sound ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+    </button>
+  );
+};
+
+export const Nav: React.FC = () => {
+  const path = usePath();
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => { const f = () => setScrolled(window.scrollY > 20); f(); window.addEventListener('scroll', f, { passive: true }); return () => window.removeEventListener('scroll', f); }, []);
+  useEffect(() => setOpen(false), [path]);
+  return (
+    <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled ? 'bg-night/75 backdrop-blur-xl shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)]' : ''}`}>
+      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center gap-3">
+        <Link to="/" onClick={() => soundFx.playPop(1.3)} className="shrink-0 flex items-center gap-2" aria-label="Science with Violet home">
+          <span className="w-10 h-10 rounded-2xl grid place-items-center text-xl bg-gradient-to-br from-candy to-violet shadow-[0_4px_0_#4b22b3] hover-wiggle">🔬</span>
+          <Wordmark small />
+        </Link>
+        <div className="hidden lg:flex items-center gap-2 ml-auto">
+          {NAV.map((n) => (
+            <Link key={n.to} to={n.to} onMouseEnter={() => soundFx.playHover?.()} onClick={() => soundFx.playPop(1.1)}
+              className={`btn btn-sm ${path.startsWith(n.to) ? n.cls || '' : 'btn-ghost'}`}>
+              <span>{n.emoji}</span>{n.label}
+            </Link>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 ml-auto lg:ml-2">
+          <StarBadge />
+          <SoundToggle />
+          <button onClick={() => { setOpen(!open); soundFx.playPop(1); }} className="lg:hidden w-10 h-10 rounded-full bg-white/10 border border-white/20 grid place-items-center" aria-label="Menu">
+            {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
+      </nav>
+      {open && (
+        <div className="lg:hidden px-4 pb-5 pt-1 grid grid-cols-2 gap-3 bg-night/95 backdrop-blur-xl">
+          {[...NAV, { to: '/worlds/', label: 'Worlds', emoji: '🪐', cls: 'btn-sky' }, { to: '/grown-ups/', label: 'Grown-ups', emoji: '👨‍👩‍👧', cls: 'btn-white' }].map((n) => (
+            <Link key={n.to} to={n.to} className={`btn ${n.cls}`}><span>{n.emoji}</span>{n.label}</Link>
+          ))}
+        </div>
+      )}
+    </header>
+  );
+};
+
+export const Footer: React.FC = () => (
+  <footer className="relative mt-24 pt-16 pb-10 px-4 sm:px-6 bg-gradient-to-b from-transparent to-black/30">
+    <div className="max-w-7xl mx-auto grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+      <div>
+        <Wordmark />
+        <p className="mt-4 text-white/70 max-w-sm leading-relaxed">A science show and a whole science world for curious kids. Real experiments with Violet, games to play and a story to explore.</p>
+        <a href={PLAYLIST_URL} target="_blank" rel="noopener noreferrer" className="btn btn-sm mt-5" style={{ ['--c' as any]: '#ff3b3b', ['--e' as any]: '#a90f0f' }}>
+          <Play className="w-4 h-4 fill-current" /> Watch on YouTube
+        </a>
+      </div>
+      <FooterCol title="Play" links={[['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
+      <FooterCol title="Learn" links={[['/videos/', 'All Videos'], ['/experiments/', 'Experiments at Home'], ['/experiments/elephant-toothpaste/', 'Elephant Toothpaste'], ['/experiments/how-to-make-slime/', 'How to Make Slime']]} />
+      <FooterCol title="Grown-ups" links={[['/grown-ups/', 'Resources & Kits'], ['/grown-ups/#visit', 'Science Places to Visit'], ['/about/', 'About the Show']]} />
+    </div>
+    <div className="max-w-7xl mx-auto mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row gap-3 justify-between text-sm text-white/50">
+      <span>© {new Date().getFullYear()} Science with Violet · Produced by <a className="underline hover:text-white" href="https://intrepidmediagiant.com" target="_blank" rel="noopener">Intrepid Media Giant</a></span>
+      <a className="hover:text-white" href="mailto:info@intrepidmediagiant.com">info@intrepidmediagiant.com</a>
+    </div>
+  </footer>
+);
+const FooterCol: React.FC<{ title: string; links: [string, string][] }> = ({ title, links }) => (
+  <div>
+    <div className="kicker mb-4">{title}</div>
+    <ul className="space-y-2.5">{links.map(([to, l]) => <li key={to}><Link to={to} className="text-white/75 hover:text-white font-medium">{l}</Link></li>)}</ul>
+  </div>
+);
+
+export const SectionHead: React.FC<{ kicker: string; title: React.ReactNode; text?: React.ReactNode; tone?: '' | 'sun' | 'pink' | 'mint' | 'sky'; center?: boolean; as?: 'h1' | 'h2' }> = ({ kicker, title, text, tone = '', center, as = 'h2' }) => {
+  const H = as;
+  return (
+    <div className={center ? 'text-center mx-auto max-w-3xl' : 'max-w-3xl'}>
+      <div className="kicker">{kicker}</div>
+      <H className={`h-pop ${tone ? 'h-pop-' + tone : ''} mt-3 ${as === 'h1' ? 'text-5xl sm:text-6xl md:text-7xl' : 'text-4xl sm:text-5xl md:text-6xl'}`}>{title}</H>
+      {text && <p className="mt-5 text-lg sm:text-xl text-white/75 leading-relaxed">{text}</p>}
+    </div>
+  );
+};
+
+// a card that tilts toward the mouse like a shiny trading card
+export const Tilt: React.FC<{ className?: string; children: React.ReactNode; max?: number; style?: React.CSSProperties }> = ({ className = '', children, max = 10, style }) => {
+  const r = useRef<HTMLDivElement>(null);
+  const [s, setS] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, on: false });
+  return (
+    <div ref={r} className={className} style={{ perspective: 900, ...style }}
+      onPointerMove={(e) => { const b = r.current!.getBoundingClientRect(); const x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height; setS({ rx: (0.5 - y) * max, ry: (x - 0.5) * max, gx: x * 100, gy: y * 100, on: true }); }}
+      onPointerLeave={() => setS({ rx: 0, ry: 0, gx: 50, gy: 50, on: false })}>
+      <div className="relative h-full transition-transform duration-200 ease-out will-change-transform" style={{ transform: `rotateX(${s.rx}deg) rotateY(${s.ry}deg) ${s.on ? 'translateZ(10px) scale(1.02)' : ''}`, transformStyle: 'preserve-3d' }}>
+        {children}
+        <div className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-300" style={{ opacity: s.on ? 1 : 0, background: `radial-gradient(circle at ${s.gx}% ${s.gy}%, rgba(255,255,255,.35), transparent 50%)`, mixBlendMode: 'overlay' }} />
+      </div>
+    </div>
+  );
+};
+
+export const VideoCard: React.FC<{ e: Experiment; onPlay: (e: Experiment) => void; big?: boolean; showLink?: boolean }> = ({ e, onPlay, big, showLink = true }) => {
+  const cat = CATEGORY_LABEL[e.category];
+  return (
+    <Tilt className="h-full" max={8}>
+      <article className="card h-full flex flex-col group" style={{ borderRadius: 26 }}>
+        <button onClick={() => { soundFx.playPop(1.1); onPlay(e); }} className="relative block aspect-video overflow-hidden text-left" aria-label={`Play ${e.title}`}>
+          <img src={thumb(e)} alt={`Violet doing the ${e.title} experiment`} loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+          <div className="absolute inset-0 bg-gradient-to-t from-night/80 via-transparent to-transparent" />
+          <span className="absolute top-3 left-3 text-[11px] font-display px-2.5 py-1 rounded-full text-white" style={{ background: cat.color, boxShadow: '0 3px 0 rgba(0,0,0,.25)' }}>{cat.emoji} {cat.label}</span>
+          <span className="absolute inset-0 grid place-items-center">
+            <span className="w-16 h-16 rounded-full bg-white/95 grid place-items-center shadow-[0_6px_0_rgba(0,0,0,.25)] scale-90 group-hover:scale-110 transition-transform duration-300">
+              <Play className="w-7 h-7 text-candy fill-current translate-x-0.5" />
+            </span>
+          </span>
+          <span className="absolute bottom-3 right-3 text-xs font-bold bg-black/60 px-2 py-0.5 rounded-md">{Math.floor(e.seconds / 60)}:{String(e.seconds % 60).padStart(2, '0')}</span>
+        </button>
+        <div className="p-5 flex flex-col flex-1">
+          <h3 className={`font-display ${big ? 'text-2xl' : 'text-xl'} text-white flex items-center gap-2`}><span>{e.emoji}</span>{e.title}</h3>
+          <p className="mt-2 text-white/70 text-[15px] leading-relaxed flex-1">{e.blurb}</p>
+          {showLink && e.category !== 'show' && (
+            <Link to={`/experiments/${e.slug}/`} className="mt-4 self-start text-sm font-display text-sun hover:text-white transition-colors">
+              {e.steps ? 'Try it at home →' : 'See the episode →'}
+            </Link>
+          )}
+        </div>
+      </article>
+    </Tilt>
+  );
+};
+
+export const VideoPlayer: React.FC<{ e: Experiment | null; onClose: () => void }> = ({ e, onClose }) => {
+  useEffect(() => {
+    if (!e) return;
+    bgMusic.pause();
+    const k = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; };
+  }, [e, onClose]);
+  if (!e) return null;
+  return (
+    <div className="fixed inset-0 z-[80] bg-night/90 backdrop-blur-md grid place-items-center p-3 sm:p-6" onClick={onClose}>
+      <div className="w-full max-w-5xl pop-in" onClick={(ev) => ev.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3 gap-3">
+          <h3 className="font-display text-xl sm:text-3xl text-white truncate">{e.emoji} {e.title}</h3>
+          <div className="flex gap-2 shrink-0">
+            <a href={watchUrl(e.id)} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-ghost hidden sm:inline-flex">YouTube <ExternalLink className="w-4 h-4" /></a>
+            <button onClick={onClose} className="btn btn-sm btn-white" aria-label="Close video"><X className="w-4 h-4" /></button>
+          </div>
+        </div>
+        <div className={`${e.short ? 'aspect-[9/16] max-h-[78vh] mx-auto' : 'aspect-video'} w-full rounded-3xl overflow-hidden bg-black ring-4 ring-white/15 shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]`}>
+          <iframe className="w-full h-full" src={embed(e.id)} title={e.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// a toast that pops up when you earn stars or badges
+type ToastMsg = { id: number; text: string; emoji: string };
+let pushToast: (t: Omit<ToastMsg, 'id'>) => void = () => {};
+export const toast = (text: string, emoji = '⭐') => pushToast({ text, emoji });
+export const Toasts: React.FC = () => {
+  const [list, setList] = useState<ToastMsg[]>([]);
+  useEffect(() => { pushToast = (t) => { const id = Date.now() + Math.random(); setList((l) => [...l, { ...t, id }]); setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 2600); }; }, []);
+  return (
+    <div className="fixed z-[90] top-20 right-4 flex flex-col gap-2 items-end pointer-events-none">
+      {list.map((t) => (
+        <div key={t.id} className="pop-in flex items-center gap-2 bg-white text-grape font-display px-4 py-2.5 rounded-2xl shadow-[0_6px_0_#d9c9ff,0_16px_30px_-10px_rgba(0,0,0,.5)]">
+          <span className="text-xl">{t.emoji}</span>{t.text}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const RankBar: React.FC = () => {
+  const p = useProgress();
+  const r = rankOf(p.stars); const n = nextRank(p.stars);
+  const pct = n ? ((p.stars - r.at) / (n.at - r.at)) * 100 : 100;
+  return (
+    <div className="card p-4 flex items-center gap-4">
+      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sun to-peach grid place-items-center text-3xl shadow-[0_4px_0_#c98a00]">{r.emoji}</div>
+      <div className="flex-1 min-w-0">
+        <div className="flex justify-between items-baseline gap-2"><span className="font-display text-white">{r.name}</span><span className="text-sm text-white/70">⭐ {p.stars}{n ? ` / ${n.at}` : ''}</span></div>
+        <div className="mt-2 h-3 rounded-full bg-black/30 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-sun via-candy to-violet transition-all duration-700" style={{ width: `${pct}%` }} /></div>
+        {n && <div className="mt-1.5 text-xs text-white/60">Next rank: {n.emoji} {n.name}</div>}
+      </div>
+    </div>
+  );
+};
+
+export const Sticker: React.FC<{ children: React.ReactNode; color?: string; rotate?: number; className?: string }> = ({ children, color = '#ffd23f', rotate = -6, className = '' }) => (
+  <span className={`inline-flex items-center gap-1 font-display text-sm px-3 py-1.5 rounded-xl text-grape ${className}`} style={{ background: color, transform: `rotate(${rotate}deg)`, boxShadow: '0 4px 0 rgba(0,0,0,.2), 0 0 0 3px #fff' }}>{children}</span>
+);
