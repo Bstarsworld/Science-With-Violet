@@ -6,7 +6,9 @@ Safe by design: no sign-up, no ads and no chat. Game progress is saved only on t
 Contact: info@intrepidmediagiant.com
 
 ## Play
-- [Science Island](https://sciencewithviolet.com/play/): a free 3D science adventure game. Kids create their own scientist, then explore a tiny planet in story mode, collecting science treasures in five zones (geology, fossils, weather, space and chemistry), answering a real science question in each and winning Power Crystals to restore Violet's lab. A new golden star hides on the island every day.
+- [Violet's Galaxy](https://sciencewithviolet.com/galaxy/): a free 3D space game. Kids pick a rocket in the Rocket Hangar (10 rockets, including rare ones unlocked by finding daily golden stars), fly between planets and play science challenges: Meteor Dodge (what shooting stars are) and Raindrop Rescue (the water cycle). Science Stars unlock new planets.
+- [Coloring Book](https://sciencewithviolet.com/coloring/): six free science coloring pages kids color in the browser and save to their device.
+- [Science Island](https://sciencewithviolet.com/play/): a free 3D science adventure game. Kids create their own scientist, then explore a tiny planet in story mode, collecting science treasures in five zones (geology, fossils, weather, space and chemistry), answering a real science question in each and winning Power Crystals to restore Violet's lab. A new golden star hides on the island every day. Science Safari: kids photograph 7 science creatures (a glow worm, a water bear, a moon jelly and more) to fill a Field Journal of real science facts.
 - [Potion Lab](https://sciencewithviolet.com/lab/): a free 3D chemistry game. Kids mix real kitchen-science ingredients to discover 13 reactions (Elephant Toothpaste, Soda Geyser, Lava Lamp, Slime, Rainbow Rain, a cabbage-juice pH indicator, a UV glow potion and more). A wrong mix goes KABOOM, which teaches lab safety.
 - [Science games](https://sciencewithviolet.com/games/): sink or float, fossil dig, gravity on other planets, the human heart and animal habitats.
 

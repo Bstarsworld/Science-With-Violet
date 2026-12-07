@@ -4,6 +4,7 @@ import { SectionHead, VideoCard, VideoPlayer, Tilt, Sticker, RankBar, VioletFace
 import { EXPERIMENTS, bySlug, type Experiment, thumb } from '../data/videos';
 import { SCIENCE_NODES } from '../data/scienceData';
 import { soundFx, bgMusic } from '../utils/audio';
+import { say } from '../utils/voice';
 import { GAMES } from './Games';
 import type { Portal } from '../three/HeroScene';
 
@@ -27,7 +28,7 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); bgMusic.start(); }, []);
   const onGo = (p: Portal) => { soundFx.playWhoosh?.(); navigate(p.path); };
-  const onViolet = () => { soundFx.playFanfare?.(); setFact((f) => (f + 1) % FACTS.length || 1); };
+  const onViolet = () => { if (!say(Math.random() < 0.4 ? 'catchphrase' : 'hi-home')) soundFx.playFanfare?.(); setFact((f) => (f + 1) % FACTS.length || 1); };
 
   const featured = bySlug('elephant-toothpaste')!;
   const more = ['mentos-and-soda', 'how-to-make-slime', 'cloud-in-a-bottle', 'diy-bottle-rocket'].map((s) => bySlug(s)!);
@@ -60,7 +61,7 @@ export default function Home() {
           </button>
         </div>
         <div className="absolute inset-x-0 bottom-6 sm:bottom-8 flex justify-center gap-3 px-4">
-          <Link to="/play/" onClick={() => soundFx.playFanfare?.()} className="btn btn-sun btn-lg">🚀 Start the adventure</Link>
+          <Link to="/galaxy/" onClick={() => soundFx.playFanfare?.()} className="btn btn-sun btn-lg">🚀 Start the adventure</Link>
           <button onClick={() => { soundFx.playPop(1.1); setVideo(featured); }} className="btn btn-lg hidden sm:inline-flex">▶ Watch Violet</button>
         </div>
       </section>

@@ -1,12 +1,16 @@
 // Science Island: make your scientist, then explore the island in story mode. The 3D loads after the page shows.
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '../router';
-import { useProgress, setProgress, addOnce, addStars, DEFAULT_LOOK, rankOf, type Look } from '../store/progress';
+import { useProgress, setProgress, addOnce, addStars, DEFAULT_LOOK, rankOf, getProgress, type Look } from '../store/progress';
+const getProgressPhotos = () => getProgress().photos;
 import { ZONES, itemId, TOTAL_ITEMS, isLocked, LOCKS, SKINS, HAIRS, COATS, SHIRTS, HAIR_STYLES, GOGGLES, HATS, PETS, sillyName, type Zone } from '../data/island';
 import { bySlug } from '../data/videos';
 import type { Input, GameEvents } from '../three/Island';
 import { soundFx } from '../utils/audio';
 import { toast, RankBar, VioletFace } from '../ui';
+import { CREATURES } from '../data/galaxy';
+import { Journal, savePhoto } from '../components/Journal';
+import { say } from '../utils/voice';
 
 const IslandGame = lazy(() => import('../three/Island'));
 const CreatorStage = lazy(() => import('../three/Island').then((m) => ({ default: m.CreatorStage })));
@@ -131,17 +135,52 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
   const [quizWrong, setQuizWrong] = useState<number | null>(null);
   const [touch, setTouch] = useState(false);
   useEffect(() => { setTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
+  // Science Safari
+  const [spot, setSpot] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<{ id: string; url: string; isNew: boolean } | null>(null);
+  const [journal, setJournal] = useState(false);
+  const [flash, setFlash] = useState(0);
+  const snapRef = useRef<((url: string) => void) | null>(null);
+  const lastSpot = useRef<{ id: string; t: number } | null>(null);
+  const spotRef = useRef<string | null>(null); spotRef.current = spot;
+  const snap = () => {
+    const l = lastSpot.current;
+    const id = spotRef.current || (l && performance.now() - l.t < 1500 ? l.id : null); // a little grace for creatures that zip out of frame
+    if (!id) { toast('Point the camera at a science creature!', '📷'); soundFx.playDrip?.(); return; }
+    soundFx.playZap?.(); setFlash((f) => f + 1); say('snap');
+    snapRef.current = (url) => {
+      const isNew = addOnce('photos', id);
+      if (url) savePhoto(id, url);
+      if (isNew) { addStars(3); soundFx.playFanfare?.(); const all = CREATURES.every((c) => c.id === id || getProgressPhotos().includes(c.id)); say(all ? 'journal-done' : 'new-creature', { delay: 1200 }); }
+      setPhoto({ id, url, isNew });
+    };
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.key === 'e' || e.key === 'E') && !(e.target instanceof HTMLInputElement)) snap(); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, []);
+  useEffect(() => {
+    if (intro >= 0) return;
+    say('island-hi', { polite: true });
+    if (p.photos.length || sessionStorage.getItem('swv-safari-hint')) return;
+    const t = setTimeout(() => { sessionStorage.setItem('swv-safari-hint', '1'); toast('New! Science Safari: snap photos of creatures 📷', '🐝'); say('safari-hint'); }, 9000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intro]);
 
   const ev = useMemo<GameEvents>(() => ({
     hud,
     onNear: (s) => { setNear(s); setQuizWrong(null); if (s) soundFx.playHover?.(); },
+    onSpot: (id) => { setSpot(id); if (id) lastSpot.current = { id, t: performance.now() }; else if (lastSpot.current) lastSpot.current.t = performance.now(); },
+    snap: snapRef,
     onCollect: (id) => {
-      if (id.startsWith('daily-')) { if (addOnce('found', id)) { addStars(5); soundFx.playFanfare?.(); toast('Golden Star of the day! +5 Science Stars', '🌟'); } return; }
+      if (id.startsWith('daily-')) { if (addOnce('found', id)) { addStars(5); soundFx.playFanfare?.(); say('golden-star'); toast('Golden Star of the day! +5 Science Stars', '🌟'); } return; }
       if (!addOnce('found', id)) return;
       addStars(1); soundFx.playCollect?.();
       const z = ZONES.find((x) => id.startsWith(x.id + '-'))!;
       const got = z.items.filter((_, i) => p.found.includes(itemId(z, i)) || itemId(z, i) === id).length;
       const all = z.items.every((_, i) => [...p.found, id].includes(itemId(z, i)));
+      say(all ? 'all-found' : 'found', { polite: !all });
       toast(all ? `All ${z.item.plural} found! Go to the ${z.name} pad ${z.emoji}` : `Found a ${z.item.name}! ${got}/${z.items.length}`, z.emoji);
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,14 +195,14 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
   useEffect(() => {
     if (near === 'lab' && done === 5 && p.chapter < 1) {
       setProgress(() => ({ chapter: 1 })); addOnce('badges', 'chapter-1'); addOnce('unlocked', 'hat:crown'); addStars(25);
-      happy.current++; soundFx.playFanfare?.(); setFinale(true);
-    } else if (near === 'lab') happy.current++;
+      happy.current++; soundFx.playFanfare?.(); setFinale(true); say('chapter-done');
+    } else if (near === 'lab') { happy.current++; if (done < 5) say('lab-crystals', { polite: true }); }
   }, [near]);
 
   const answer = (z: Zone, i: number) => {
     if (i === z.quiz.right) {
-      if (addOnce('quests', z.id)) { addStars(10); soundFx.playFanfare?.(); toast(`Power Crystal ${done + 1}/5! +10 Science Stars`, '💎'); }
-    } else { setQuizWrong(i); soundFx.playDrip?.(); }
+      if (addOnce('quests', z.id)) { addStars(10); soundFx.playFanfare?.(); say('right'); toast(`Power Crystal ${done + 1}/5! +10 Science Stars`, '💎'); }
+    } else { setQuizWrong(i); soundFx.playDrip?.(); say('wrong'); }
   };
 
   let panel: React.ReactNode = null;
@@ -210,7 +249,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
         <div className="flex gap-1.5 bg-black/35 backdrop-blur rounded-2xl px-2.5 py-2">
           {ZONES.map((z) => { const on = p.quests.includes(z.id); return <span key={z.id} title={z.name} className="w-7 h-7 sm:w-8 sm:h-8 grid place-items-center rotate-45 rounded-md transition" style={{ background: on ? z.color : 'rgba(255,255,255,.12)', boxShadow: on ? `0 0 14px ${z.color}` : 'none' }}><span className="-rotate-45 text-sm">{on ? '💎' : ''}</span></span>; })}
         </div>
-        <div className="mt-2 inline-block bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">🔎 {p.found.filter((f) => !f.startsWith('daily-')).length}/{TOTAL_ITEMS} treasures · {rankOf(p.stars).emoji} {rankOf(p.stars).name}</div>
+        <div className="mt-2 inline-block bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">🔎 {p.found.filter((f) => !f.startsWith('daily-')).length}/{TOTAL_ITEMS} treasures · 📷 {p.photos.length}/{CREATURES.length} · {rankOf(p.stars).emoji} <span className="hidden sm:inline">{rankOf(p.stars).name}</span></div>
       </div>
       {/* objective + compass */}
       <div className="absolute left-1/2 -translate-x-1/2 top-[170px] sm:top-24 pointer-events-none">
@@ -220,8 +259,10 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
           <span ref={(el) => { hud.current.dist = el; }} className="text-xs font-semibold text-grape/60 w-10 text-right" />
         </div>
       </div>
-      <div className="absolute right-3 sm:right-5 top-20 sm:top-24">
-        <button className="btn btn-white btn-sm" onClick={onEdit}>🧑‍🔬 <span className="hidden sm:inline">My scientist</span></button>
+      <div className="absolute right-3 sm:right-5 top-20 sm:top-24 flex flex-col sm:flex-row gap-2 items-end">
+        <Link to="/galaxy/" className="btn btn-sky btn-sm" title="Violet's Galaxy">🌌 <span className="hidden sm:inline">Galaxy</span></Link>
+        <button className="btn btn-sun btn-sm" onClick={() => { setJournal(true); soundFx.playWhoosh?.(); }} title="Field Journal">📔 <span className="hidden sm:inline">Journal</span></button>
+        <button className="btn btn-white btn-sm" onClick={onEdit} title="My scientist">🧑‍🔬 <span className="hidden sm:inline">My scientist</span></button>
       </div>
 
       {/* what Violet says */}
@@ -237,8 +278,37 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
         <div className="absolute left-5 bottom-5 text-white/70 text-sm bg-black/30 backdrop-blur rounded-xl px-3 py-2 pointer-events-none"><b className="text-white">W A S D</b> or <b className="text-white">arrows</b> to walk · <b className="text-white">Space</b> to jump</div>
       )}
 
+      {/* Science Safari camera */}
+      <button onClick={snap} aria-label={spot ? `Take a photo of the ${CREATURES.find((c) => c.id === spot)?.name}` : 'Safari camera'}
+        className={`absolute z-10 ${touch ? 'right-7 bottom-[124px] w-[68px] h-[68px]' : 'right-5 bottom-5 h-16 px-5'} rounded-full font-display flex items-center justify-center gap-2 transition ${spot ? 'bg-candy text-white shadow-[0_6px_0_#a01e5c] scale-110 animate-pulse' : 'bg-white/85 text-grape shadow-[0_6px_0_#b9a3ff]'}`}>
+        <span className="text-3xl leading-none">📷</span>
+        {!touch && <span className="text-sm text-left leading-tight">{spot ? <>Snap the<br />{CREATURES.find((c) => c.id === spot)?.name}! <span className="opacity-70">(E)</span></> : <>Safari<br />camera</>}</span>}
+      </button>
+      {touch && spot && <div className="absolute right-3 bottom-[200px] z-10 bg-candy text-white font-display text-sm rounded-full px-3 py-1 pop-in">Snap the {CREATURES.find((c) => c.id === spot)?.name}!</div>}
+      {flash > 0 && <div key={flash} className="absolute inset-0 z-30 bg-white pointer-events-none snap-flash" />}
+      {photo && <PhotoCard photo={photo} onClose={() => setPhoto(null)} onJournal={() => { setPhoto(null); setJournal(true); }} />}
+      {journal && <Journal onClose={() => setJournal(false)} />}
+
       {intro >= 0 && <Intro step={intro} name={look.name} onNext={() => { soundFx.playPop?.(1.2); setIntro(intro >= 2 ? -1 : intro + 1); }} />}
       {finale && <Finale name={look.name} onClose={() => setFinale(false)} onEdit={onEdit} />}
+    </div>
+  );
+};
+
+const PhotoCard: React.FC<{ photo: { id: string; url: string; isNew: boolean }; onClose: () => void; onJournal: () => void }> = ({ photo, onClose, onJournal }) => {
+  const c = CREATURES.find((x) => x.id === photo.id)!;
+  return (
+    <div className="absolute inset-0 z-20 grid place-items-center p-4 bg-night/40" onClick={onClose}>
+      <div className="w-[min(92vw,380px)] bg-white rounded-[10px] p-3 pb-4 text-grape shadow-[0_30px_60px_-20px_rgba(0,0,0,.8)] photo-drop" onClick={(e) => e.stopPropagation()}>
+        <div className="aspect-[4/3] bg-black rounded overflow-hidden grid place-items-center">{photo.url ? <img src={photo.url} alt={`Your photo of the ${c.name}`} className="w-full h-full object-cover" /> : <span className="text-7xl">{c.emoji}</span>}</div>
+        <div className="mt-3 font-display text-2xl leading-none">{c.emoji} {c.name} {c.rare && <span className="text-xs bg-sun rounded-full px-2 py-0.5 align-middle">RARE</span>}</div>
+        {photo.isNew && <div className="mt-1 text-candy font-display text-sm">New for your Field Journal! +3 Science Stars</div>}
+        <p className="mt-2 text-[15px] leading-snug">{c.fact}</p>
+        <div className="mt-3 flex gap-2">
+          <button className="btn btn-sun btn-sm flex-1" onClick={onClose}>Keep exploring</button>
+          <button className="btn btn-white btn-sm" onClick={onJournal}>📔 Journal</button>
+        </div>
+      </div>
     </div>
   );
 };
@@ -318,6 +388,10 @@ const About: React.FC = () => (
           <p className="mt-2 text-sm text-white/75">Collect {z.items.length} {z.item.plural}, then answer: “{z.quiz.q}”</p>
         </div>
       ))}
+      <div className="card p-4">
+        <div className="flex items-center gap-2"><span className="text-2xl">📷</span><h2 className="font-display text-lg">Science Safari</h2></div>
+        <p className="mt-2 text-sm text-white/75">Seven science creatures roam the island, from a glowing glow worm to a water bear. Snap their photo to fill your Field Journal with real science facts.</p>
+      </div>
       <div className="card p-4">
         <div className="flex items-center gap-2"><span className="text-2xl">🌟</span><h2 className="font-display text-lg">Daily golden star</h2></div>
         <p className="mt-2 text-sm text-white/75">A new golden star hides somewhere on the island every day. Find it for 5 bonus Science Stars.</p>

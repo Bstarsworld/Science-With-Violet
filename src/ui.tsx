@@ -6,9 +6,10 @@ import { type Experiment, thumb, embed, watchUrl, CATEGORY_LABEL, PLAYLIST_URL }
 import { Volume2, VolumeX, Menu, X, Play, ExternalLink } from 'lucide-react';
 
 export const NAV = [
-  { to: '/play/', label: 'Play', emoji: '🏝️', cls: 'btn-mint' },
+  { to: '/galaxy/', label: 'Galaxy', emoji: '🌌', cls: 'btn-sun' },
+  { to: '/play/', label: 'Island', emoji: '🏝️', cls: 'btn-mint' },
   { to: '/lab/', label: 'Lab', emoji: '🧪', cls: '' },
-  { to: '/games/', label: 'Games', emoji: '🎮', cls: 'btn-sun' },
+  { to: '/games/', label: 'Games', emoji: '🎮', cls: 'btn-sky' },
   { to: '/videos/', label: 'Videos', emoji: '🎬', cls: 'btn-sky' },
   { to: '/experiments/', label: 'Experiments', emoji: '🔬', cls: 'btn-violet' },
 ];
@@ -79,7 +80,7 @@ export const Nav: React.FC = () => {
       </nav>
       {open && (
         <div className="lg:hidden px-4 pb-5 pt-1 grid grid-cols-2 gap-3 bg-night/95 backdrop-blur-xl">
-          {[...NAV, { to: '/worlds/', label: 'Worlds', emoji: '🪐', cls: 'btn-sky' }, { to: '/grown-ups/', label: 'Grown-ups', emoji: '👨‍👩‍👧', cls: 'btn-white' }].map((n) => (
+          {[...NAV, { to: '/coloring/', label: 'Coloring', emoji: '🎨', cls: 'btn-sun' }, { to: '/worlds/', label: 'Worlds', emoji: '🪐', cls: 'btn-sky' }, { to: '/grown-ups/', label: 'Grown-ups', emoji: '👨‍👩‍👧', cls: 'btn-white' }].map((n) => (
             <Link key={n.to} to={n.to} className={`btn ${n.cls}`}><span>{n.emoji}</span>{n.label}</Link>
           ))}
         </div>
@@ -98,7 +99,7 @@ export const Footer: React.FC = () => (
           <Play className="w-4 h-4 fill-current" /> Watch on YouTube
         </a>
       </div>
-      <FooterCol title="Play" links={[['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
+      <FooterCol title="Play" links={[['/galaxy/', 'Violet’s Galaxy'], ['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
       <FooterCol title="Learn" links={[['/videos/', 'All Videos'], ['/experiments/', 'Experiments at Home'], ['/experiments/elephant-toothpaste/', 'Elephant Toothpaste'], ['/experiments/how-to-make-slime/', 'How to Make Slime']]} />
       <FooterCol title="Grown-ups" links={[['/grown-ups/', 'Resources & Kits'], ['/grown-ups/#visit', 'Science Places to Visit'], ['/about/', 'About the Show']]} />
     </div>

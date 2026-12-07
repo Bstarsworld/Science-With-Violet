@@ -10,12 +10,17 @@ import { GamesPage } from './pages/Games';
 
 import PlayPage from './pages/Play';
 import LabPage from './pages/Lab';
+import GalaxyPage from './pages/Galaxy';
+import ColoringPage from './pages/Coloring';
+import { Rewards } from './components/Rewards';
 
 function Page({ path }: { path: string }) {
   if (Portrait && path === '/__violet/') return <Suspense fallback={null}><Portrait /></Suspense>;
   if (path === '/') return <Home />;
   if (path === '/play/') return <PlayPage />;
   if (path === '/lab/') return <LabPage />;
+  if (path === '/galaxy/') return <GalaxyPage />;
+  if (path === '/coloring/') return <ColoringPage />;
   if (path === '/games/') return <GamesPage />;
   if (path === '/videos/') return <VideosPage />;
   if (path === '/experiments/') return <ExperimentsPage />;
@@ -35,7 +40,7 @@ export default function App() {
     document.querySelector('meta[name="description"]')?.setAttribute('content', m.description);
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITE + path);
   }, [path]);
-  const fullBleed = path === '/play/' || path === '/lab/';
+  const fullBleed = path === '/play/' || path === '/lab/' || path === '/galaxy/';
   return (
     <>
       <div className="sky" aria-hidden />
@@ -45,6 +50,7 @@ export default function App() {
       </main>
       {!fullBleed && <Footer />}
       <Toasts />
+      <Rewards />
     </>
   );
 }

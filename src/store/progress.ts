@@ -28,6 +28,9 @@ export type Progress = {
   reactions: string[]; // lab reactions discovered
   unlocked: string[]; // costume items unlocked with stars
   sound: boolean;
+  photos: string[]; // Science Safari creatures photographed
+  rocket: string; // the rocket picked in the hangar
+  best: Record<string, number>; // best score in each challenge
 };
 
 export const DEFAULT_LOOK: Look = {
@@ -36,7 +39,7 @@ export const DEFAULT_LOOK: Look = {
 };
 
 const KEY = 'swv-progress-v1';
-const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true };
+const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {} };
 
 let state: Progress = BASE;
 let loaded = false;
@@ -64,8 +67,16 @@ export function setProgress(fn: (p: Progress) => Partial<Progress>) {
   listeners.forEach((l) => l());
 }
 
-export function addStars(n: number) { setProgress((p) => ({ stars: p.stars + n })); }
-export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked'>(key: K, id: string): boolean {
+export function addStars(n: number) {
+  const before = getProgress().stars;
+  setProgress((p) => ({ stars: p.stars + n }));
+  const r = rankOf(before + n);
+  if (r !== rankOf(before)) rankListeners.forEach((l) => l(r));
+}
+const rankListeners = new Set<(r: (typeof RANKS)[number]) => void>();
+export const onRankUp = (l: (r: (typeof RANKS)[number]) => void) => { rankListeners.add(l); return () => { rankListeners.delete(l); }; };
+export const goldenStars = (p: Progress) => p.found.filter((f) => f.startsWith('daily-')).length;
+export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked' | 'photos'>(key: K, id: string): boolean {
   if (getProgress()[key].includes(id)) return false;
   setProgress((p) => ({ [key]: [...p[key], id] } as Partial<Progress>));
   return true;

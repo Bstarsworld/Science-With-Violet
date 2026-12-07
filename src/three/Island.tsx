@@ -7,6 +7,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { Scientist, VIOLET_LOOK } from './Scientist';
 import { candy, Crystal, Bone, Star, Atom, Rocket, Ringed } from './Toys';
 import { ZONES, R, itemId, dailyStar, type Zone, type ItemKind } from '../data/island';
+import { CREATURES, type Creature } from '../data/galaxy';
 import type { Look } from '../store/progress';
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -264,12 +265,169 @@ const Collectible: React.FC<{ lat: number; lon: number; kind: ItemKind | 'daily'
   );
 };
 
+// ---------- Science Safari creatures ----------
+export const CREATURE_POS: Record<string, THREE.Vector3> = {};
+const Eyes: React.FC<{ y: number; z: number; gap: number; r?: number }> = ({ y, z, gap, r = 0.07 }) => (
+  <group position={[0, y, z]}>
+    {[-1, 1].map((s) => (
+      <group key={s} position={[s * gap, 0, 0]}>
+        <mesh><sphereGeometry args={[r, 14, 12]} /><meshStandardMaterial color="#ffffff" /></mesh>
+        <mesh position={[0, 0, r * 0.6]}><sphereGeometry args={[r * 0.55, 12, 10]} /><meshStandardMaterial color="#1b1030" /></mesh>
+        <mesh position={[r * 0.2, r * 0.25, r * 0.95]}><sphereGeometry args={[r * 0.18, 8, 6]} /><meshBasicMaterial color="#ffffff" /></mesh>
+      </group>
+    ))}
+  </group>
+);
+const Bee: React.FC = () => {
+  const w = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { if (w.current) w.current.children.forEach((c, i) => { c.rotation.z = (i ? -1 : 1) * (0.4 + Math.sin(clock.elapsedTime * 40) * 0.5); }); });
+  return (
+    <group position={[0, 1.5, 0]} scale={1.2}>
+      <mesh scale={[0.85, 0.85, 1.15]}><sphereGeometry args={[0.32, 20, 16]} /><meshPhysicalMaterial color="#ffd23f" clearcoat={1} roughness={0.3} /></mesh>
+      {[-0.12, 0.1].map((z) => <mesh key={z} position={[0, 0, z]}><torusGeometry args={[0.275, 0.045, 8, 24]} /><meshStandardMaterial color="#2b1a12" /></mesh>)}
+      <mesh position={[0, 0, -0.4]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.06, 0.14, 8]} /><meshStandardMaterial color="#2b1a12" /></mesh>
+      <Eyes y={0.08} z={0.27} gap={0.11} r={0.075} />
+      <group ref={w} position={[0, 0.25, -0.02]}>
+        {[-1, 1].map((s) => <mesh key={s} position={[s * 0.22, 0.1, 0]} scale={[1, 0.5, 0.7]}><sphereGeometry args={[0.22, 14, 10]} /><meshPhysicalMaterial color="#e8f7ff" transparent opacity={0.55} roughness={0} /></mesh>)}
+      </group>
+    </group>
+  );
+};
+const GlowWorm: React.FC = () => {
+  const g = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { g.current?.children.forEach((c, i) => { c.position.y = 0.2 + Math.max(0, Math.sin(clock.elapsedTime * 5 - i * 0.9)) * 0.12; }); });
+  return (
+    <group ref={g} scale={1.8}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={i} position={[0, 0.2, 0.3 - i * 0.2]}><sphereGeometry args={[0.17 - i * 0.015, 16, 12]} />
+          <meshStandardMaterial color={i === 4 ? '#b8ffef' : '#9be86a'} emissive={i === 4 ? '#3ee0b5' : '#3a8a2a'} emissiveIntensity={i === 4 ? 3 : 0.2} toneMapped={i !== 4} /></mesh>
+      ))}
+      <group position={[0, 0.25, 0.32]}><Eyes y={0.04} z={0.12} gap={0.07} r={0.05} /></group>
+      <pointLight position={[0, 0.4, -0.5]} color="#3ee0b5" intensity={4} distance={4} />
+    </group>
+  );
+};
+const Triceratops: React.FC = () => {
+  const legs = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { legs.current?.children.forEach((c, i) => { c.rotation.x = Math.sin(clock.elapsedTime * 6 + (i % 2) * Math.PI) * 0.35; }); });
+  const skin = useMemo(() => candy('#7bdc5a', { roughness: 0.5 }), []);
+  const frill = useMemo(() => candy('#ffb23f', { roughness: 0.4 }), []);
+  const horn = useMemo(() => candy('#fff6e6', { roughness: 0.4 }), []);
+  return (
+    <group scale={0.9}>
+      <mesh material={skin} position={[0, 0.75, 0]} scale={[0.75, 0.6, 1.1]}><sphereGeometry args={[0.6, 20, 16]} /></mesh>
+      <mesh material={skin} position={[0, 0.7, -0.75]} rotation={[-1.9, 0, 0]}><coneGeometry args={[0.22, 0.7, 12]} /></mesh>
+      <group position={[0, 0.9, 0.7]}>
+        <mesh material={skin} scale={[0.8, 0.75, 0.9]}><sphereGeometry args={[0.36, 18, 14]} /></mesh>
+        <mesh material={frill} position={[0, 0.25, -0.18]} rotation={[-0.5, 0, 0]}><circleGeometry args={[0.48, 24, 0, Math.PI]} /></mesh>
+        <mesh material={frill} position={[0, 0.25, -0.19]} rotation={[-0.5, Math.PI, 0]}><circleGeometry args={[0.48, 24, 0, Math.PI]} /></mesh>
+        {[[-0.14, 0.3, 0.1], [0.14, 0.3, 0.1]].map(([x, y, z], i) => <mesh key={i} material={horn} position={[x, y, z]} rotation={[0.9, 0, 0]}><coneGeometry args={[0.05, 0.34, 10]} /></mesh>)}
+        <mesh material={horn} position={[0, 0.02, 0.33]} rotation={[1.2, 0, 0]}><coneGeometry args={[0.05, 0.18, 10]} /></mesh>
+        <Eyes y={0.1} z={0.22} gap={0.15} r={0.07} />
+      </group>
+      <group ref={legs}>{[[-0.3, 0.35], [0.3, -0.35], [0.3, 0.35], [-0.3, -0.35]].map(([x, z], i) => <mesh key={i} material={skin} position={[x, 0.3, z]}><cylinderGeometry args={[0.12, 0.13, 0.55, 10]} /></mesh>)}</group>
+    </group>
+  );
+};
+const CloudPuff: React.FC = () => (
+  <group position={[0, 2.3, 0]} scale={1.1}>
+    {[[0, 0, 0, 0.5], [0.45, -0.08, -0.05, 0.36], [-0.45, -0.06, -0.05, 0.38], [0.18, 0.32, -0.12, 0.33], [-0.2, 0.3, -0.12, 0.3]].map(([x, y, z, r], i) => <mesh key={i} position={[x, y, z]}><sphereGeometry args={[r, 20, 16]} /><meshStandardMaterial color="#ffffff" roughness={1} /></mesh>)}
+    <Eyes y={0.05} z={0.44} gap={0.15} r={0.08} />
+    {[-1, 1].map((s) => <mesh key={s} position={[s * 0.28, -0.08, 0.42]}><sphereGeometry args={[0.06, 10, 8]} /><meshBasicMaterial color="#ff9ad0" transparent opacity={0.7} /></mesh>)}
+  </group>
+);
+const WaterBear: React.FC = () => {
+  const legs = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { legs.current?.children.forEach((c, i) => { c.rotation.x = Math.sin(clock.elapsedTime * 7 + i) * 0.4; }); });
+  const skin = useMemo(() => candy('#f3c7a8', { roughness: 0.6, clearcoat: 0.3 }), []);
+  return (
+    <group scale={1.05}>
+      {[0.35, 0.05, -0.25, -0.5].map((z, i) => <mesh key={i} material={skin} position={[0, 0.55, z]} scale={[1, 0.9, 0.8]}><sphereGeometry args={[0.42 - i * 0.03, 18, 14]} /></mesh>)}
+      <mesh material={skin} position={[0, 0.58, 0.72]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.12, 0.22, 0.25, 16]} /></mesh>
+      <mesh position={[0, 0.58, 0.85]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.08, 0.025, 8, 16]} /><meshStandardMaterial color="#c97a64" /></mesh>
+      <Eyes y={0.78} z={0.55} gap={0.15} r={0.06} />
+      <group ref={legs}>{[0.3, 0, -0.3, -0.55].flatMap((z) => [-1, 1].map((s) => <mesh key={`${z}${s}`} material={skin} position={[s * 0.36, 0.2, z]}><capsuleGeometry args={[0.08, 0.16, 6, 10]} /></mesh>))}</group>
+    </group>
+  );
+};
+const MoonJelly: React.FC = () => {
+  const t = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { t.current?.children.forEach((c, i) => { c.rotation.x = Math.sin(clock.elapsedTime * 3 + i) * 0.25; c.rotation.z = Math.cos(clock.elapsedTime * 2 + i) * 0.2; }); });
+  const mat = useMemo(() => new THREE.MeshPhysicalMaterial({ color: '#ff9ad0', emissive: '#ff5fa2', emissiveIntensity: 0.5, transparent: true, opacity: 0.75, roughness: 0.1, clearcoat: 1 }), []);
+  return (
+    <group position={[0, 1.9, 0]}>
+      <mesh material={mat} scale={[1, 0.8, 1]}><sphereGeometry args={[0.5, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+      <mesh material={mat} rotation={[Math.PI / 2, 0, 0]}><ringGeometry args={[0.1, 0.5, 24]} /></mesh>
+      <Eyes y={0.15} z={0.42} gap={0.13} r={0.06} />
+      <group ref={t}>{Array.from({ length: 7 }).map((_, i) => { const a = (i / 7) * Math.PI * 2; return <mesh key={i} material={mat} position={[Math.sin(a) * 0.3, -0.45, Math.cos(a) * 0.3]}><capsuleGeometry args={[0.03, 0.8, 4, 8]} /></mesh>; })}</group>
+    </group>
+  );
+};
+const Axolotl: React.FC = () => {
+  const tail = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => { if (tail.current) tail.current.rotation.y = Math.sin(clock.elapsedTime * 4) * 0.4; });
+  const skin = useMemo(() => candy('#ffc9a8', { emissive: '#ffb23f', emissiveIntensity: 0.25, iridescence: 0.6 }), []);
+  const gill = useMemo(() => candy('#ff5fa2', { emissive: '#ff5fa2', emissiveIntensity: 0.4 }), []);
+  return (
+    <group scale={1.2}>
+      <mesh material={skin} position={[0, 0.3, 0]} rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.2, 0.55, 8, 16]} /></mesh>
+      <mesh material={skin} position={[0, 0.38, 0.45]} scale={[1.25, 0.85, 1]}><sphereGeometry args={[0.27, 20, 16]} /></mesh>
+      {[-1, 1].flatMap((s) => [0, 1, 2].map((k) => <mesh key={`${s}${k}`} material={gill} position={[s * 0.3, 0.45 + (k - 1) * 0.1, 0.38]} rotation={[0, 0, s * (0.9 + (k - 1) * 0.4)]}><capsuleGeometry args={[0.035, 0.18, 4, 8]} /></mesh>))}
+      <mesh ref={tail} material={skin} position={[0, 0.3, -0.45]} scale={[0.25, 1, 1.6]}><sphereGeometry args={[0.22, 14, 10]} /></mesh>
+      <Eyes y={0.45} z={0.68} gap={0.12} r={0.045} />
+      {[[-0.18, 0.2], [0.18, 0.2], [-0.18, -0.2], [0.18, -0.2]].map(([x, z], i) => <mesh key={i} material={skin} position={[x, 0.12, z]}><sphereGeometry args={[0.07, 10, 8]} /></mesh>)}
+      <Sparkles count={16} scale={[1.6, 1.2, 1.6]} position={[0, 0.5, 0]} size={5} color="#ffd23f" speed={0.5} />
+    </group>
+  );
+};
+const CREATURE_MODEL: Record<string, React.FC> = { bee: Bee, glowworm: GlowWorm, triceratops: Triceratops, cloudpuff: CloudPuff, waterbear: WaterBear, jelly: MoonJelly, axolotl: Axolotl };
+
+const Wanderer: React.FC<{ c: Creature }> = ({ c }) => {
+  const g = useRef<THREE.Group>(null);
+  const M = CREATURE_MODEL[c.id];
+  const phase = useMemo(() => c.lat * 0.37 + c.lon * 0.11, [c]);
+  const tmp = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), f: new THREE.Vector3(), r: new THREE.Vector3(), m: new THREE.Matrix4() }), []);
+  useFrame(({ clock }) => {
+    if (!g.current) return;
+    const at = (t: number, out: THREE.Vector3) => out.copy(dir(c.lat + Math.sin(t * 0.21 + phase) * c.roam, c.lon + Math.sin(t * 0.13 + phase * 2) * c.roam * 1.4));
+    const t = clock.elapsedTime;
+    at(t, tmp.a); at(t + 0.25, tmp.b);
+    tmp.f.subVectors(tmp.b, tmp.a); tmp.f.addScaledVector(tmp.a, -tmp.f.dot(tmp.a));
+    if (tmp.f.lengthSq() < 1e-10) return;
+    tmp.f.normalize(); tmp.r.crossVectors(tmp.a, tmp.f).normalize();
+    tmp.m.makeBasis(tmp.r, tmp.a, tmp.f);
+    g.current.quaternion.setFromRotationMatrix(tmp.m);
+    g.current.position.copy(tmp.a).multiplyScalar(R);
+    (CREATURE_POS[c.id] ||= new THREE.Vector3()).copy(tmp.a).multiplyScalar(R + 0.9);
+  });
+  return <group ref={g}><M /></group>;
+};
+
+// takes the photo right after the frame is drawn
+const Snapper: React.FC<{ snap: React.MutableRefObject<((url: string) => void) | null> }> = ({ snap }) => {
+  const { gl } = useThree();
+  useFrame(() => {
+    const cb = snap.current; if (!cb) return; snap.current = null;
+    try {
+      const src = gl.domElement; const w = 400, h = 300;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      let cw = src.width, ch = (src.width * 3) / 4; if (ch > src.height) { ch = src.height; cw = (src.height * 4) / 3; }
+      cw *= 0.68; ch *= 0.68; // zoom in on the middle, where the creature is
+      c.getContext('2d')!.drawImage(src, (src.width - cw) / 2, (src.height - ch) / 2, cw, ch, 0, 0, w, h);
+      cb(c.toDataURL('image/jpeg', 0.8));
+    } catch { cb(''); }
+  }, 2);
+  return null;
+};
+
 // ---------- the player ----------
 export type Input = { x: number; y: number; jump: boolean };
 export type GameEvents = {
   onCollect: (id: string) => void;
   onNear: (spot: string | null) => void;
   hud: React.MutableRefObject<{ arrow: HTMLElement | null; dist: HTMLElement | null }>;
+  onSpot?: (creature: string | null) => void; // a Safari creature is in the camera's view
+  snap?: React.MutableRefObject<((url: string) => void) | null>;
 };
 
 const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items: { id: string; p: THREE.Vector3 }[]; target: THREE.Vector3 | null; ev: GameEvents; paused: boolean }> = ({ look, input, items, target, ev, paused }) => {
@@ -280,17 +438,17 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     const p = dir(68, 0).multiplyScalar(R);
     const up = p.clone().normalize();
     const fwd = new THREE.Vector3(0, 0, 1); fwd.addScaledVector(up, -fwd.dot(up)).normalize();
-    return { p, fwd, hop: 0, vy: 0, near: null as string | null, got: new Set<string>(), camPos: p.clone().addScaledVector(up, 6).addScaledVector(fwd, -10) };
+    return { p, fwd, hop: 0, vy: 0, near: null as string | null, spot: null as string | null, got: new Set<string>(), camPos: p.clone().addScaledVector(up, 6).addScaledVector(fwd, -10) };
   }, []);
   const keys = useRef<Record<string, boolean>>({});
-  useEffect(() => { if (import.meta.env.DEV) (window as any).__island = { st, dir, R }; }, [st]);
+  useEffect(() => { if (import.meta.env.DEV) (window as any).__island = { st, dir, R, CREATURE_POS }; }, [st]);
   useEffect(() => {
     const dn = (e: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault(); keys.current[e.key.toLowerCase()] = true; };
     const up = (e: KeyboardEvent) => { keys.current[e.key.toLowerCase()] = false; };
     window.addEventListener('keydown', dn); window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); };
   }, []);
-  const tmp = useMemo(() => ({ axis: new THREE.Vector3(), m: new THREE.Matrix4(), right: new THREE.Vector3(), v: new THREE.Vector3(), look: new THREE.Vector3(), camT: new THREE.Vector3() }), []);
+  const tmp = useMemo(() => ({ axis: new THREE.Vector3(), m: new THREE.Matrix4(), right: new THREE.Vector3(), v: new THREE.Vector3(), look: new THREE.Vector3(), camT: new THREE.Vector3(), cf: new THREE.Vector3(), cd: new THREE.Vector3(), cn: new THREE.Vector3() }), []);
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
@@ -342,6 +500,19 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     if (st.p.distanceTo(LAB.clone().multiplyScalar(R)) < 7.5) near = 'lab';
     else for (const z of ZONES) if (st.p.distanceTo(dir(z.lat, z.lon).multiplyScalar(R)) < 2.6) near = z.id;
     if (near !== st.near) { st.near = near; ev.onNear(near); }
+    // Science Safari: which creature is in the middle of the picture?
+    if (ev.onSpot) {
+      camera.getWorldDirection(tmp.cf);
+      let best: string | null = null, bd = 1e9;
+      for (const c of CREATURES) {
+        const cp = CREATURE_POS[c.id]; if (!cp) continue;
+        tmp.cd.subVectors(cp, camera.position); const d = tmp.cd.length();
+        if (d > 16 || tmp.cd.angleTo(tmp.cf) > 0.62) continue;
+        if (tmp.cn.copy(cp).normalize().dot(tmp.cd) > 0.25 * d) continue; // around the curve of the planet
+        if (d < bd) { bd = d; best = c.id; }
+      }
+      if (best !== st.spot) { st.spot = best; ev.onSpot(best); }
+    }
     // the compass arrow
     const h = ev.hud.current;
     if (target && h.arrow) {
@@ -395,7 +566,9 @@ export default function IslandGame({ look, input, found, quests, ev, paused, vio
       {ZONES.map((z) => <Landmark key={z.id} z={z} done={quests.includes(z.id)} />)}
       {ZONES.map((z) => z.items.map(([la, lo], i) => !found.includes(itemId(z, i)) && <Collectible key={itemId(z, i)} lat={la} lon={lo} kind={z.item.kind} color={z.color} />))}
       {!found.includes(daily.id) && <Collectible lat={daily.lat} lon={daily.lon} kind="daily" color="#ffd23f" />}
+      {CREATURES.map((c) => <Wanderer key={c.id} c={c} />)}
       <Player look={look} input={input} items={items} target={target} ev={ev} paused={paused} />
+      {ev.snap && <Snapper snap={ev.snap} />}
       <EffectComposer multisampling={0}>
         <Bloom intensity={0.7} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
         <Vignette offset={0.3} darkness={0.55} />

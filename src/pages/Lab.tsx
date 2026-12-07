@@ -4,6 +4,7 @@ import { Link } from '../router';
 import { INGREDIENTS, REACTIONS, findReaction, blend, type Reaction } from '../data/lab';
 import type { Fx, Pour } from '../three/LabScene';
 import { soundFx } from '../utils/audio';
+import { say } from '../utils/voice';
 import { addOnce, addStars, useProgress } from '../store/progress';
 import { toast, Sticker, VioletFace } from '../ui';
 
@@ -32,7 +33,7 @@ export default function Lab() {
   const [used, setUsed] = useState(false);
   const happy = useRef(0);
   const id = useRef(1);
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => { setMounted(true); say('lab-hi', { polite: true }); }, []);
 
   const empty = () => { setMix([]); setFx(null); setColor('#bfe9ff'); setSlime(false); setResult(null); setUsed(false); };
 
@@ -65,6 +66,7 @@ export default function Lab() {
       else if (r.fx === 'slime' || r.fx === 'lava' || r.fx === 'rain' || r.fx === 'bubbles') s.playBubble?.();
       else s.playChime?.(1.2);
       const first = addOnce('reactions', r.id);
+      say(first ? 'lab-new' : 'lab-whoa', { delay: 700 });
       if (first) { addStars(5); setTimeout(() => { soundFx.playFanfare?.(); toast(`New reaction: ${r.name}! +5 Science Stars`, r.emoji); }, 900); }
       happy.current++;
       setResult({ kind: 'win', r, first });
@@ -74,13 +76,13 @@ export default function Lab() {
       setFx({ id: id.current++, kind: 'boom', color: '#ff7a2e' });
       setColor('#4a4458');
       setBoom((b) => b + 1);
-      soundFx.playBoom?.();
+      soundFx.playBoom?.(); say('kaboom', { delay: 900 });
       if (addOnce('badges', 'lab-safety')) { addStars(1); setTimeout(() => toast('Lab Safety badge! +1 Science Star', '🥽'), 1800); }
       setResult({ kind: 'boom' });
       return;
     }
     setFx({ id: id.current++, kind: 'fizzle', color: '#bdb6d6' });
-    soundFx.playDrip?.();
+    soundFx.playDrip?.(); say('fizzle', { delay: 500 });
     let hint = 'Hmm, nothing happened. Real scientists try again! Check the Recipe Book for clues.';
     if (mix.includes('tonic') && !uv) hint = 'Tonic water looks plain… but what happens under a special light? Try the UV lamp! 🔦';
     else {
