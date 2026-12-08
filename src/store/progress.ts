@@ -1,6 +1,7 @@
 // The player's progress: their scientist, Science Stars, badges, story and lab discoveries.
 // Saved only on this device (localStorage). Nothing is sent anywhere.
 import { useSyncExternalStore } from 'react';
+import type { Slot } from '../data/rocketParts';
 
 export type HairStyle =
   | 'curlyback' | 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz' | 'bald'
@@ -47,6 +48,11 @@ export type Progress = {
   plots: string[]; // lots owned in Science Real Estate
   missions: string[]; // missions finished and claimed
   taken: string[]; // missions a scientist has given you
+  parts: string[]; // Rocket Garage parts bought
+  fit: Partial<Record<Slot, string>>; // the part bolted into each slot
+  paint?: { body?: string; nose?: string; fins?: string; stripe?: string };
+  raceNo?: number; // the number painted on your rocket
+  cups: string[]; // Rocket Race cups won
 };
 
 export const DEFAULT_LOOK: Look = {
@@ -55,7 +61,7 @@ export const DEFAULT_LOOK: Look = {
 };
 
 const KEY = 'swv-progress-v1';
-const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {}, spent: 0, plots: [], missions: [], taken: [] };
+const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {}, spent: 0, plots: [], missions: [], taken: [], parts: [], fit: {}, cups: [] };
 
 let state: Progress = BASE;
 let loaded = false;
@@ -98,7 +104,7 @@ export function spend(n: number): boolean {
   setProgress((p) => ({ spent: (p.spent || 0) + n }));
   return true;
 }
-export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked' | 'photos' | 'plots' | 'missions' | 'taken'>(key: K, id: string): boolean {
+export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked' | 'photos' | 'plots' | 'missions' | 'taken' | 'parts' | 'cups'>(key: K, id: string): boolean {
   if (getProgress()[key].includes(id)) return false;
   setProgress((p) => ({ [key]: [...p[key], id] } as Partial<Progress>));
   return true;

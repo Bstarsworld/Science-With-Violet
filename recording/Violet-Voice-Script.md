@@ -1,6 +1,6 @@
 # Violet's Voice Lines: Recording Script
 
-**52 short lines** for the website games. Recording takes about 20 minutes.
+**57 short lines** for the website games. Recording takes about 20 minutes.
 Violet's real voice plays in the Galaxy, Science Island, Science Safari, the challenges, the Potion Lab and the Coloring Book.
 
 ## How to record
@@ -117,6 +117,16 @@ Lines that say *(variation)* are extra versions of the same moment, so the game 
 | **51** | You leveled up! You got a new science rank! | Reaching a new science rank | Celebrating |
 | **52** | You unlocked something new! Go try it on! | Unlocking a new costume | Excited |
 
+## Rocket Garage & Race
+
+| # | Line | When it plays | How to say it |
+|---|---|---|---|
+| **53** | Welcome to the Garage! Let's make your rocket bigger, better and faster! | When you open the Rocket Garage | Excited, rubbing hands together |
+| **54** | Ooh, that's gonna make your rocket sooo fast! | When you buy a new rocket part | Amazed |
+| **55** | Welcome to the Rocket Race! Fly through the gold rings and dodge the space rocks! | When you open the Rocket Race | Sports announcer voice |
+| **56** | You won! You're the fastest scientist in the galaxy! | When you win a race | Cheering, super loud |
+| **57** | So close! Let's upgrade your rocket and try again! | When you finish 4th or lower | Encouraging |
+
 ## After recording
 
 Send the recording file(s) over. Each line becomes its own file named after its ID (the list below) in `src/assets/voice/`. Push to GitHub and Violet's voice is live in the games. Any line that isn't recorded yet just stays quiet.
@@ -175,5 +185,10 @@ Send the recording file(s) over. Each line becomes its own file named after its 
 50. `lab-collect`
 51. `rank-up`
 52. `unlock`
+53. `garage-hi`
+54. `part-buy`
+55. `race-intro`
+56. `race-win`
+57. `race-lose`
 
 </details>

@@ -76,6 +76,10 @@ export const ITEMS: LabItem[] = [
   { id: 'golden-microscope', name: 'Golden Microscope', emoji: '🏅', cat: 'science', price: 0, w: 1, d: 1, research: 3, reward: 'Dr. Quark', fact: 'Only the best lab scientists get one of these!' },
   { id: 'meteorite', name: 'Real Meteorite', emoji: '☄️', cat: 'science', price: 0, w: 1, d: 1, research: 3, reward: 'Captain Nova', fact: 'Meteorites are space rocks that made it all the way to the ground.' },
   { id: 'butterfly-dome', name: 'Butterfly Dome', emoji: '🦋', cat: 'science', price: 0, w: 1, d: 1, research: 3, reward: 'Ranger Mia', fact: 'Butterflies taste with their feet!' },
+  // Rocket Race trophies (win a cup for the first time)
+  { id: 'trophy-rookie', name: 'Rookie Cup Trophy', emoji: '🥉', cat: 'fun', price: 0, w: 1, d: 1, reward: 'Rocket Race', fact: 'You won the Rookie Cup in the Rocket Race!' },
+  { id: 'trophy-star', name: 'Star Cup Trophy', emoji: '🥈', cat: 'fun', price: 0, w: 1, d: 1, reward: 'Rocket Race', fact: 'You won the Star Cup. Only fast rockets can do that!' },
+  { id: 'trophy-galaxy', name: 'Grand Prix Trophy', emoji: '🥇', cat: 'fun', price: 0, w: 1, d: 1, research: 2, reward: 'Rocket Race', fact: 'Galaxy Grand Prix champion! The fastest pilot in the galaxy.' },
 ];
 export const itemById = (id: string) => ITEMS.find((i) => i.id === id);
 

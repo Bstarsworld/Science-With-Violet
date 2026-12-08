@@ -9,6 +9,7 @@ import { candy, glow } from './Toys';
 import { RocketModel } from './RocketModel';
 import { Scientist } from './Scientist';
 import type { RocketSpec } from '../data/galaxy';
+import type { Mods } from '../data/rocketParts';
 import type { Look } from '../store/progress';
 
 export type ChallengeInput = { x: number; y: number; keys: Record<string, boolean> };
@@ -39,7 +40,7 @@ const Lights: React.FC = () => (
 type Thing = { on: boolean; kind: 0 | 1; x: number; y: number; z: number; s: number; spin: number };
 const N = 48;
 
-const MeteorField: React.FC<Props & { spec: RocketSpec; BOUND: { x: number; y: number } }> = ({ input, running, ev, startAt, spec, BOUND }) => {
+const MeteorField: React.FC<Props & { spec: RocketSpec; mods?: Mods; BOUND: { x: number; y: number } }> = ({ input, running, ev, startAt, spec, mods, BOUND }) => {
   const ship = useRef<THREE.Group>(null);
   const rocks = useRef<THREE.InstancedMesh>(null);
   const stars = useRef<THREE.InstancedMesh>(null);
@@ -116,7 +117,7 @@ const MeteorField: React.FC<Props & { spec: RocketSpec; BOUND: { x: number; y: n
   });
   return (
     <>
-      <group ref={ship}><group scale={0.55}><RocketModel spec={spec} power={power} /></group></group>
+      <group ref={ship}><group scale={0.55}><RocketModel spec={spec} mods={mods} power={power} /></group></group>
       <instancedMesh ref={rocks} args={[geo.rock, mat.rock, N]} frustumCulled={false} />
       <instancedMesh ref={stars} args={[geo.star, mat.star, N]} frustumCulled={false} />
       <instancedMesh ref={streaks} args={[undefined, mat.streak, 60]} frustumCulled={false}><boxGeometry args={[0.03, 0.03, 1.2]} /></instancedMesh>
@@ -124,7 +125,7 @@ const MeteorField: React.FC<Props & { spec: RocketSpec; BOUND: { x: number; y: n
   );
 };
 
-export function MeteorDodge(props: Props & { spec: RocketSpec }) {
+export function MeteorDodge(props: Props & { spec: RocketSpec; mods?: Mods }) {
   const compact = typeof window !== 'undefined' && window.innerWidth / window.innerHeight < 0.9;
   const bound = compact ? { x: 1.45, y: 2.6 } : { x: 3.4, y: 2.1 };
   return (

@@ -7,6 +7,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { candy, glow, Flask } from './Toys';
 import { RocketModel } from './RocketModel';
 import { PLANETS, type Planet, type RocketSpec } from '../data/galaxy';
+import type { Mods } from '../data/rocketParts';
 
 const RAINBOW = ['#ff5f5f', '#ffb23f', '#ffd23f', '#3ee0b5', '#46c2ff', '#b07cff'];
 
@@ -168,7 +169,7 @@ const PlanetNode: React.FC<{ p: Planet; pos: THREE.Vector3; locked: boolean; sel
 };
 
 // ---------- your rocket, parked by a planet or flying between them ----------
-const Ship: React.FC<{ spec: RocketSpec; from: THREE.Vector3; to: THREE.Vector3; fromSize: number; toSize: number; flying: boolean; onArrive: () => void }> = ({ spec, from, to, fromSize, toSize, flying, onArrive }) => {
+const Ship: React.FC<{ spec: RocketSpec; mods?: Mods; from: THREE.Vector3; to: THREE.Vector3; fromSize: number; toSize: number; flying: boolean; onArrive: () => void }> = ({ spec, mods, from, to, fromSize, toSize, flying, onArrive }) => {
   const g = useRef<THREE.Group>(null);
   const power = useRef(0.15);
   const t = useRef(1);
@@ -200,7 +201,7 @@ const Ship: React.FC<{ spec: RocketSpec; from: THREE.Vector3; to: THREE.Vector3;
     }
     void camera;
   });
-  return <group ref={g} scale={0.42}><RocketModel spec={spec} power={power} /></group>;
+  return <group ref={g} scale={0.42}><RocketModel spec={spec} mods={mods} power={power} /></group>;
 };
 
 // ---------- camera that fits the whole galaxy ----------
@@ -237,7 +238,7 @@ const Nebula: React.FC = () => {
   );
 };
 
-export default function GalaxyMap({ rocket, at, target, locked, onPick, onArrive }: { rocket: RocketSpec; at: string; target: string | null; locked: (p: Planet) => boolean; onPick: (id: string) => void; onArrive: (id: string) => void }) {
+export default function GalaxyMap({ rocket, mods, at, target, locked, onPick, onArrive }: { rocket: RocketSpec; mods?: Mods; at: string; target: string | null; locked: (p: Planet) => boolean; onPick: (id: string) => void; onArrive: (id: string) => void }) {
   const [portrait, setPortrait] = useState(false);
   useEffect(() => { const f = () => setPortrait(window.innerWidth / window.innerHeight < 0.9); f(); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const pos = useMemo(() => Object.fromEntries(PLANETS.map((p) => [p.id, layout(p, portrait)])), [portrait]);
@@ -260,7 +261,7 @@ export default function GalaxyMap({ rocket, at, target, locked, onPick, onArrive
       <Nebula />
       <FlightPath portrait={portrait} />
       {PLANETS.map((p) => <PlanetNode key={p.id} p={p} pos={pos[p.id]} locked={locked(p)} selected={p.id === (target || at)} onPick={onPick} />)}
-      <Ship spec={rocket} from={pos[from.id]} to={pos[to.id]} fromSize={from.size} toSize={to.size} flying={!!target && target !== at} onArrive={() => onArrive(to.id)} />
+      <Ship spec={rocket} mods={mods} from={pos[from.id]} to={pos[to.id]} fromSize={from.size} toSize={to.size} flying={!!target && target !== at} onArrive={() => onArrive(to.id)} />
       <EffectComposer multisampling={0}>
         <Bloom intensity={0.8} luminanceThreshold={0.8} luminanceSmoothing={0.2} mipmapBlur />
         <Vignette offset={0.3} darkness={0.5} />
@@ -270,7 +271,7 @@ export default function GalaxyMap({ rocket, at, target, locked, onPick, onArrive
 }
 
 // ---------- the Rocket Hangar turntable ----------
-export function HangarStage({ spec, launch }: { spec: RocketSpec; launch: React.MutableRefObject<number> }) {
+export function HangarStage({ spec, launch, mods }: { spec: RocketSpec; launch: React.MutableRefObject<number>; mods?: Mods }) {
   return (
     <Canvas resize={{ offsetSize: true }} dpr={[1, 1.75]} camera={{ position: [0, 0.6, 6.2], fov: 34 }} gl={{ antialias: true, alpha: true }} onCreated={({ camera }) => camera.lookAt(0, 0.35, 0)}>
       <ambientLight intensity={0.6} />
@@ -282,11 +283,11 @@ export function HangarStage({ spec, launch }: { spec: RocketSpec; launch: React.
         <Lightformer intensity={2} position={[0, 5, 5]} scale={[10, 4, 1]} />
         <Lightformer intensity={1.2} color="#ffc2e6" position={[-6, 2, 0]} rotation-y={Math.PI / 2} scale={[6, 4, 1]} />
       </Environment>
-      <HangarRocket spec={spec} launch={launch} />
+      <HangarRocket spec={spec} launch={launch} mods={mods} />
     </Canvas>
   );
 }
-const HangarRocket: React.FC<{ spec: RocketSpec; launch: React.MutableRefObject<number> }> = ({ spec, launch }) => {
+const HangarRocket: React.FC<{ spec: RocketSpec; launch: React.MutableRefObject<number>; mods?: Mods }> = ({ spec, launch, mods }) => {
   const g = useRef<THREE.Group>(null);
   const power = useRef(0.2);
   const pad = useMemo(() => glow('#ff5fa2', 2), []);
@@ -305,7 +306,7 @@ const HangarRocket: React.FC<{ spec: RocketSpec; launch: React.MutableRefObject<
     <group position={[0, -0.6, 0]}>
       <RoundedBox args={[2.2, 0.22, 2.2]} radius={0.1} position={[0, -0.6, 0]}><meshPhysicalMaterial color="#ffffff" clearcoat={1} roughness={0.2} /></RoundedBox>
       <mesh material={pad} position={[0, -0.48, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.8, 0.9, 48]} /></mesh>
-      <group ref={g} position={[0, 0.5, 0]}><RocketModel spec={spec} power={power} /></group>
+      <group ref={g} position={[0, 0.5, 0]}><group scale={mods?.frame === 2 ? 0.78 : mods?.frame === 1 ? 0.88 : 1} position={[0, mods?.frame ? 0.3 : 0, 0]}><RocketModel spec={spec} mods={mods} power={power} /></group></group>
     </group>
   );
 };

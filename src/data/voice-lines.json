@@ -50,5 +50,10 @@
   {"id": "mylab-hi", "group": "Missions & My Lab", "where": "Walking into your lab", "mood": "Warm and curious", "line": "Welcome to your lab! What should we build today?"},
   {"id": "lab-collect", "group": "Missions & My Lab", "where": "Collecting the lab's daily discoveries", "mood": "Proud", "line": "Look at all those discoveries! Great job!"},
   {"id": "rank-up", "group": "Rewards", "where": "Reaching a new science rank", "mood": "Celebrating", "line": "You leveled up! You got a new science rank!"},
-  {"id": "unlock", "group": "Rewards", "where": "Unlocking a new costume", "mood": "Excited", "line": "You unlocked something new! Go try it on!"}
+  {"id": "unlock", "group": "Rewards", "where": "Unlocking a new costume", "mood": "Excited", "line": "You unlocked something new! Go try it on!"},
+  {"id": "garage-hi", "group": "Rocket Garage & Race", "where": "When you open the Rocket Garage", "mood": "Excited, rubbing hands together", "line": "Welcome to the Garage! Let's make your rocket bigger, better and faster!"},
+  {"id": "part-buy", "group": "Rocket Garage & Race", "where": "When you buy a new rocket part", "mood": "Amazed", "line": "Ooh, that's gonna make your rocket sooo fast!"},
+  {"id": "race-intro", "group": "Rocket Garage & Race", "where": "When you open the Rocket Race", "mood": "Sports announcer voice", "line": "Welcome to the Rocket Race! Fly through the gold rings and dodge the space rocks!"},
+  {"id": "race-win", "group": "Rocket Garage & Race", "where": "When you win a race", "mood": "Cheering, super loud", "line": "You won! You're the fastest scientist in the galaxy!"},
+  {"id": "race-lose", "group": "Rocket Garage & Race", "where": "When you finish 4th or lower", "mood": "Encouraging", "line": "So close! Let's upgrade your rocket and try again!"}
 ]
