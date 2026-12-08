@@ -1,7 +1,9 @@
 // Violet's Galaxy: pick a rocket in the hangar, fly between planets, and play each planet's challenge.
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, navigate } from '../router';
-import { useProgress, setProgress, addStars, DEFAULT_LOOK, rankOf, getProgress } from '../store/progress';
+import { useProgress, setProgress, addStars, DEFAULT_LOOK, rankOf, getProgress, wallet } from '../store/progress';
+import { PLOTS } from '../data/labs';
+import { MissionsButton } from '../components/Missions';
 import { PLANETS, ROCKETS, CREATURES, rocketById, type Planet } from '../data/galaxy';
 import { bySlug } from '../data/videos';
 import { soundFx } from '../utils/audio';
@@ -97,11 +99,12 @@ const Map: React.FC<{ onChallenge: (c: ChallengeId) => void }> = ({ onChallenge 
       <div className="absolute left-3 sm:left-6 top-20 sm:top-24 pointer-events-none">
         <div className="kicker">Pick a planet</div>
         <div className="font-display text-3xl sm:text-5xl h-pop h-pop-sun leading-none mt-1">Violet’s Galaxy</div>
-        <div className="mt-2 inline-flex items-center gap-2 bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">⭐ {p.stars} Science Stars · {rankOf(p.stars).emoji} {rankOf(p.stars).name}</div>
+        <div className="mt-2 inline-flex items-center gap-2 bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">⭐ {wallet(p)} Science Stars · {rankOf(p.stars).emoji} {rankOf(p.stars).name}</div>
       </div>
       <div className="absolute right-3 sm:right-6 top-20 sm:top-24 flex flex-col sm:flex-row gap-2 items-end">
         <button className="btn btn-sun btn-sm" onClick={() => { setHangar(true); say('hangar-hi'); soundFx.playWhoosh?.(); }}>🚀 Rocket Hangar</button>
         <button className="btn btn-white btn-sm" onClick={() => { setJournal(true); soundFx.playWhoosh?.(); }}>📔 Field Journal</button>
+        <MissionsButton />
       </div>
 
       {/* Violet's bubble */}
@@ -121,6 +124,7 @@ const Map: React.FC<{ onChallenge: (c: ChallengeId) => void }> = ({ onChallenge 
                         <button key={a.label} className="btn btn-sun btn-sm" onClick={() => { soundFx.playFanfare?.(); if (a.to) navigate(a.to); else if (a.challenge) onChallenge(a.challenge as ChallengeId); }}>{a.emoji} {a.label}</button>
                       ))}
                       {pl.actions.some((a) => a.challenge) && p.best[pl.actions.find((a) => a.challenge)!.challenge!] !== undefined && <span className="self-center text-sm text-grape/70">Best: {p.best[pl.actions.find((a) => a.challenge)!.challenge!]}</span>}
+                      {PLOTS.some((x) => x.planet === pl.id) && (() => { const lots = PLOTS.filter((x) => x.planet === pl.id); const mine = lots.find((x) => p.plots.includes(x.id)); return <button className="btn btn-white btn-sm" onClick={() => navigate(mine ? `/my-lab/#${mine.id}` : '/my-lab/#realty')}>{mine ? `🏡 My ${mine.name}` : `🏡 ${lots.length} lot${lots.length > 1 ? 's' : ''} for sale`}</button>; })()}
                       {pl.id === 'comet' && <span className="self-center text-xs bg-[#f1ebff] rounded-full px-2.5 py-1">📖 Story chapter 2 coming soon</span>}
                     </div>
                   </>

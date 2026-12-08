@@ -142,3 +142,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .cam-shake { animation: shake .4s ease-in-out; }
 @keyframes count-pop { 0% { opacity: 0; transform: scale(2.2); } 30% { opacity: 1; transform: scale(.9); } 50% { transform: scale(1.05); } 100% { opacity: .9; transform: scale(1); } }
 .count-pop { animation: count-pop .7s cubic-bezier(.2,.9,.3,1.2) both; }
+
+/* 3D scenes fade in instead of popping */
+main canvas { animation: canvas-in .7s ease-out both; }
+@keyframes canvas-in { from { opacity: 0; } to { opacity: 1; } }

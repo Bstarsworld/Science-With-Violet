@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 const Portrait = import.meta.env.DEV ? lazy(() => import('./three/Portrait')) : null;
+const Lineup = import.meta.env.DEV ? lazy(() => import('./three/Lineup')) : null;
 import { usePath, metaFor, SITE } from './router';
 import { Nav, Footer, Toasts } from './ui';
 import Home from './pages/Home';
@@ -12,15 +13,19 @@ import PlayPage from './pages/Play';
 import LabPage from './pages/Lab';
 import GalaxyPage from './pages/Galaxy';
 import ColoringPage from './pages/Coloring';
+import MyLabPage from './pages/MyLab';
+import { MissionHost } from './components/Missions';
 import { Rewards } from './components/Rewards';
 
 function Page({ path }: { path: string }) {
+  if (Lineup && path === '/__lineup/') return <Suspense fallback={null}><Lineup /></Suspense>;
   if (Portrait && path === '/__violet/') return <Suspense fallback={null}><Portrait /></Suspense>;
   if (path === '/') return <Home />;
   if (path === '/play/') return <PlayPage />;
   if (path === '/lab/') return <LabPage />;
   if (path === '/galaxy/') return <GalaxyPage />;
   if (path === '/coloring/') return <ColoringPage />;
+  if (path === '/my-lab/') return <MyLabPage />;
   if (path === '/games/') return <GamesPage />;
   if (path === '/videos/') return <VideosPage />;
   if (path === '/experiments/') return <ExperimentsPage />;
@@ -51,6 +56,7 @@ export default function App() {
       {!fullBleed && <Footer />}
       <Toasts />
       <Rewards />
+      <MissionHost />
     </>
   );
 }

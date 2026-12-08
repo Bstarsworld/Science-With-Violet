@@ -37,6 +37,7 @@ export const GamesPage: React.FC = () => {
 
       <div className="mt-12 grid md:grid-cols-2 gap-6">
         <BigGame to="/galaxy/" emoji="🌌" kicker="3D space adventure" title="Violet’s Galaxy" text="Pick a rocket, fly between planets and play Meteor Dodge and Raindrop Rescue. Unlock rare rockets!" grad="from-[#7c4dff] to-[#1f5fd6]" edge="#2a1770" />
+        <BigGame to="/my-lab/" emoji="🏡" kicker="Build anything" title="Build Your Own Lab" text="Buy land on a planet with Science Stars, then build your lab with science gear, furniture and free blocks." grad="from-[#3ee0b5] to-[#7c4dff]" edge="#3a1f86" />
         <BigGame to="/coloring/" emoji="🎨" kicker="Coloring book" title="Science Coloring Pages" text="Color a rocket, a volcano, a dinosaur and more, then save your picture to print." grad="from-[#ffb23f] to-[#ff5fa2]" edge="#a3335f" />
         <BigGame to="/play/" emoji="🏝️" kicker="3D story mode" title="Science Island" text="Create your scientist, explore the island, collect treasures and restore Violet's lab." grad="from-[#1fb88e] to-[#2b4fd6]" edge="#0d4f7a" />
         <BigGame to="/lab/" emoji="⚗️" kicker="3D chemistry" title="The Potion Lab" text="Mix chemicals to discover 12 reactions. The wrong mix goes KABOOM!" grad="from-[#ff5fa2] to-[#6b2bd9]" edge="#4a1a8a" />

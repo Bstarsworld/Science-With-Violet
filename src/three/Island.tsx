@@ -2,13 +2,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, Sparkles, Stars, Float, AdaptiveDpr, RoundedBox } from '@react-three/drei';
+import { Environment, Lightformer, Sparkles, Stars, Float, AdaptiveDpr, RoundedBox, Billboard, Text } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { Scientist, VIOLET_LOOK } from './Scientist';
 import { candy, Crystal, Bone, Star, Atom, Rocket, Ringed } from './Toys';
 import { ZONES, R, itemId, dailyStar, type Zone, type ItemKind } from '../data/island';
 import { CREATURES, type Creature } from '../data/galaxy';
 import type { Look } from '../store/progress';
+import { NPCS, type NpcStatus } from '../data/missions';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const D2R = Math.PI / 180;
@@ -80,7 +81,7 @@ const Flower: React.FC<{ c: number }> = ({ c }) => (
 );
 
 // spots that are kept clear (lab, zones) so scenery doesn't block paths
-const clearSpots = [LAB, ...ZONES.map((z) => dir(z.lat, z.lon))];
+const clearSpots = [LAB, ...ZONES.map((z) => dir(z.lat, z.lon)), ...NPCS.map((n) => dir(n.lat, n.lon))];
 export type Obstacle = { p: THREE.Vector3; r: number };
 function scatter(): { trees: { lat: number; lon: number; kind: number; color: number; yaw: number; s: number }[]; flowers: { lat: number; lon: number; c: number }[] } {
   const rnd = seeded(7);
@@ -101,7 +102,24 @@ export const OBSTACLES: Obstacle[] = [
   ...CAVE_ROCKS.map(([la, lo, s]) => ({ p: dir(la, lo).multiplyScalar(R), r: 1.1 * s })),
   ...SCENERY.trees.map((t) => ({ p: dir(t.lat, t.lon).multiplyScalar(R), r: 0.75 * t.s })),
   { p: LAB.clone().multiplyScalar(R), r: 3.3 },
+  ...NPCS.map((n) => ({ p: dir(n.lat, n.lon).multiplyScalar(R), r: 0.7 })),
 ];
+
+// the scientists who give missions, with a ! when they have a new one and a ✓ when your reward is ready
+const NpcMarker: React.FC<{ s: NpcStatus }> = ({ s }) => (s === 'new' || s === 'ready') ? (
+  <Float speed={4} floatIntensity={0.6} rotationIntensity={0}><Billboard position={[0, 3.6, 0]}>
+    <mesh><circleGeometry args={[0.42, 32]} /><meshBasicMaterial color={s === 'new' ? '#ffd23f' : '#3ee0b5'} toneMapped={false} /></mesh>
+    <Text position={[0, 0, 0.01]} fontSize={0.55} color="#2b1a4a" anchorX="center" anchorY="middle">{s === 'new' ? '!' : '✓'}</Text>
+  </Billboard></Float>
+) : null;
+const Npcs: React.FC<{ marks: Record<string, NpcStatus> }> = ({ marks }) => (<>
+  {NPCS.map((n) => (
+    <OnPlanet key={n.id} lat={n.lat} lon={n.lon} yaw={Math.PI}>
+      <Scientist look={n.look} wave={marks[n.id] === 'new' || marks[n.id] === 'ready'} />
+      <NpcMarker s={marks[n.id] || 'working'} />
+    </OnPlanet>
+  ))}
+</>);
 
 const Scenery: React.FC = () => (
   <group>
@@ -499,6 +517,7 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     let near: string | null = null;
     if (st.p.distanceTo(LAB.clone().multiplyScalar(R)) < 7.5) near = 'lab';
     else for (const z of ZONES) if (st.p.distanceTo(dir(z.lat, z.lon).multiplyScalar(R)) < 2.6) near = z.id;
+    if (!near) for (const n of NPCS) if (st.p.distanceTo(dir(n.lat, n.lon).multiplyScalar(R)) < 2.4) near = 'npc:' + n.id;
     if (near !== st.near) { st.near = near; ev.onNear(near); }
     // Science Safari: which creature is in the middle of the picture?
     if (ev.onSpot) {
@@ -530,7 +549,7 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
   );
 };
 
-export default function IslandGame({ look, input, found, quests, ev, paused, violetHappy }: { look: Look; input: React.MutableRefObject<Input>; found: string[]; quests: string[]; ev: GameEvents; paused: boolean; violetHappy: React.MutableRefObject<number> }) {
+export default function IslandGame({ look, input, found, quests, ev, paused, violetHappy, npcMarks = {} }: { look: Look; input: React.MutableRefObject<Input>; found: string[]; quests: string[]; ev: GameEvents; paused: boolean; violetHappy: React.MutableRefObject<number>; npcMarks?: Record<string, NpcStatus> }) {
   const daily = useMemo(() => dailyStar(), []);
   const items = useMemo(() => {
     const list: { id: string; p: THREE.Vector3 }[] = [];
@@ -567,6 +586,7 @@ export default function IslandGame({ look, input, found, quests, ev, paused, vio
       {ZONES.map((z) => z.items.map(([la, lo], i) => !found.includes(itemId(z, i)) && <Collectible key={itemId(z, i)} lat={la} lon={lo} kind={z.item.kind} color={z.color} />))}
       {!found.includes(daily.id) && <Collectible lat={daily.lat} lon={daily.lon} kind="daily" color="#ffd23f" />}
       {CREATURES.map((c) => <Wanderer key={c.id} c={c} />)}
+      <Npcs marks={npcMarks} />
       <Player look={look} input={input} items={items} target={target} ev={ev} paused={paused} />
       {ev.snap && <Snapper snap={ev.snap} />}
       <EffectComposer multisampling={0}>

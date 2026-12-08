@@ -2,20 +2,32 @@
 // Saved only on this device (localStorage). Nothing is sent anywhere.
 import { useSyncExternalStore } from 'react';
 
+export type HairStyle =
+  | 'curlyback' | 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz' | 'bald'
+  | 'fade' | 'waves' | 'minifro' | 'afro' | 'twists' | 'cornrows' | 'braids' | 'locs' | 'frohawk' | 'curlytop'
+  | 'crop' | 'swoop' | 'fringe' | 'long' | 'ponytail' | 'pigtails';
 export type Look = {
   name: string;
   skin: string;
   hair: string;
-  hairStyle: 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz' | 'curlyback';
+  hairStyle: HairStyle;
   coat: string;
   shirt: string;
   goggles: 'none' | 'round' | 'lab' | 'star';
-  hat: 'none' | 'beanie' | 'helmet' | 'crown' | 'cap';
+  hat: 'none' | 'beanie' | 'helmet' | 'crown' | 'cap' | 'durag' | 'hijab' | 'headband' | 'bucket';
   pet: 'none' | 'robot' | 'dino' | 'cat' | 'alien';
   tips?: string; // lighter color at the ends of the hair
   earrings?: boolean;
   logo?: boolean; // science print on the lab coat
-  face?: 'smile' | 'smirk';
+  face?: 'smile' | 'smirk' | 'grin';
+  build?: 'boy' | 'girl';
+  eyes?: string; // eye color
+  glasses?: 'none' | 'round' | 'square';
+  freckles?: boolean;
+  top?: 'labcoat' | 'hoodie' | 'tee';
+  pants?: string;
+  shoes?: string;
+  hatColor?: string;
 };
 
 export type Progress = {
@@ -31,6 +43,10 @@ export type Progress = {
   photos: string[]; // Science Safari creatures photographed
   rocket: string; // the rocket picked in the hangar
   best: Record<string, number>; // best score in each challenge
+  spent: number; // Science Stars spent on lots and lab stuff (rank still counts every star earned)
+  plots: string[]; // lots owned in Science Real Estate
+  missions: string[]; // missions finished and claimed
+  taken: string[]; // missions a scientist has given you
 };
 
 export const DEFAULT_LOOK: Look = {
@@ -39,7 +55,7 @@ export const DEFAULT_LOOK: Look = {
 };
 
 const KEY = 'swv-progress-v1';
-const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {} };
+const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {}, spent: 0, plots: [], missions: [], taken: [] };
 
 let state: Progress = BASE;
 let loaded = false;
@@ -76,7 +92,13 @@ export function addStars(n: number) {
 const rankListeners = new Set<(r: (typeof RANKS)[number]) => void>();
 export const onRankUp = (l: (r: (typeof RANKS)[number]) => void) => { rankListeners.add(l); return () => { rankListeners.delete(l); }; };
 export const goldenStars = (p: Progress) => p.found.filter((f) => f.startsWith('daily-')).length;
-export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked' | 'photos'>(key: K, id: string): boolean {
+export const wallet = (p: Progress) => Math.max(0, p.stars - (p.spent || 0));
+export function spend(n: number): boolean {
+  if (wallet(getProgress()) < n) return false;
+  setProgress((p) => ({ spent: (p.spent || 0) + n }));
+  return true;
+}
+export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 'unlocked' | 'photos' | 'plots' | 'missions' | 'taken'>(key: K, id: string): boolean {
   if (getProgress()[key].includes(id)) return false;
   setProgress((p) => ({ [key]: [...p[key], id] } as Partial<Progress>));
   return true;

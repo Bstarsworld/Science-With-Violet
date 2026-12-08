@@ -1,6 +1,6 @@
 # Violet's Voice Lines: Recording Script
 
-**47 short lines** for the website games. Recording takes about 20 minutes.
+**52 short lines** for the website games. Recording takes about 20 minutes.
 Violet's real voice plays in the Galaxy, Science Island, Science Safari, the challenges, the Potion Lab and the Coloring Book.
 
 ## How to record
@@ -100,12 +100,22 @@ Lines that say *(variation)* are extra versions of the same moment, so the game 
 | **44** | Welcome to my coloring book! Pick a page and make it super colorful! | Opening the Coloring Book | Calm and happy |
 | **45** | Beautiful! You're a real artist! | Saving a picture | Proud |
 
+## Missions & My Lab
+
+| # | Line | When it plays | How to say it |
+|---|---|---|---|
+| **46** | Ooh, a new mission! Let's do this! | Taking a mission from a scientist | Excited |
+| **47** | Mission complete! You're an amazing scientist! | Finishing a mission | Cheering |
+| **48** | Your very own lab! Let's build something awesome! | Buying land for a lab | Thrilled |
+| **49** | Welcome to your lab! What should we build today? | Walking into your lab | Warm and curious |
+| **50** | Look at all those discoveries! Great job! | Collecting the lab's daily discoveries | Proud |
+
 ## Rewards
 
 | # | Line | When it plays | How to say it |
 |---|---|---|---|
-| **46** | You leveled up! You got a new science rank! | Reaching a new science rank | Celebrating |
-| **47** | You unlocked something new! Go try it on! | Unlocking a new costume | Excited |
+| **51** | You leveled up! You got a new science rank! | Reaching a new science rank | Celebrating |
+| **52** | You unlocked something new! Go try it on! | Unlocking a new costume | Excited |
 
 ## After recording
 
@@ -158,7 +168,12 @@ Send the recording file(s) over. Each line becomes its own file named after its 
 43. `fizzle`
 44. `color-hi`
 45. `color-saved`
-46. `rank-up`
-47. `unlock`
+46. `mission-new`
+47. `mission-done`
+48. `lab-buy`
+49. `mylab-hi`
+50. `lab-collect`
+51. `rank-up`
+52. `unlock`
 
 </details>

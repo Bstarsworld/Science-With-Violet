@@ -1,0 +1,409 @@
+// My Lab: buy a lot on a planet with Science Stars, then build and decorate your own lab, block by block.
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '../router';
+import { useProgress, getProgress, spend, wallet, addOnce, addStars, DEFAULT_LOOK } from '../store/progress';
+import { useLabs, getLabs, updateLab, addInv, takeInv, nextUid, setLabs, type Placed, type LabState } from '../store/labs';
+import { PLOTS, plotById, ITEMS, itemById, BLOCK_COLORS, BLOCK_KINDS, WALLS, FLOORS, labResearch, type Plot, type ItemCat } from '../data/labs';
+import { PLANETS } from '../data/galaxy';
+import type { Cell, Ghost, LabProps } from '../three/LabBuilder';
+import { soundFx } from '../utils/audio';
+import { say } from '../utils/voice';
+import { toast, VioletFace } from '../ui';
+import { MissionsButton } from '../components/Missions';
+
+const LabBuilder = lazy(() => import('../three/LabBuilder'));
+const today = () => new Date().toISOString().slice(0, 10);
+const isBlock = (id: string) => id === 'block' || id === 'glass' || id === 'glow';
+const dimsOf = (id: string, r: number) => { const it = itemById(id); const w = it?.w || 1, d = it?.d || 1; return r % 2 ? [d, w] : [w, d]; };
+
+// what's under each floor square: how high you can build there, and whether something is in the way
+function layout(lab: LabState, N: number, skip?: number) {
+  const top = Array.from({ length: N }, () => new Array(N).fill(0));
+  const blocked = Array.from({ length: N }, () => new Array(N).fill(false));
+  for (const it of lab.items) {
+    if (it.wall || it.u === skip) continue;
+    const info = itemById(it.id); const [w, d] = dimsOf(it.id, it.r);
+    for (let x = it.x; x < it.x + w; x++) for (let z = it.z; z < it.z + d; z++) {
+      if (x >= N || z >= N) continue;
+      if (isBlock(it.id)) top[x][z] = Math.max(top[x][z], it.y + 1);
+      else if (info?.flat) top[x][z] = Math.max(top[x][z], it.y);
+      else if (info?.surface) top[x][z] = Math.max(top[x][z], it.y + info.surface);
+      else blocked[x][z] = true;
+    }
+  }
+  return { top, blocked };
+}
+
+export default function MyLab() {
+  const p = useProgress();
+  const [mounted, setMounted] = useState(false);
+  const [plotId, setPlotId] = useState<string | null>(null);
+  useEffect(() => {
+    setMounted(true);
+    const want = location.hash.slice(1);
+    const owned = getProgress().plots;
+    if (want && owned.includes(want)) setPlotId(want);
+    else if (owned.length && want !== 'realty') setPlotId(owned[0]);
+  }, []);
+  const plot = plotId ? plotById(plotId) : null;
+  return (
+    <>
+      {mounted && plot && p.plots.includes(plot.id)
+        ? <LabView plot={plot} onRealty={() => { setPlotId(null); history.replaceState(null, '', '#realty'); window.scrollTo(0, 0); }} onSwitch={(id) => { setPlotId(id); history.replaceState(null, '', '#' + id); }} />
+        : <Realty onOpen={(id) => { setPlotId(id); history.replaceState(null, '', '#' + id); window.scrollTo(0, 0); }} />}
+    </>
+  );
+}
+
+// ---------------- Science Real Estate ----------------
+const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
+  const p = useProgress();
+  const [buy, setBuy] = useState<Plot | null>(null);
+  const w = wallet(p);
+  const purchase = (pl: Plot) => {
+    if (!spend(pl.price)) { toast(`You need ${pl.price - w} more Science Stars`, '⭐'); return; }
+    addOnce('plots', pl.id);
+    // every new lab comes with a starter kit
+    const N = pl.size, mid = Math.floor(N / 2);
+    const kit: Placed[] = [
+      { u: nextUid(), id: 'table', x: mid - 1, z: 1, y: 0, r: 0 },
+      { u: nextUid(), id: 'microscope', x: mid - 1, z: 1, y: 0.78, r: 0 },
+      { u: nextUid(), id: 'plant', x: 0, z: 0, y: 0, r: 0 },
+      { u: nextUid(), id: 'window', x: mid, z: 0, y: 0, r: 0, wall: 'back' },
+    ];
+    updateLab(pl.id, () => ({ wall: 'lilac', floor: 'wood', items: kit }));
+    soundFx.playFanfare?.(); say('lab-buy');
+    toast(`You own ${pl.name}! Time to build your lab.`, '🏡');
+    setBuy(null); onOpen(pl.id);
+  };
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-10 text-white">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="kicker">Science Real Estate</div>
+          <h1 className="font-display text-4xl sm:text-6xl h-pop h-pop-sun leading-none mt-1">Build your own lab</h1>
+          <p className="mt-3 text-white/80 max-w-2xl text-lg">Buy a lot on a planet with the Science Stars you earn, then build a lab that is all yours: science gear, furniture, building blocks and more.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <MissionsButton />
+          <div className="card px-4 py-2.5 text-center"><div className="font-display text-2xl tabular-nums">⭐ {w}</div><div className="text-[11px] text-white/70">Stars to spend</div></div>
+        </div>
+      </div>
+
+      {p.plots.length > 0 && (
+        <div className="mt-6 flex flex-wrap gap-2">
+          <span className="text-white/70 font-semibold self-center mr-1">Your labs:</span>
+          {p.plots.map((id) => { const pl = plotById(id)!; return <button key={id} className="btn btn-sun btn-sm" onClick={() => onOpen(id)}>{pl.emoji} {pl.name}</button>; })}
+        </div>
+      )}
+
+      <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {PLOTS.map((pl) => {
+          const own = p.plots.includes(pl.id);
+          const closed = pl.needs !== undefined && p.stars < pl.needs;
+          const planet = PLANETS.find((x) => x.id === pl.planet);
+          return (
+            <div key={pl.id} className="rounded-[26px] overflow-hidden bg-white text-grape shadow-[0_10px_0_#4b22b3,0_30px_60px_-25px_rgba(0,0,0,.8)] flex flex-col">
+              <div className="relative h-36 grid place-items-center" style={{ background: `linear-gradient(180deg, ${pl.sky[0]}, ${pl.sky[1]})` }}>
+                <div className="absolute bottom-0 inset-x-0 h-10" style={{ background: pl.ground, borderRadius: '50% 50% 0 0 / 30% 30% 0 0' }} />
+                <div className="relative text-6xl drop-shadow-lg">{pl.emoji}</div>
+                {own && <span className="absolute top-3 left-3 bg-mint text-grape font-display text-xs px-2.5 py-1 rounded-full">✓ Yours</span>}
+                <span className="absolute top-3 right-3 bg-white/90 font-display text-xs px-2.5 py-1 rounded-full">{pl.size} × {pl.size} lab</span>
+              </div>
+              <div className="p-4 flex-1 flex flex-col">
+                <div className="text-xs font-display tracking-widest uppercase text-candy">{planet?.emoji} {planet?.name}</div>
+                <h2 className="font-display text-2xl leading-tight mt-0.5">{pl.name}</h2>
+                <p className="text-sm text-grape/75 mt-1 flex-1">{pl.blurb}</p>
+                {pl.bonus > 0 && <p className="text-xs mt-2 font-semibold text-violet">🔬 +{pl.bonus} bonus discovery stars every day</p>}
+                <div className="mt-3">
+                  {own ? <button className="btn btn-mint w-full" onClick={() => onOpen(pl.id)}>🔨 Go to my lab</button>
+                    : closed ? <div className="rounded-2xl bg-[#f1ebff] text-center py-3 font-display text-sm">🔒 Earn {pl.needs} stars to reach {planet?.name}</div>
+                      : <button className={`btn w-full ${w >= pl.price ? 'btn-sun' : 'btn-white opacity-80'}`} onClick={() => (w >= pl.price ? setBuy(pl) : toast(`Earn ${pl.price - w} more Science Stars to buy this lot`, '⭐'))}>{w >= pl.price ? `🏡 Buy for ⭐ ${pl.price}` : `⭐ ${pl.price} · need ${pl.price - w} more`}</button>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <section className="mt-14 grid md:grid-cols-[1.2fr_1fr] gap-6 items-start">
+        <div>
+          <h2 className="font-display text-3xl">How to earn Science Stars</h2>
+          <div className="mt-4 grid sm:grid-cols-2 gap-3">
+            {[
+              ['🏝️', 'Science Island', 'Find crystals, answer quizzes and snap creatures', '/play/'],
+              ['☄️', 'Planet challenges', 'Up to 8 stars every round of Meteor Dodge or Raindrop Rescue', '/galaxy/'],
+              ['🧪', 'Potion Lab', 'Discover new reactions', '/lab/'],
+              ['🎨', 'Coloring Book', '3 stars for every page you color', '/coloring/'],
+              ['📜', 'Missions', 'Scientists around the galaxy have jobs for you', '/play/'],
+              ['🔬', 'Your lab', 'Science gear makes discoveries (stars) every day', ''],
+            ].map(([e, t, d, to]) => (
+              <div key={t} className="card p-4"><div className="font-display text-lg">{e} {t}</div><p className="text-sm text-white/75 mt-1">{d}</p>{to && <Link to={to} className="text-sun text-sm underline mt-1 inline-block">Go</Link>}</div>
+            ))}
+          </div>
+        </div>
+        <div className="card p-5">
+          <h2 className="font-display text-2xl">🚪 Visiting friends’ labs</h2>
+          <p className="mt-2 text-white/80">Coming soon: visit your friends’ labs, show off what you built and team up on experiments for bonus stars. Start building now so your lab is ready!</p>
+          <p className="mt-3 text-xs text-white/60">Spending stars never lowers your rank. Your rank counts every star you have ever earned. Everything is saved on this device only.</p>
+        </div>
+      </section>
+
+      {buy && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-night/70 backdrop-blur-sm p-4" onClick={() => setBuy(null)}>
+          <div className="pop-in card-solid p-6 max-w-sm w-full text-center" onClick={(e) => e.stopPropagation()}>
+            <div className="text-6xl">{buy.emoji}</div>
+            <h2 className="font-display text-2xl mt-2">Buy {buy.name}?</h2>
+            <p className="mt-2 text-grape/75">It costs <b>⭐ {buy.price}</b>. You will have ⭐ {w - buy.price} left. Your lab comes with a table, a microscope, a plant and a window.</p>
+            <div className="mt-5 flex gap-2"><button className="btn btn-white flex-1" onClick={() => setBuy(null)}>Not yet</button><button className="btn btn-sun flex-1" onClick={() => purchase(buy)}>🏡 Buy it!</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ---------------- inside your lab ----------------
+type Tab = ItemCat | 'styles' | 'mine';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'science', label: '🔬 Science' }, { id: 'furniture', label: '🛋️ Furniture' }, { id: 'fun', label: '🕹️ Fun' },
+  { id: 'decor', label: '🖼️ Walls' }, { id: 'blocks', label: '🧱 Blocks' }, { id: 'styles', label: '🎨 Paint' }, { id: 'mine', label: '📦 My stuff' },
+];
+
+const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: string) => void }> = ({ plot, onRealty, onSwitch }) => {
+  const p = useProgress();
+  const labs = useLabs();
+  const lab = labs.labs[plot.id] || { wall: 'lilac', floor: 'wood', items: [] };
+  const N = plot.size;
+  const look = p.look || DEFAULT_LOOK;
+  const [mode, setMode] = useState<'build' | 'explore'>('build');
+  const [tab, setTab] = useState<Tab>('science');
+  const [hand, setHand] = useState<string | null>(null); // the item you're about to place
+  const [color, setColor] = useState(BLOCK_COLORS[6]);
+  const [rot, setRot] = useState(0);
+  const [hover, setHover] = useState<Cell | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [fact, setFact] = useState<{ name: string; text: string } | null>(null);
+  const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
+  const hop = useRef(0);
+  const w = wallet(p);
+  const research = labResearch(lab, plot);
+  const canCollect = research > 0 && lab.collected !== today();
+
+  // the ghost of the thing in your hand
+  const ghostAt = (hover: Cell | null): Ghost => {
+    if (!hand || !hover || mode !== 'build') return null;
+    const info = itemById(hand); const wallItem = !!info?.wall;
+    if (wallItem) {
+      if (!hover.wall) return null;
+      const iw = info!.w; const x = Math.min(hover.x, N - iw);
+      const clash = lab.items.some((it) => it.wall === hover.wall && it.x < x + iw && x < it.x + (itemById(it.id)?.w || 1));
+      return { id: hand, x, z: 0, y: 0, r: 0, wall: hover.wall, ok: !clash };
+    }
+    if (hover.wall) return null;
+    const [iw, id] = dimsOf(hand, rot);
+    const x = Math.min(hover.x, N - iw), z = Math.min(hover.z, N - id);
+    const { top, blocked } = layout(lab, N);
+    let y = 0, flat = true, free = true; const first = top[x][z];
+    for (let i = x; i < x + iw; i++) for (let k = z; k < z + id; k++) { y = Math.max(y, top[i][k]); if (top[i][k] !== first) flat = false; if (blocked[i][k]) free = false; }
+    return { id: hand, x, z, y, r: rot, c: isBlock(hand) || hand === 'beanbag' || hand === 'rug' ? color : undefined, ok: free && flat && y < 6 };
+  };
+  const ghost = useMemo(() => ghostAt(hover), [hand, hover, rot, lab, N, mode, color]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // place where you tapped (phones have no hover, so work it out from the tap itself)
+  const place = (c: Cell | null) => {
+    const ghost = ghostAt(c || hover);
+    if (!ghost) return;
+    if (!ghost.ok) { soundFx.playDrip?.(); toast(ghost.wall ? 'Something is already on the wall there' : 'That spot is taken or not flat', '🚧'); return; }
+    const info = itemById(ghost.id);
+    if (!isBlock(ghost.id)) {
+      if (!takeInv(ghost.id)) {
+        if (!info || info.reward) return;
+        if (!spend(info.price)) { toast(`You need ${info.price - wallet(getProgress())} more Science Stars for the ${info.name}`, '⭐'); return; }
+      }
+    }
+    const it: Placed = { u: nextUid(), id: ghost.id, x: ghost.x, z: ghost.z, y: ghost.y, r: ghost.r, ...(ghost.c ? { c: ghost.c } : {}), ...(ghost.wall ? { wall: ghost.wall } : {}) };
+    updateLab(plot.id, (l) => ({ items: [...l.items, it] }));
+    soundFx.playPop?.(isBlock(ghost.id) ? 1.4 : 1);
+    if (!isBlock(ghost.id)) setHand(null); // blocks stay in your hand so you can keep building
+  };
+  // things sitting on top of this one?
+  const holdsUp = (it: Placed) => {
+    if (it.wall) return false;
+    const info = itemById(it.id); const h = isBlock(it.id) ? 1 : info?.surface; if (!h) return false;
+    const [iw, id] = dimsOf(it.id, it.r);
+    return lab.items.some((o) => o.u !== it.u && !o.wall && o.y >= it.y + h - 0.01 && (() => { const [ow, od] = dimsOf(o.id, o.r); return o.x < it.x + iw && it.x < o.x + ow && o.z < it.z + id && it.z < o.z + od; })());
+  };
+  const remove = (it: Placed, toHand = false) => {
+    if (holdsUp(it)) { toast('Take the things on top off first', '🧱'); return; }
+    updateLab(plot.id, (l) => ({ items: l.items.filter((x) => x.u !== it.u) }));
+    if (!isBlock(it.id)) addInv(it.id);
+    setSelected(null); soundFx.playWhoosh?.();
+    if (toHand) { setHand(it.id); setRot(it.r); if (it.c) setColor(it.c); }
+  };
+  const turn = (it: Placed) => {
+    if (it.wall) return;
+    const r = (it.r + 1) % 4; const [iw, id] = dimsOf(it.id, r);
+    if (it.x + iw > N || it.z + id > N) { toast('No room to turn it here', '↪️'); return; }
+    const { blocked } = layout({ ...lab, items: lab.items.filter((x) => x.u !== it.u) }, N);
+    for (let i = it.x; i < it.x + iw; i++) for (let k = it.z; k < it.z + id; k++) if (blocked[i][k]) { toast('Something is in the way', '↪️'); return; }
+    updateLab(plot.id, (l) => ({ items: l.items.map((x) => (x.u === it.u ? { ...x, r } : x)) })); soundFx.playPop?.(1.2);
+  };
+
+  const onCell = (c: Cell) => {
+    if (mode === 'explore') {
+      if (c.wall) return;
+      const { top, blocked } = layout(lab, N);
+      if (blocked[c.x][c.z]) return;
+      walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 };
+      return;
+    }
+    if (hand) place(c); else setSelected(null);
+  };
+  const onItem = (it: Placed, c: Cell) => {
+    if (mode === 'explore') {
+      const info = itemById(it.id);
+      if (it.id === 'trampoline') { hop.current++; soundFx.playBubble?.(); }
+      else if (it.id === 'robot' || it.id === 'arcade') soundFx.playZap?.();
+      else soundFx.playChime?.();
+      if (info?.fact) setFact({ name: info.name, text: info.fact });
+      return;
+    }
+    if (hand) { place(c); return; }
+    setSelected(it.u); soundFx.playHover?.();
+  };
+  const collect = () => {
+    if (!canCollect) return;
+    updateLab(plot.id, () => ({ collected: today() }));
+    addStars(research); soundFx.playFanfare?.(); say('lab-collect');
+    toast(`Your lab made ${research} discoveries today! +${research} Science Stars`, '🔬');
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.key === 'r' || e.key === 'R') { if (hand) setRot((r) => (r + 1) % 4); else if (selected) { const it = lab.items.find((x) => x.u === selected); if (it) turn(it); } }
+      if (e.key === 'Escape') { setHand(null); setSelected(null); }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { const it = lab.items.find((x) => x.u === selected); if (it) remove(it); }
+    };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  });
+  useEffect(() => { say('mylab-hi', { polite: true }); }, []);
+
+  const sel = selected ? lab.items.find((x) => x.u === selected) : null;
+  const selInfo = sel ? itemById(sel.id) : null;
+  const pick = (id: string) => { setHand(hand === id ? null : id); setSelected(null); setRot(0); soundFx.playHover?.(); };
+  const owned = Object.entries(labs.inv).filter(([, n]) => n > 0);
+  const buyStyle = (kind: 'wall' | 'floor', s: { id: string; price: number }) => {
+    const key = `${kind}:${s.id}`;
+    if (s.price > 0 && !labs.styles.includes(key)) {
+      if (!spend(s.price)) { toast(`You need ${s.price - w} more Science Stars`, '⭐'); return; }
+      setLabs((L) => ({ styles: [...L.styles, key] }));
+    }
+    updateLab(plot.id, () => (kind === 'wall' ? { wall: s.id } : { floor: s.id })); soundFx.playPop?.(1.1);
+  };
+
+  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop };
+  return (
+    <>
+      <section className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="Your 3D lab">
+        <div className="absolute inset-0"><Suspense fallback={<div className="absolute inset-0 grid place-items-center font-display text-2xl text-white">Unlocking your lab…</div>}><LabBuilder {...sceneProps} /></Suspense></div>
+
+        {/* top bar */}
+        <div className="absolute top-[68px] sm:top-[80px] inset-x-0 px-3 sm:px-5 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            <div className="bg-white/95 text-grape rounded-2xl px-3 py-2 shadow-[0_4px_0_rgba(0,0,0,.2)]">
+              <div className="text-[10px] font-display tracking-widest uppercase text-candy">{look.name}’s lab</div>
+              {p.plots.length > 1
+                ? <select value={plot.id} onChange={(e) => onSwitch(e.target.value)} className="font-display text-lg bg-transparent outline-none">{p.plots.map((id) => <option key={id} value={id}>{plotById(id)!.emoji} {plotById(id)!.name}</option>)}</select>
+                : <div className="font-display text-lg leading-tight">{plot.emoji} {plot.name}</div>}
+            </div>
+            <button className="btn btn-white btn-sm" onClick={onRealty} title="Buy land">🏡<span className="hidden sm:inline"> Buy land</span></button>
+            <MissionsButton />
+            <div className="flex bg-white/95 rounded-2xl p-1 shadow-[0_4px_0_rgba(0,0,0,.2)]">
+              {(['build', 'explore'] as const).map((m) => (
+                <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); setFact(null); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🚶 Explore'}</button>
+              ))}
+            </div>
+          </div>
+          <div className="pointer-events-auto flex items-center gap-2">
+            {research > 0 && <button onClick={collect} disabled={!canCollect} className={`rounded-2xl px-3 py-2 font-display text-sm shadow-[0_4px_0_rgba(0,0,0,.2)] ${canCollect ? 'bg-mint text-grape animate-bounce' : 'bg-white/80 text-grape/60'}`}>🔬 {canCollect ? <>Collect {research}<span className="hidden sm:inline"> discoveries</span></> : <>Tomorrow<span className="hidden sm:inline">: more discoveries</span></>}</button>}
+            <div className="bg-white/95 text-grape rounded-2xl px-3 py-2 font-display text-lg tabular-nums shadow-[0_4px_0_rgba(0,0,0,.2)]">⭐ {w}</div>
+          </div>
+        </div>
+
+
+        {/* the selected thing */}
+        {mode === 'build' && sel && selInfo && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] pop-in bg-white text-grape rounded-2xl p-2 flex items-center gap-2 shadow-[0_6px_0_rgba(0,0,0,.2)]">
+            <span className="font-display px-2">{selInfo.emoji} {selInfo.name}</span>
+            {!sel.wall && <button className="btn btn-sky btn-sm" onClick={() => turn(sel)}>↪️ Turn</button>}
+            <button className="btn btn-sun btn-sm" onClick={() => remove(sel, true)}>✋ Move</button>
+            <button className="btn btn-white btn-sm" onClick={() => remove(sel)}>{isBlock(sel.id) ? '🗑️ Remove' : '📦 Put away'}</button>
+          </div>
+        )}
+        {mode === 'build' && hand && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] bg-white/95 text-grape rounded-2xl px-3 py-2 flex items-center gap-2 text-sm shadow-[0_6px_0_rgba(0,0,0,.2)]">
+            <span>Tap the {itemById(hand)?.wall ? 'wall' : 'floor'} to place {itemById(hand)?.name || 'a block'}</span>
+            {!itemById(hand)?.wall && <button className="btn btn-sky btn-sm" onClick={() => setRot((r) => (r + 1) % 4)}>↪️ Turn</button>}
+            <button className="btn btn-white btn-sm" onClick={() => setHand(null)}>✖</button>
+          </div>
+        )}
+
+        {/* the catalog */}
+        {mode === 'build' && (
+          <div className="absolute inset-x-0 bottom-0 p-2 sm:p-3">
+            <div className="max-w-5xl mx-auto bg-white/95 text-grape rounded-[22px] p-2.5 shadow-[0_8px_0_rgba(0,0,0,.2)]">
+              <div className="flex gap-1.5 overflow-x-auto pb-1.5">
+                {TABS.map((t) => <button key={t.id} onClick={() => { setTab(t.id); soundFx.playHover?.(); }} className={`shrink-0 rounded-xl px-3 py-1.5 text-sm font-display ${tab === t.id ? 'bg-violet text-white' : 'bg-[#f1ebff]'}`}>{t.label}</button>)}
+              </div>
+              <div className="flex gap-2 overflow-x-auto pt-1 pb-1 min-h-[96px]">
+                {(tab === 'science' || tab === 'furniture' || tab === 'fun' || tab === 'decor') && ITEMS.filter((i) => i.cat === tab && (!i.reward || (labs.inv[i.id] || 0) > 0)).map((i) => {
+                  const have = labs.inv[i.id] || 0;
+                  return (
+                    <button key={i.id} onClick={() => pick(i.id)} className={`shrink-0 w-[92px] rounded-2xl p-2 text-center transition ${hand === i.id ? 'bg-sun shadow-[0_4px_0_#c98a00]' : 'bg-[#f6f2ff] hover:bg-[#ece4ff]'}`}>
+                      <div className="text-3xl leading-none">{i.emoji}</div>
+                      <div className="text-[11px] font-display leading-tight mt-1 h-7 grid place-items-center">{i.name}</div>
+                      <div className="text-[11px] font-semibold">{have ? `📦 ${have}` : i.reward ? '🏅 Reward' : `⭐ ${i.price}`}</div>
+                      {i.research ? <div className="text-[10px] text-violet font-semibold">🔬 +{i.research}/day</div> : null}
+                    </button>
+                  );
+                })}
+                {tab === 'blocks' && (<>
+                  {BLOCK_KINDS.map((b) => <button key={b.id} onClick={() => pick(b.id)} className={`shrink-0 w-[84px] rounded-2xl p-2 text-center ${hand === b.id ? 'bg-sun shadow-[0_4px_0_#c98a00]' : 'bg-[#f6f2ff]'}`}><div className="text-3xl">{b.emoji}</div><div className="text-[11px] font-display mt-1">{b.name}</div><div className="text-[11px] font-semibold text-mint">Free</div></button>)}
+                  <div className="shrink-0 grid grid-cols-6 gap-1.5 content-center px-1">
+                    {BLOCK_COLORS.map((c) => <button key={c} aria-label={`Block color ${c}`} onClick={() => { setColor(c); if (!hand || !isBlock(hand)) setHand('block'); }} className={`w-8 h-8 rounded-lg ${color === c ? 'ring-4 ring-violet' : 'ring-2 ring-[#e3d9ff]'}`} style={{ background: c }} />)}
+                  </div>
+                  <p className="shrink-0 self-center text-xs text-grape/70 max-w-[180px]">Blocks are free! Stack them to build towers, tables and walls. Glow blocks light up.</p>
+                </>)}
+                {tab === 'styles' && (<>
+                  <div className="shrink-0 self-center font-display text-sm px-1">Walls</div>
+                  {WALLS.map((s) => { const own = s.price === 0 || labs.styles.includes(`wall:${s.id}`); return <button key={s.id} onClick={() => buyStyle('wall', s)} className={`shrink-0 w-16 rounded-2xl p-1.5 text-center ${lab.wall === s.id ? 'ring-4 ring-sun' : ''}`}><div className="h-10 rounded-xl" style={{ background: s.color }} /><div className="text-[10px] font-semibold mt-1">{own ? s.id : `⭐ ${s.price}`}</div></button>; })}
+                  <div className="shrink-0 self-center font-display text-sm px-1 ml-2">Floor</div>
+                  {FLOORS.map((s) => { const own = s.price === 0 || labs.styles.includes(`floor:${s.id}`); return <button key={s.id} onClick={() => buyStyle('floor', s)} className={`shrink-0 w-16 rounded-2xl p-1.5 text-center ${lab.floor === s.id ? 'ring-4 ring-sun' : ''}`}><div className="h-10 rounded-xl" style={{ background: s.color }} /><div className="text-[10px] font-semibold mt-1">{own ? s.id : `⭐ ${s.price}`}</div></button>; })}
+                </>)}
+                {tab === 'mine' && (owned.length ? owned.map(([id, n]) => { const i = itemById(id)!; return (
+                  <button key={id} onClick={() => pick(id)} className={`shrink-0 w-[92px] rounded-2xl p-2 text-center ${hand === id ? 'bg-sun' : 'bg-[#f6f2ff]'}`}><div className="text-3xl">{i.emoji}</div><div className="text-[11px] font-display mt-1">{i.name}</div><div className="text-[11px] font-semibold">📦 {n}</div></button>
+                ); }) : <p className="self-center text-sm text-grape/70 px-2">Things you put away go here. Place them again for free.</p>)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mode === 'explore' && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(92vw,520px)]">
+            {fact ? (
+              <button onClick={() => setFact(null)} className="pop-in w-full text-left flex items-center gap-3 bg-white text-grape rounded-3xl px-4 py-3 shadow-[0_6px_0_#d9c9ff]">
+                <VioletFace size={44} /><span><span className="block font-display text-[11px] tracking-widest text-candy uppercase">{fact.name}</span><span className="font-semibold leading-snug">{fact.text}</span></span>
+              </button>
+            ) : <div className="bg-white/90 text-grape rounded-2xl px-4 py-2 text-sm text-center">Tap the floor to walk. Tap your science gear to learn something cool!</div>}
+          </div>
+        )}
+      </section>
+      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-white">
+        <h1 className="font-display text-3xl sm:text-4xl">Build your own science lab</h1>
+        <p className="mt-3 text-white/80 text-lg">Every Science with Violet explorer can buy a lot on a planet and build a lab of their own. Place microscopes, telescopes, Tesla coils, fish tanks and robots, then decorate with posters, rugs, couches and free building blocks. Science gear makes discoveries every day that turn into Science Stars, so the more you build, the more you earn.</p>
+        <p className="mt-3 text-white/60 text-sm">Your lab is saved on this device only. There are no accounts, chats or ads.</p>
+      </section>
+    </>
+  );
+};

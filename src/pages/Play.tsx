@@ -3,7 +3,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import { Link } from '../router';
 import { useProgress, setProgress, addOnce, addStars, DEFAULT_LOOK, rankOf, getProgress, type Look } from '../store/progress';
 const getProgressPhotos = () => getProgress().photos;
-import { ZONES, itemId, TOTAL_ITEMS, isLocked, LOCKS, SKINS, HAIRS, COATS, SHIRTS, HAIR_STYLES, GOGGLES, HATS, PETS, sillyName, type Zone } from '../data/island';
+import { ZONES, itemId, TOTAL_ITEMS, isLocked, LOCKS, SKINS, HAIRS, COATS, SHIRTS, GOGGLES, HATS, PETS, EYES, PANTS, SHOES, HAT_COLORS, HAIR_GROUPS, HAIR_NAMES, BOY_HAIR, GIRL_HAIR, PRESETS, sillyName, type Zone } from '../data/island';
 import { bySlug } from '../data/videos';
 import type { Input, GameEvents } from '../three/Island';
 import { soundFx } from '../utils/audio';
@@ -11,6 +11,9 @@ import { toast, RankBar, VioletFace } from '../ui';
 import { CREATURES } from '../data/galaxy';
 import { Journal, savePhoto } from '../components/Journal';
 import { say } from '../utils/voice';
+import { NPCS, npcById, npcStatus, currentFor } from '../data/missions';
+import { useLabs } from '../store/labs';
+import { openNpc, MissionsButton, NpcFace } from '../components/Missions';
 
 const IslandGame = lazy(() => import('../three/Island'));
 const CreatorStage = lazy(() => import('../three/Island').then((m) => ({ default: m.CreatorStage })));
@@ -44,7 +47,7 @@ const Loading: React.FC = () => (
 const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initial, onDone }) => {
   const p = useProgress();
   const [look, setLook] = useState<Look>(initial);
-  const [tab, setTab] = useState('skin');
+  const [tab, setTab] = useState('body');
   const spin = useRef(0), bump = useRef(0);
   const drag = useRef<number | null>(null);
   const set = (patch: Partial<Look>) => { setLook((l) => ({ ...l, ...patch })); bump.current++; soundFx.playPop?.(1 + Math.random() * 0.4); };
@@ -52,21 +55,25 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
   const randomize = () => {
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
     const ok = <T extends string>(field: string, a: T[]) => pick(a.filter((v) => !locked(`${field}:${v}`)));
-    set({ skin: pick(SKINS), hair: pick(HAIRS), hairStyle: pick(HAIR_STYLES), coat: pick(COATS), shirt: pick(SHIRTS), goggles: ok('goggles', GOGGLES), hat: ok('hat', HATS), pet: ok('pet', PETS) });
+    const boy = (look.build || 'girl') === 'boy';
+    set({ skin: pick(SKINS), hair: pick(HAIRS.slice(0, 12)), tips: Math.random() < 0.3 ? pick(HAIRS) : undefined, hairStyle: pick(boy ? BOY_HAIR : GIRL_HAIR), eyes: pick(EYES), coat: pick(COATS), shirt: pick(SHIRTS), pants: pick(PANTS), shoes: pick(SHOES), top: pick(['labcoat', 'labcoat', 'hoodie', 'tee'] as const), face: pick(['smile', 'grin', 'smirk'] as const), glasses: Math.random() < 0.2 ? pick(['round', 'square'] as const) : 'none', freckles: Math.random() < 0.2, goggles: ok('goggles', GOGGLES), hat: Math.random() < 0.6 ? 'none' : ok('hat', HATS.filter((h) => h !== 'hijab')), pet: ok('pet', PETS) });
     spin.current += Math.PI * 2;
   };
   const TABS = [
-    { id: 'skin', label: 'Skin', emoji: '✋' }, { id: 'hair', label: 'Hair', emoji: '💇' }, { id: 'outfit', label: 'Outfit', emoji: '🥼' },
-    { id: 'goggles', label: 'Goggles', emoji: '🥽' }, { id: 'hat', label: 'Hats', emoji: '🎩' }, { id: 'pet', label: 'Buddy', emoji: '🤖' },
+    { id: 'body', label: 'Me', emoji: '🙂' }, { id: 'face', label: 'Face', emoji: '👀' }, { id: 'hair', label: 'Hair', emoji: '💇' }, { id: 'outfit', label: 'Outfit', emoji: '👕' },
+    { id: 'hat', label: 'Hats', emoji: '🧢' }, { id: 'goggles', label: 'Goggles', emoji: '🥽' }, { id: 'pet', label: 'Buddy', emoji: '🤖' },
   ];
-  const Swatches = ({ list, value, field }: { list: string[]; value: string; field: keyof Look }) => (
-    <div className="flex flex-wrap gap-2.5">{list.map((c) => (
-      <button key={c} aria-label={`${field} ${c}`} onClick={() => set({ [field]: c } as Partial<Look>)} className={`w-11 h-11 rounded-full transition hover:scale-110 ${value === c ? 'ring-4 ring-sun scale-110' : 'ring-2 ring-white/70'}`} style={{ background: c, boxShadow: '0 4px 0 rgba(0,0,0,.25)' }} />
-    ))}</div>
+  const Swatches = ({ list, value, field, none }: { list: string[]; value?: string; field: keyof Look; none?: string }) => (
+    <div className="flex flex-wrap gap-2.5">
+      {none && <button aria-label={none} onClick={() => set({ [field]: undefined } as Partial<Look>)} className={`h-11 px-3 rounded-full bg-white text-grape text-xs font-display transition ${!value ? 'ring-4 ring-sun' : 'ring-2 ring-[#e3d9ff]'}`}>{none}</button>}
+      {list.map((c) => (
+        <button key={c} aria-label={`${String(field)} ${c}`} onClick={() => set({ [field]: c } as Partial<Look>)} className={`w-11 h-11 rounded-full transition hover:scale-110 ${value === c ? 'ring-4 ring-sun scale-110' : 'ring-2 ring-white/70'}`} style={{ background: c, boxShadow: '0 4px 0 rgba(0,0,0,.25)' }} />
+      ))}
+    </div>
   );
-  const Choices = <T extends string>({ list, value, field, names }: { list: T[]; value: T; field: 'hairStyle' | 'goggles' | 'hat' | 'pet'; names: Record<string, string> }) => (
-    <div className="grid grid-cols-3 gap-2">{list.map((v) => {
-      const key = `${field}:${v}`; const lk = locked(key); const l = LOCKS[key];
+  const Choices = <T extends string>({ list, value, field, names, cols = 3 }: { list: readonly T[]; value: T | undefined; field: keyof Look; names: Record<string, string>; cols?: number }) => (
+    <div className={`grid gap-2 ${cols === 2 ? 'grid-cols-2' : cols === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>{list.map((v) => {
+      const key = `${String(field)}:${v}`; const lk = locked(key); const l = LOCKS[key];
       return (
         <button key={v} disabled={lk} onClick={() => set({ [field]: v } as Partial<Look>)} className={`rounded-2xl px-2 py-2.5 font-display text-sm transition ${value === v ? 'bg-sun text-grape shadow-[0_4px_0_#c98a00]' : lk ? 'bg-[#ece6fb] text-grape/45' : 'bg-white text-grape shadow-[0_4px_0_#b9a3ff] hover:-translate-y-0.5'}`}>
           {names[v] || v}
@@ -75,6 +82,11 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
       );
     })}</div>
   );
+  const Label = ({ children }: { children: React.ReactNode }) => <div className="text-sm font-semibold mt-1 mb-1.5">{children}</div>;
+  const Toggle = ({ field, label }: { field: 'freckles' | 'earrings' | 'logo'; label: string }) => (
+    <button onClick={() => set({ [field]: !look[field] } as Partial<Look>)} className={`rounded-2xl px-3 py-2 font-display text-sm ${look[field] ? 'bg-sun text-grape shadow-[0_4px_0_#c98a00]' : 'bg-white shadow-[0_4px_0_#b9a3ff]'}`}>{look[field] ? '✓ ' : ''}{label}</button>
+  );
+  const usePreset = (pr: (typeof PRESETS)[number]) => { const { label: _l, ...rest } = pr; setLook((l) => ({ name: l.name, ...rest } as Look)); bump.current++; spin.current += Math.PI * 2; soundFx.playPop?.(1.2); };
   return (
     <div className="absolute inset-0 bg-gradient-to-b from-[#3a1890] via-[#5b2bd0] to-[#2a1166]">
       <div className="absolute inset-0 opacity-40" style={{ background: 'radial-gradient(circle at 30% 45%, #ff9ad0 0%, transparent 45%), radial-gradient(circle at 75% 30%, #46c2ff 0%, transparent 40%)' }} />
@@ -92,7 +104,7 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
           <div className="absolute bottom-1 left-1/2 -translate-x-1/2 text-white/60 text-xs whitespace-nowrap">Drag to spin around</div>
         </div>
         {/* the controls */}
-        <div className="lg:w-[420px] card-solid !bg-white/95 text-grape p-4 sm:p-5 flex flex-col min-h-0 max-h-[52vh] lg:max-h-none">
+        <div className="lg:w-[440px] card-solid !bg-white/95 text-grape p-4 sm:p-5 flex flex-col min-h-0 max-h-[52vh] lg:max-h-none">
           <label className="block">
             <span className="kicker !text-candy">Scientist name</span>
             <div className="mt-1 flex gap-2">
@@ -102,14 +114,57 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
             <span className="text-[11px] text-grape/60">Use a fun nickname, not your real name.</span>
           </label>
           <div className="mt-3 flex flex-wrap gap-1.5">{TABS.map((t) => (
-            <button key={t.id} onClick={() => { setTab(t.id); soundFx.playHover?.(); }} className={`shrink-0 rounded-xl px-3 py-1.5 text-sm font-display ${tab === t.id ? 'bg-violet text-white' : 'bg-[#f1ebff]'}`}>{t.emoji} {t.label}</button>
+            <button key={t.id} onClick={() => { setTab(t.id); soundFx.playHover?.(); }} className={`shrink-0 rounded-xl px-2.5 py-1.5 text-sm font-display ${tab === t.id ? 'bg-violet text-white' : 'bg-[#f1ebff]'}`}>{t.emoji} {t.label}</button>
           ))}</div>
-          <div className="mt-3 flex-1 min-h-0 overflow-y-auto pr-1">
-            {tab === 'skin' && <Swatches list={SKINS} value={look.skin} field="skin" />}
-            {tab === 'hair' && <div className="space-y-4"><Swatches list={HAIRS} value={look.hair} field="hair" /><Choices list={HAIR_STYLES} value={look.hairStyle} field="hairStyle" names={{ curlyback: 'Curly halo', puffs: 'Puffs', curls: 'Curls', bob: 'Bob', spiky: 'Spiky', bun: 'Bun', buzz: 'Buzz' }} /></div>}
-            {tab === 'outfit' && <div className="space-y-3"><div className="text-sm font-semibold">Lab coat</div><Swatches list={COATS} value={look.coat} field="coat" /><div className="text-sm font-semibold">Shirt</div><Swatches list={SHIRTS} value={look.shirt} field="shirt" /></div>}
+          <div className="mt-3 flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
+            {tab === 'body' && (<>
+              <div className="grid grid-cols-2 gap-2">
+                {(['boy', 'girl'] as const).map((b) => (
+                  <button key={b} onClick={() => set({ build: b, ...(b === 'boy' && GIRL_HAIR.includes(look.hairStyle) && !BOY_HAIR.includes(look.hairStyle) ? { hairStyle: 'fade' as const, earrings: false } : {}) })}
+                    className={`rounded-2xl py-3 font-display text-lg ${(look.build || 'girl') === b ? 'bg-sun shadow-[0_4px_0_#c98a00]' : 'bg-white shadow-[0_4px_0_#b9a3ff]'}`}>{b === 'boy' ? '👦 Boy' : '👧 Girl'}</button>
+                ))}
+              </div>
+              <Label>Skin</Label>
+              <Swatches list={SKINS} value={look.skin} field="skin" />
+              <Label>Quick start: tap one, then make it yours</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {PRESETS.filter((pr) => pr.build === (look.build || 'girl')).map((pr) => (
+                  <button key={pr.label} onClick={() => usePreset(pr)} className="rounded-2xl bg-white shadow-[0_4px_0_#b9a3ff] px-2 py-2 font-display text-sm flex items-center gap-1.5 hover:-translate-y-0.5 transition">
+                    <span className="relative w-6 h-6 shrink-0 rounded-full" style={{ background: pr.skin }}><span className="absolute -top-0.5 inset-x-0 h-3 rounded-t-full" style={{ background: pr.hat === 'hijab' ? pr.hatColor : pr.hair }} /></span>{pr.label}
+                  </button>
+                ))}
+              </div>
+            </>)}
+            {tab === 'face' && (<>
+              <Label>Smile</Label>
+              <Choices list={['smile', 'grin', 'smirk'] as const} value={look.face || 'smile'} field="face" names={{ smile: '🙂 Smile', grin: '😁 Big grin', smirk: '😏 Smirk' }} />
+              <Label>Eye color</Label>
+              <Swatches list={EYES} value={look.eyes || EYES[0]} field="eyes" />
+              <Label>Glasses</Label>
+              <Choices list={['none', 'round', 'square'] as const} value={look.glasses || 'none'} field="glasses" names={{ none: 'None', round: '👓 Round', square: '🤓 Square' }} />
+              <div className="flex flex-wrap gap-2 pt-1"><Toggle field="freckles" label="Freckles" /><Toggle field="earrings" label="Earrings" /></div>
+            </>)}
+            {tab === 'hair' && (<>
+              {HAIR_GROUPS.map((g) => (<div key={g.name}><Label>{g.name}</Label><Choices list={g.styles} value={look.hairStyle} field="hairStyle" names={HAIR_NAMES} /></div>))}
+              <Label>Hair color</Label>
+              <Swatches list={HAIRS} value={look.hair} field="hair" />
+              <Label>Tips and highlights</Label>
+              <Swatches list={HAIRS} value={look.tips} field="tips" none="None" />
+            </>)}
+            {tab === 'outfit' && (<>
+              <Choices list={['labcoat', 'hoodie', 'tee'] as const} value={look.top || 'labcoat'} field="top" names={{ labcoat: '🥼 Lab coat', hoodie: '🧥 Hoodie', tee: '👕 T-shirt' }} />
+              {(look.top || 'labcoat') === 'labcoat' && (<><Label>Lab coat</Label><Swatches list={COATS} value={look.coat} field="coat" /></>)}
+              <Label>{(look.top || 'labcoat') === 'labcoat' ? 'Shirt' : (look.top === 'hoodie' ? 'Hoodie' : 'T-shirt')}</Label>
+              <Swatches list={SHIRTS} value={look.shirt} field="shirt" />
+              <Label>Pants</Label><Swatches list={PANTS} value={look.pants || PANTS[0]} field="pants" />
+              <Label>Sneakers</Label><Swatches list={SHOES} value={look.shoes || SHOES[0]} field="shoes" />
+              <div className="pt-1"><Toggle field="logo" label="Science print" /></div>
+            </>)}
             {tab === 'goggles' && <Choices list={GOGGLES} value={look.goggles} field="goggles" names={{ none: 'None', round: 'Round', lab: 'Lab', star: 'Star ⭐' }} />}
-            {tab === 'hat' && <Choices list={HATS} value={look.hat} field="hat" names={{ none: 'None', beanie: 'Beanie', cap: 'Cap', helmet: 'Space helmet', crown: 'Crown 👑' }} />}
+            {tab === 'hat' && (<>
+              <Choices list={HATS} value={look.hat} field="hat" names={{ none: 'None', beanie: 'Beanie', cap: 'Cap', bucket: 'Bucket hat', headband: 'Headband', durag: 'Durag', hijab: 'Hijab', helmet: 'Space helmet', crown: 'Crown 👑' }} />
+              {!['none', 'helmet', 'crown'].includes(look.hat) && (<><Label>Color</Label><Swatches list={HAT_COLORS} value={look.hatColor} field="hatColor" /></>)}
+            </>)}
             {tab === 'pet' && <Choices list={PETS} value={look.pet} field="pet" names={{ none: 'None', robot: 'Robot 🤖', cat: 'Cat 🐱', dino: 'Dino 🦕', alien: 'Alien 👽' }} />}
           </div>
           <div className="mt-3 flex gap-2">
@@ -186,6 +241,8 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [p.found]);
 
+  const labsState = useLabs();
+  const npcMarks = useMemo(() => Object.fromEntries(NPCS.map((n) => [n.id, npcStatus(n.id, p, labsState)])), [p, labsState]);
   const done = ZONES.filter((z) => p.quests.includes(z.id)).length;
   const next = ZONES.find((z) => !p.quests.includes(z.id));
   const zone = ZONES.find((z) => z.id === near);
@@ -206,7 +263,19 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
   };
 
   let panel: React.ReactNode = null;
-  if (near === 'lab' && !finale) {
+  const npc = near?.startsWith('npc:') ? npcById(near.slice(4)) : null;
+  if (npc) {
+    const st = npcMarks[npc.id]; const m = currentFor(npc.id, p);
+    panel = (
+      <div className="card-solid text-grape p-4 sm:p-5 pop-in">
+        <div className="flex gap-3 items-start"><NpcFace npc={npc} size={52} /><div className="min-w-0">
+          <div className="font-display text-candy text-sm">{npc.emoji} {npc.name} · {npc.title}</div>
+          <p className="text-[15px]">{st === 'new' ? npc.hi : st === 'ready' ? `You did it, ${look.name}! Come get your reward!` : st === 'working' && m ? `How is “${m.title}” going? ${m.goal}!` : `Thanks for all your help, ${look.name}! You’re a real scientist.`}</p>
+          <button className="btn btn-sun btn-sm mt-2" onClick={() => openNpc(npc.id)}>{st === 'new' ? '📜 Get the mission' : st === 'ready' ? '🏅 Claim reward' : '💬 Talk'}</button>
+        </div></div>
+      </div>
+    );
+  } else if (near === 'lab' && !finale) {
     panel = <Bubble>{done < 5
       ? <p className="text-[15px]">Hi <b>{look.name}</b>! The lab has <b>{done}/5</b> Power Crystals. Follow the arrow to <b>{next?.emoji} {next?.name}</b>!</p>
       : <p className="text-[15px]">You saved my lab, <b>{look.name}</b>! 🎉 Chapter 2 is coming soon. Until then, find each day’s golden star and earn stars to unlock new costumes!</p>}</Bubble>;
@@ -241,7 +310,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
   return (
     <div className="absolute inset-0">
       <Suspense fallback={<Loading />}>
-        <IslandGame look={look} input={input} found={p.found} quests={p.quests} ev={ev} paused={intro >= 0 || finale} violetHappy={happy} />
+        <IslandGame look={look} input={input} found={p.found} quests={p.quests} ev={ev} paused={intro >= 0 || finale} violetHappy={happy} npcMarks={npcMarks} />
       </Suspense>
 
       {/* HUD: crystals and items */}
@@ -262,6 +331,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
       <div className="absolute right-3 sm:right-5 top-20 sm:top-24 flex flex-col sm:flex-row gap-2 items-end">
         <Link to="/galaxy/" className="btn btn-sky btn-sm" title="Violet's Galaxy">🌌 <span className="hidden sm:inline">Galaxy</span></Link>
         <button className="btn btn-sun btn-sm" onClick={() => { setJournal(true); soundFx.playWhoosh?.(); }} title="Field Journal">📔 <span className="hidden sm:inline">Journal</span></button>
+        <MissionsButton />
         <button className="btn btn-white btn-sm" onClick={onEdit} title="My scientist">🧑‍🔬 <span className="hidden sm:inline">My scientist</span></button>
       </div>
 

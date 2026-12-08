@@ -44,6 +44,11 @@
   {"id": "fizzle", "group": "Potion Lab", "where": "A mix that does nothing", "mood": "Thinking", "line": "Hmm, nothing happened. Try adding something else!"},
   {"id": "color-hi", "group": "Coloring Book", "where": "Opening the Coloring Book", "mood": "Calm and happy", "line": "Welcome to my coloring book! Pick a page and make it super colorful!"},
   {"id": "color-saved", "group": "Coloring Book", "where": "Saving a picture", "mood": "Proud", "line": "Beautiful! You're a real artist!"},
+  {"id": "mission-new", "group": "Missions & My Lab", "where": "Taking a mission from a scientist", "mood": "Excited", "line": "Ooh, a new mission! Let's do this!"},
+  {"id": "mission-done", "group": "Missions & My Lab", "where": "Finishing a mission", "mood": "Cheering", "line": "Mission complete! You're an amazing scientist!"},
+  {"id": "lab-buy", "group": "Missions & My Lab", "where": "Buying land for a lab", "mood": "Thrilled", "line": "Your very own lab! Let's build something awesome!"},
+  {"id": "mylab-hi", "group": "Missions & My Lab", "where": "Walking into your lab", "mood": "Warm and curious", "line": "Welcome to your lab! What should we build today?"},
+  {"id": "lab-collect", "group": "Missions & My Lab", "where": "Collecting the lab's daily discoveries", "mood": "Proud", "line": "Look at all those discoveries! Great job!"},
   {"id": "rank-up", "group": "Rewards", "where": "Reaching a new science rank", "mood": "Celebrating", "line": "You leveled up! You got a new science rank!"},
   {"id": "unlock", "group": "Rewards", "where": "Unlocking a new costume", "mood": "Excited", "line": "You unlocked something new! Go try it on!"}
 ]

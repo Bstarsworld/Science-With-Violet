@@ -76,14 +76,49 @@ export const isLocked = (key: string, stars: number, chapter: number) => {
   return false;
 };
 
-export const SKINS = ['#f6d3b3', '#e8b48c', '#d49b6a', '#b97a4c', '#8d5532', '#5e3620'];
-export const HAIRS = ['#22130c', '#5a2e14', '#c7742e', '#f2c94c', '#ff5fa2', '#7c4dff'];
-export const COATS = ['#ffffff', '#ffd23f', '#46c2ff', '#3ee0b5', '#ff9ad0', '#b07cff'];
-export const SHIRTS = ['#ff5fa2', '#7c4dff', '#3ee0b5', '#ffd23f', '#46c2ff', '#ff7a3d'];
-export const HAIR_STYLES: Look['hairStyle'][] = ['curlyback', 'puffs', 'curls', 'bob', 'spiky', 'bun', 'buzz'];
+// skin tones from very light to very deep, with warm, olive and golden undertones
+export const SKINS = ['#fde3cf', '#f6d3b3', '#efc39b', '#e8b48c', '#dba37a', '#d49b6a', '#c68a5a', '#b97a4c', '#a86c48', '#99603d', '#8d5532', '#74452a', '#5e3620', '#4a2a19'];
+export const HAIRS = ['#0f0a08', '#22130c', '#3b2416', '#5a2e14', '#7a4a26', '#a0662f', '#c7742e', '#b8442a', '#e0b55a', '#f2d27a', '#f3ead2', '#9a9aa6', '#ff5fa2', '#7c4dff', '#46c2ff', '#3ee0b5'];
+export const EYES = ['#2a160b', '#4a2a12', '#6b4a1f', '#3f6b3a', '#2f6fb5', '#5f6b78'];
+export const COATS = ['#ffffff', '#ffd23f', '#46c2ff', '#3ee0b5', '#ff9ad0', '#b07cff', '#22183a', '#ff7a3d'];
+export const SHIRTS = ['#ff5fa2', '#7c4dff', '#3ee0b5', '#ffd23f', '#46c2ff', '#ff7a3d', '#ff4d4d', '#2f9e57', '#1f5fd6', '#22183a', '#ffffff', '#9a9aa6'];
+export const PANTS = ['#3a2a78', '#22183a', '#2f4f8f', '#5a6b8f', '#6b7280', '#c8a978', '#2f9e57', '#ff5fa2'];
+export const SHOES = ['#ffffff', '#22183a', '#ff4d4d', '#ff5fa2', '#46c2ff', '#ffd23f', '#3ee0b5', '#8d5532'];
+export const HAT_COLORS = ['#ff5fa2', '#7c4dff', '#46c2ff', '#3ee0b5', '#ffd23f', '#ff7a3d', '#ff4d4d', '#22183a', '#ffffff', '#2f9e57'];
+export const HAIR_GROUPS: { name: string; styles: Look['hairStyle'][] }[] = [
+  { name: 'Short', styles: ['buzz', 'fade', 'waves', 'crop', 'swoop', 'fringe', 'spiky', 'bald'] },
+  { name: 'Curly & coily', styles: ['curlytop', 'minifro', 'afro', 'frohawk', 'twists', 'puffs', 'curls', 'curlyback'] },
+  { name: 'Braids & locs', styles: ['cornrows', 'braids', 'locs'] },
+  { name: 'Long & tied', styles: ['long', 'ponytail', 'pigtails', 'bob', 'bun'] },
+];
+export const HAIR_NAMES: Record<Look['hairStyle'], string> = {
+  buzz: 'Buzz cut', fade: 'Fade', waves: '360 waves', crop: 'Short & neat', swoop: 'Swoop', fringe: 'Bangs', spiky: 'Spiky', bald: 'Shaved',
+  curlytop: 'Curly top', minifro: 'Short afro', afro: 'Big afro', frohawk: 'Frohawk', twists: 'Twists', puffs: 'Puffs', curls: 'Curls', curlyback: 'Curly halo',
+  cornrows: 'Cornrows', braids: 'Box braids', locs: 'Locs', long: 'Long', ponytail: 'Ponytail', pigtails: 'Pigtails', bob: 'Bob', bun: 'Bun',
+};
+export const HAIR_STYLES: Look['hairStyle'][] = HAIR_GROUPS.flatMap((g) => g.styles);
+export const BOY_HAIR: Look['hairStyle'][] = ['fade', 'waves', 'crop', 'swoop', 'fringe', 'spiky', 'buzz', 'curlytop', 'minifro', 'afro', 'frohawk', 'twists', 'cornrows', 'braids', 'locs'];
+export const GIRL_HAIR: Look['hairStyle'][] = ['puffs', 'curls', 'curlyback', 'afro', 'twists', 'braids', 'locs', 'long', 'ponytail', 'pigtails', 'bob', 'bun', 'cornrows', 'fringe'];
 export const GOGGLES: Look['goggles'][] = ['none', 'round', 'lab', 'star'];
-export const HATS: Look['hat'][] = ['none', 'beanie', 'cap', 'helmet', 'crown'];
+export const HATS: Look['hat'][] = ['none', 'beanie', 'cap', 'bucket', 'headband', 'durag', 'hijab', 'helmet', 'crown'];
 export const PETS: Look['pet'][] = ['none', 'robot', 'cat', 'dino', 'alien'];
+
+// starter scientists to tap and then make your own
+const base = { coat: '#ffffff', goggles: 'none', hat: 'none', pet: 'none', top: 'labcoat', logo: false } as const;
+export const PRESETS: (Omit<Look, 'name'> & { label: string })[] = [
+  { ...base, label: 'Waves', build: 'boy', skin: '#8d5532', hair: '#0f0a08', hairStyle: 'waves', shirt: '#46c2ff', face: 'grin', pet: 'robot' },
+  { ...base, label: 'Braids', build: 'boy', skin: '#5e3620', hair: '#0f0a08', tips: '#e0b55a', hairStyle: 'cornrows', shirt: '#ff7a3d', top: 'hoodie', pants: '#22183a', shoes: '#ff4d4d' },
+  { ...base, label: 'Swoop', build: 'boy', skin: '#f6d3b3', hair: '#e0b55a', hairStyle: 'swoop', shirt: '#3ee0b5', top: 'hoodie', eyes: '#2f6fb5', freckles: true },
+  { ...base, label: 'Bangs', build: 'boy', skin: '#efc39b', hair: '#0f0a08', hairStyle: 'fringe', shirt: '#7c4dff', glasses: 'round', eyes: '#2a160b' },
+  { ...base, label: 'Curly top', build: 'boy', skin: '#c68a5a', hair: '#3b2416', hairStyle: 'curlytop', shirt: '#ffd23f', top: 'tee', pants: '#2f4f8f', face: 'grin' },
+  { ...base, label: 'Locs', build: 'boy', skin: '#74452a', hair: '#22130c', tips: '#c7742e', hairStyle: 'locs', shirt: '#2f9e57', pet: 'dino' },
+  { ...base, label: 'Afro', build: 'girl', skin: '#99603d', hair: '#22130c', hairStyle: 'afro', shirt: '#ff5fa2', earrings: true, face: 'grin' },
+  { ...base, label: 'Box braids', build: 'girl', skin: '#5e3620', hair: '#0f0a08', tips: '#7a4a26', hairStyle: 'braids', shirt: '#b07cff' as string, top: 'hoodie', earrings: true },
+  { ...base, label: 'Ponytail', build: 'girl', skin: '#dba37a', hair: '#3b2416', hairStyle: 'ponytail', shirt: '#46c2ff', eyes: '#4a2a12' },
+  { ...base, label: 'Hijab', build: 'girl', skin: '#c68a5a', hair: '#22130c', hairStyle: 'bun', hat: 'hijab', hatColor: '#7c4dff', shirt: '#ffd23f' },
+  { ...base, label: 'Pigtails', build: 'girl', skin: '#fde3cf', hair: '#c7742e', hairStyle: 'pigtails', shirt: '#3ee0b5', eyes: '#3f6b3a', freckles: true, pet: 'cat' },
+  { ...base, label: 'Puffs', build: 'girl', skin: '#8d5532', hair: '#22130c', hairStyle: 'puffs', shirt: '#ff5fa2', goggles: 'round', pet: 'robot' },
+];
 
 const A = ['Professor', 'Doctor', 'Captain', 'Agent', 'Super', 'Little', 'Chief'];
 const B = ['Sparkle', 'Fizz', 'Comet', 'Bubbles', 'Gizmo', 'Nova', 'Pickle', 'Zap', 'Atom', 'Noodle', 'Pebble', 'Quasar'];

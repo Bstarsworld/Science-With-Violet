@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, usePath } from './router';
-import { useProgress, rankOf, nextRank, setProgress } from './store/progress';
+import { useProgress, rankOf, nextRank, setProgress, wallet } from './store/progress';
 import { soundFx, bgMusic } from './utils/audio';
 import { type Experiment, thumb, embed, watchUrl, CATEGORY_LABEL, PLAYLIST_URL } from './data/videos';
 import { Volume2, VolumeX, Menu, X, Play, ExternalLink } from 'lucide-react';
@@ -8,10 +8,10 @@ import { Volume2, VolumeX, Menu, X, Play, ExternalLink } from 'lucide-react';
 export const NAV = [
   { to: '/galaxy/', label: 'Galaxy', emoji: '🌌', cls: 'btn-sun' },
   { to: '/play/', label: 'Island', emoji: '🏝️', cls: 'btn-mint' },
-  { to: '/lab/', label: 'Lab', emoji: '🧪', cls: '' },
+  { to: '/my-lab/', label: 'My Lab', emoji: '🏡', cls: 'btn-sun' },
+  { to: '/lab/', label: 'Potions', emoji: '🧪', cls: '' },
   { to: '/games/', label: 'Games', emoji: '🎮', cls: 'btn-sky' },
   { to: '/videos/', label: 'Videos', emoji: '🎬', cls: 'btn-sky' },
-  { to: '/experiments/', label: 'Experiments', emoji: '🔬', cls: 'btn-violet' },
 ];
 
 export const Wordmark: React.FC<{ small?: boolean }> = ({ small }) => (
@@ -28,9 +28,9 @@ export const StarBadge: React.FC = () => {
   const p = useProgress();
   const r = rankOf(p.stars);
   return (
-    <Link to="/play/" title={`${p.stars} Science Stars · ${r.name}`} className="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full pl-1.5 pr-3 py-1 transition-colors">
+    <Link to="/my-lab/" title={`${wallet(p)} Science Stars to spend · ${p.stars} earned · ${r.name}`} className="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full pl-1.5 pr-3 py-1 transition-colors">
       <span className="w-7 h-7 rounded-full grid place-items-center bg-sun text-[15px] shadow-[0_2px_0_#c98a00]">⭐</span>
-      <span className="font-display text-sm text-white tabular-nums">{p.stars}</span>
+      <span className="font-display text-sm text-white tabular-nums">{wallet(p)}</span>
       <span className="text-[11px] text-white/70 font-semibold hidden lg:inline">{r.emoji} {r.name}</span>
     </Link>
   );
@@ -80,7 +80,7 @@ export const Nav: React.FC = () => {
       </nav>
       {open && (
         <div className="lg:hidden px-4 pb-5 pt-1 grid grid-cols-2 gap-3 bg-night/95 backdrop-blur-xl">
-          {[...NAV, { to: '/coloring/', label: 'Coloring', emoji: '🎨', cls: 'btn-sun' }, { to: '/worlds/', label: 'Worlds', emoji: '🪐', cls: 'btn-sky' }, { to: '/grown-ups/', label: 'Grown-ups', emoji: '👨‍👩‍👧', cls: 'btn-white' }].map((n) => (
+          {[...NAV, { to: '/experiments/', label: 'Experiments', emoji: '🔬', cls: 'btn-violet' }, { to: '/coloring/', label: 'Coloring', emoji: '🎨', cls: 'btn-sun' }, { to: '/worlds/', label: 'Worlds', emoji: '🪐', cls: 'btn-sky' }, { to: '/grown-ups/', label: 'Grown-ups', emoji: '👨‍👩‍👧', cls: 'btn-white' }].map((n) => (
             <Link key={n.to} to={n.to} className={`btn ${n.cls}`}><span>{n.emoji}</span>{n.label}</Link>
           ))}
         </div>
@@ -99,7 +99,7 @@ export const Footer: React.FC = () => (
           <Play className="w-4 h-4 fill-current" /> Watch on YouTube
         </a>
       </div>
-      <FooterCol title="Play" links={[['/galaxy/', 'Violet’s Galaxy'], ['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
+      <FooterCol title="Play" links={[['/galaxy/', 'Violet’s Galaxy'], ['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/my-lab/', 'Build Your Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
       <FooterCol title="Learn" links={[['/videos/', 'All Videos'], ['/experiments/', 'Experiments at Home'], ['/experiments/elephant-toothpaste/', 'Elephant Toothpaste'], ['/experiments/how-to-make-slime/', 'How to Make Slime']]} />
       <FooterCol title="Grown-ups" links={[['/grown-ups/', 'Resources & Kits'], ['/grown-ups/#visit', 'Science Places to Visit'], ['/about/', 'About the Show']]} />
     </div>

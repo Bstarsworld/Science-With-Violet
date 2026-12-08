@@ -3,6 +3,7 @@ import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeElements } from '@react-three/fiber';
 import type { Look } from '../store/progress';
+import { HairModel, CLASSIC } from './Hair';
 
 // matched to the real Violet: warm brown skin, dark curls with golden-brown ends, royal blue shirt
 export const VIOLET_LOOK: Look = {
@@ -32,17 +33,21 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
     stud: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0.3, clearcoat: 1, emissive: '#bfe9ff', emissiveIntensity: 0.5 }),
     coat: soft(look.coat, 0.6),
     shirt: soft(look.shirt, 0.5),
-    pants: soft('#3a2a78', 0.7),
-    shoe: soft('#ffffff', 0.3, { clearcoat: 1, clearcoatRoughness: 0.15 }),
-    sole: soft('#ff5fa2', 0.4),
-    eye: new THREE.MeshPhysicalMaterial({ color: '#2a160b', roughness: 0.15, clearcoat: 1 }),
+    pants: soft(look.pants || '#3a2a78', 0.7),
+    shoe: soft(look.shoes || '#ffffff', 0.3, { clearcoat: 1, clearcoatRoughness: 0.15 }),
+    sole: soft(!look.shoes ? (look.build === 'boy' ? '#46c2ff' : '#ff5fa2') : new THREE.Color(look.shoes).getHSL({ h: 0, s: 0, l: 0 }).l > 0.6 ? '#2b1a4a' : '#ffffff', 0.4),
+    eye: new THREE.MeshPhysicalMaterial({ color: look.eyes || '#2a160b', roughness: 0.15, clearcoat: 1 }),
+    lash: new THREE.MeshBasicMaterial({ color: '#1a0f0a' }),
+    frame: soft('#2b1a4a', 0.3, { clearcoat: 1 }),
+    freckle: new THREE.MeshBasicMaterial({ color: new THREE.Color(look.skin).multiplyScalar(0.62), transparent: true, opacity: 0.8, depthWrite: false }),
+    tongue: new THREE.MeshBasicMaterial({ color: '#ff8aa8' }),
     white: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
     cheek: new THREE.MeshBasicMaterial({ color: '#ff6b8f', transparent: true, opacity: look.face === 'smirk' ? 0.22 : 0.45, depthWrite: false }),
     mouth: new THREE.MeshBasicMaterial({ color: look.face === 'smirk' ? '#7a2a34' : '#a3194f' }),
     lens: new THREE.MeshPhysicalMaterial({ color: '#b6ecff', roughness: 0.05, transmission: 0.6, thickness: 0.2, transparent: true, opacity: 0.55, clearcoat: 1 }),
     rim: soft(look.goggles === 'star' ? '#ffd23f' : '#ff5fa2', 0.3, { clearcoat: 1 }),
     band: soft('#2a1166', 0.6),
-    hat: soft(look.hat === 'crown' ? '#ffd23f' : look.hat === 'helmet' ? '#ffffff' : look.hat === 'cap' ? '#46c2ff' : '#ff5fa2', 0.35, { clearcoat: look.hat === 'crown' ? 1 : 0.3, metalness: look.hat === 'crown' ? 0.6 : 0 }),
+    hat: soft(look.hat === 'crown' ? '#ffd23f' : look.hat === 'helmet' ? '#ffffff' : look.hatColor || (look.hat === 'cap' ? '#46c2ff' : look.hat === 'durag' ? '#22183a' : look.hat === 'hijab' ? '#b07cff' : '#ff5fa2'), look.hat === 'durag' ? 0.25 : 0.35, { clearcoat: look.hat === 'crown' ? 1 : look.hat === 'durag' ? 0.8 : 0.3, metalness: look.hat === 'crown' ? 0.6 : 0, side: look.hat === 'hijab' ? THREE.DoubleSide : THREE.FrontSide }),
     button: soft('#c9b3ff', 0.3, { clearcoat: 1 }),
   }), [look]);
 
@@ -84,8 +89,13 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
     if (eyes.current) { const blink = (t % 3.6) < 0.12 ? 0.1 : 1; eyes.current.scale.y = blink; }
   });
 
-  const hair = HAIR[look.hairStyle] || HAIR.puffs;
-  const coatLong = useMemo(() => new THREE.CylinderGeometry(0.4, 0.58, 0.95, 28, 1, false), []);
+  const classic = CLASSIC.includes(look.hairStyle);
+  const hideHair = look.hat === 'hijab' || look.hat === 'durag';
+  const hair = classic ? HAIR[look.hairStyle] || [] : [];
+  const boy = look.build === 'boy';
+  const top = look.top || 'labcoat';
+  const coatLong = useMemo(() => boy ? new THREE.CylinderGeometry(0.43, 0.5, 0.95, 28, 1, false) : new THREE.CylinderGeometry(0.4, 0.58, 0.95, 28, 1, false), [boy]);
+  const torso = top === 'labcoat' ? m.coat : m.shirt;
 
   return (
     <group ref={root} {...group}>
@@ -98,18 +108,32 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
             <mesh material={m.sole} position={[0, -0.63, 0.07]} scale={[1.02, 0.25, 1.38]}><sphereGeometry args={[0.17, 20, 10]} /></mesh>
           </group>
         ))}
-        {/* lab coat + shirt */}
-        <mesh geometry={coatLong} material={m.coat} position={[0, 1.02, 0]} castShadow />
-        <mesh material={m.shirt} position={[0, 1.33, 0.33]} rotation={[0.25, 0, Math.PI]} scale={[1.15, 1.1, 0.45]}><coneGeometry args={[0.2, 0.4, 3]} /></mesh>
-        {[-1, 1].map((sx) => <mesh key={'c' + sx} material={m.coat} position={[sx * 0.15, 1.47, 0.27]} rotation={[0.5, sx * 0.5, sx * 0.55]} scale={[1, 1, 0.3]}><coneGeometry args={[0.15, 0.3, 3]} /></mesh>)}
-        {look.logo && <CoatLogo />}
-        {[0.98, 0.78].map((y) => <mesh key={y} material={m.button} position={[0, y, 0.47]}><sphereGeometry args={[0.045, 12, 10]} /></mesh>)}
-        <mesh material={m.coat} position={[0.27, 0.82, 0.44]} rotation={[0.25, 0.4, 0]} scale={[1, 0.8, 0.25]}><boxGeometry args={[0.2, 0.18, 0.1]} /></mesh>
-        <mesh material={m.rim} position={[0.27, 0.93, 0.45]} rotation={[0.25, 0.4, 0]}><capsuleGeometry args={[0.015, 0.12, 4, 8]} /></mesh>
+        {/* lab coat + shirt, a hoodie, or a t-shirt */}
+        <mesh geometry={coatLong} material={torso} position={[0, 1.02, 0]} castShadow />
+        {top === 'labcoat' && (<>
+          <mesh material={m.shirt} position={[0, 1.33, 0.33]} rotation={[0.25, 0, Math.PI]} scale={[1.15, 1.1, 0.45]}><coneGeometry args={[0.2, 0.4, 3]} /></mesh>
+          {[-1, 1].map((sx) => <mesh key={'c' + sx} material={m.coat} position={[sx * 0.15, 1.47, 0.27]} rotation={[0.5, sx * 0.5, sx * 0.55]} scale={[1, 1, 0.3]}><coneGeometry args={[0.15, 0.3, 3]} /></mesh>)}
+          {look.logo && <CoatLogo />}
+          {[0.98, 0.78].map((y) => <mesh key={y} material={m.button} position={[0, y, 0.47]}><sphereGeometry args={[0.045, 12, 10]} /></mesh>)}
+          <mesh material={m.coat} position={[0.27, 0.82, 0.44]} rotation={[0.25, 0.4, 0]} scale={[1, 0.8, 0.25]}><boxGeometry args={[0.2, 0.18, 0.1]} /></mesh>
+          <mesh material={m.rim} position={[0.27, 0.93, 0.45]} rotation={[0.25, 0.4, 0]}><capsuleGeometry args={[0.015, 0.12, 4, 8]} /></mesh>
+        </>)}
+        {top === 'hoodie' && (<>
+          <mesh material={m.shirt} position={[0, 1.5, -0.2]} rotation={[-1.25, 0, 0]} scale={[1, 1, 0.7]}><torusGeometry args={[0.3, 0.13, 12, 28]} /></mesh>
+          {[-1, 1].map((sx) => <mesh key={'s' + sx} material={m.white} position={[sx * 0.1, 1.28, 0.4]} rotation={[0.2, 0, 0]}><capsuleGeometry args={[0.018, 0.18, 4, 8]} /></mesh>)}
+          <mesh material={m.shirt} position={[0, 0.82, 0.45]} rotation={[0.18, 0, 0]} scale={[1, 0.6, 0.2]}><boxGeometry args={[0.46, 0.26, 0.12]} /></mesh>
+          {look.logo && <CoatLogo />}
+        </>)}
+        {top === 'tee' && (<>
+          <mesh material={m.skin} position={[0, 1.47, 0.22]} rotation={[0.35, 0, 0]} scale={[1, 0.5, 0.45]}><sphereGeometry args={[0.16, 16, 12]} /></mesh>
+          {look.logo && <CoatLogo />}
+        </>)}
         {/* arms */}
         {[-1, 1].map((sx) => (
           <group key={sx} ref={sx < 0 ? armL : armR} position={[sx * 0.46, 1.38, 0]}>
-            <mesh material={m.coat} position={[sx * 0.04, -0.27, 0]} castShadow><capsuleGeometry args={[0.12, 0.36, 6, 14]} /></mesh>
+            {top === 'tee'
+              ? (<><mesh material={m.shirt} position={[sx * 0.03, -0.12, 0]} castShadow><capsuleGeometry args={[0.135, 0.1, 6, 14]} /></mesh><mesh material={m.skin} position={[sx * 0.045, -0.33, 0]}><capsuleGeometry args={[0.1, 0.3, 6, 14]} /></mesh></>)
+              : <mesh material={top === 'hoodie' ? m.shirt : m.coat} position={[sx * 0.04, -0.27, 0]} castShadow><capsuleGeometry args={[0.12, 0.36, 6, 14]} /></mesh>}
             <mesh material={m.skin} position={[sx * 0.05, -0.56, 0]}><sphereGeometry args={[0.12, 16, 14]} /></mesh>
           </group>
         ))}
@@ -125,19 +149,39 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
               </group>
             ))}
           </group>
+          {look.build === 'girl' && [-1, 1].map((sx) => (
+            <group key={'l' + sx} position={[sx * 0.2, 0.02, 0.5]}>
+              {[0, 1].map((k) => <mesh key={k} material={m.lash} position={[sx * (0.075 + k * 0.03), 0.105 - k * 0.025, 0.045]} rotation={[0, 0, sx * (-0.7 - k * 0.5)]}><capsuleGeometry args={[0.012, 0.05, 3, 6]} /></mesh>)}
+            </group>
+          ))}
           {[-1, 1].map((sx) => <mesh key={sx} material={m.cheek} position={[sx * 0.33, -0.15, 0.47]} rotation={[0, sx * 0.55, 0]}><circleGeometry args={[0.085, 20]} /></mesh>)}
-          {look.face === 'smirk'
+          {look.freckles && [-1, 1].flatMap((sx) => [[0.25, -0.08], [0.32, -0.05], [0.29, -0.12], [0.37, -0.1], [0.22, -0.13]].map(([x, y], i) => (
+            <mesh key={`f${sx}${i}`} material={m.freckle} position={[sx * x, y, Math.sqrt(Math.max(0, 0.34 - x * x - y * y)) + 0.003]} rotation={[0, sx * Math.asin(x / 0.58), 0]}><circleGeometry args={[0.014, 8]} /></mesh>
+          )))}
+          {look.face === 'grin'
+            ? (<group position={[0, -0.2, 0.535]}><mesh material={m.mouth} rotation={[0, 0, Math.PI]} scale={[1, 0.8, 0.3]}><circleGeometry args={[0.1, 24, 0, Math.PI]} /></mesh><mesh material={m.white} position={[0, -0.012, 0.002]} rotation={[0, 0, Math.PI]} scale={[0.85, 0.22, 1]}><circleGeometry args={[0.1, 24, 0, Math.PI]} /></mesh><mesh material={m.tongue} position={[0, -0.06, 0.003]} scale={[1, 0.5, 1]}><circleGeometry args={[0.045, 16]} /></mesh></group>)
+            : look.face === 'smirk'
             ? <mesh material={m.mouth} position={[0.03, -0.21, 0.535]} rotation={[0, 0.05, Math.PI + 0.22]}><torusGeometry args={[0.075, 0.022, 8, 20, Math.PI * 0.8]} /></mesh>
             : <mesh material={m.mouth} position={[0, -0.2, 0.53]} rotation={[0, 0, Math.PI]}><torusGeometry args={[0.09, 0.022, 8, 20, Math.PI]} /></mesh>}
           {/* eyebrows: one raised for Violet's famous "really?" look */}
           {[-1, 1].map((sx) => { const up = look.face === 'smirk' && sx < 0; return (
-            <mesh key={'b' + sx} material={m.brow} position={[sx * 0.2, up ? 0.215 : 0.175, 0.525]} rotation={[0, sx * 0.3, Math.PI / 2 + (up ? 0.22 : -sx * 0.12)]}><capsuleGeometry args={[0.024, 0.11, 4, 8]} /></mesh>
+            <mesh key={'b' + sx} material={m.brow} position={[sx * 0.2, up ? 0.215 : 0.175, 0.525]} rotation={[0, sx * 0.3, Math.PI / 2 + (up ? 0.22 : -sx * 0.12)]}><capsuleGeometry args={[boy ? 0.03 : 0.024, 0.11, 4, 8]} /></mesh>
           ); })}
+          {look.glasses && look.glasses !== 'none' && (
+            <group position={[0, 0.02, 0.56]}>
+              {[-1, 1].map((sx) => look.glasses === 'round'
+                ? <mesh key={sx} material={m.frame} position={[sx * 0.2, 0, 0]}><torusGeometry args={[0.13, 0.022, 10, 28]} /></mesh>
+                : <group key={sx} position={[sx * 0.2, 0, 0]}>{[[0, 0.11, 0.3, 0.035], [0, -0.1, 0.3, 0.03], [0.14, 0, 0.03, 0.24], [-0.14, 0, 0.03, 0.24]].map(([x, y, w, h], i) => <mesh key={i} material={m.frame} position={[x, y, 0]}><boxGeometry args={[w, h, 0.035]} /></mesh>)}</group>)}
+              <mesh material={m.frame} position={[0, 0.02, 0.005]}><boxGeometry args={[0.1, 0.025, 0.03]} /></mesh>
+              {[-1, 1].map((sx) => <mesh key={'a' + sx} material={m.frame} position={[sx * 0.4, 0.02, -0.28]} rotation={[0, sx * 1.1, 0]}><boxGeometry args={[0.03, 0.025, 0.5]} /></mesh>)}
+            </group>
+          )}
           {look.earrings && [-1, 1].map((sx) => <mesh key={'e' + sx} material={m.stud} position={[sx * 0.61, -0.13, 0.04]}><icosahedronGeometry args={[0.035, 0]} /></mesh>)}
           <mesh material={m.skin} position={[0, -0.07, 0.58]}><sphereGeometry args={[0.045, 12, 10]} /></mesh>
           {/* hair */}
-          {look.hairStyle === 'curlyback' && <CurlyHalo hair={look.hair} tips={look.tips || look.hair} mat={m.hair} />}
-          {hair.map(([x, y, z, r, sy = 1], i) => (
+          {!hideHair && look.hairStyle === 'curlyback' && <CurlyHalo hair={look.hair} tips={look.tips || look.hair} mat={m.hair} />}
+          {!hideHair && !classic && <HairModel style={look.hairStyle} color={look.hair} tips={look.tips} skin={look.skin} base={m.hair} />}
+          {!hideHair && hair.map(([x, y, z, r, sy = 1], i) => (
             <mesh key={i} material={m.hair} position={[x, y, z]} scale={[1, sy, 1]} castShadow><sphereGeometry args={[r, 20, 16]} /></mesh>
           ))}
           {/* goggles */}
@@ -157,6 +201,22 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
           {look.hat === 'beanie' && (<group position={[0, 0.38, -0.02]}><mesh material={m.hat} scale={[1, 0.75, 1]}><sphereGeometry args={[0.56, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh><mesh material={m.white} position={[0, 0.46, 0]}><sphereGeometry args={[0.12, 14, 12]} /></mesh></group>)}
           {look.hat === 'cap' && (<group position={[0, 0.35, 0]}><mesh material={m.hat} scale={[1, 0.62, 1]}><sphereGeometry args={[0.58, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh><mesh material={m.hat} position={[0, 0.02, 0.55]} scale={[1, 0.12, 0.9]}><cylinderGeometry args={[0.35, 0.35, 0.2, 24, 1, false, -Math.PI / 2, Math.PI]} /></mesh></group>)}
           {look.hat === 'helmet' && (<group><mesh material={m.lens} scale={1.25}><sphereGeometry args={[0.6, 32, 24]} /></mesh><mesh material={m.rim} position={[0, -0.6, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.5, 0.07, 10, 32]} /></mesh></group>)}
+          {look.hat === 'durag' && (<group>
+            <mesh material={m.hat} rotation={[-0.45, 0, 0]}><sphereGeometry args={[0.625, 40, 20, 0, Math.PI * 2, 0, 1.5]} /></mesh>
+            <mesh material={m.hat} position={[0, 0.02, 0]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[0.628, 0.014, 6, 40, Math.PI]} /></mesh>
+            {[-1, 1].map((sx) => <mesh key={sx} material={m.hat} position={[sx * 0.07, -0.3, -0.62]} rotation={[0.25, 0, sx * 0.08]} scale={[1, 1, 0.25]}><boxGeometry args={[0.12, 0.5, 0.1]} /></mesh>)}
+          </group>)}
+          {look.hat === 'hijab' && (<group>
+            <mesh material={m.hat}><sphereGeometry args={[0.645, 40, 20, 0, Math.PI * 2, 0, 0.98]} /></mesh>
+            <mesh material={m.hat}><sphereGeometry args={[0.645, 40, 24, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, 0.94, 1.75]} /></mesh>
+            <mesh material={m.hat} position={[0, -0.62, -0.02]}><cylinderGeometry args={[0.5, 0.66, 0.36, 32, 1, true]} /></mesh>
+            <mesh material={m.hat} position={[0, -0.48, 0.05]} scale={[1, 0.5, 1]}><sphereGeometry args={[0.52, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} /></mesh>
+          </group>)}
+          {look.hat === 'headband' && <mesh material={m.hat} position={[0, 0.3, -0.02]} rotation={[Math.PI / 2 - 0.42, 0, 0]}><torusGeometry args={[0.6, 0.055, 10, 40]} /></mesh>}
+          {look.hat === 'bucket' && (<group position={[0, 0.36, -0.03]} rotation={[-0.12, 0, 0]}>
+            <mesh material={m.hat}><cylinderGeometry args={[0.5, 0.63, 0.42, 32]} /></mesh>
+            <mesh material={m.hat} position={[0, -0.2, 0]}><cylinderGeometry args={[0.66, 0.92, 0.1, 32]} /></mesh>
+          </group>)}
           {look.hat === 'crown' && (<group position={[0, 0.5, 0]}><mesh material={m.hat}><cylinderGeometry args={[0.34, 0.34, 0.18, 6, 1, true]} /></mesh>{[0, 1, 2, 3, 4, 5].map((k) => <mesh key={k} material={m.hat} position={[Math.cos(k * 1.047) * 0.34, 0.16, Math.sin(k * 1.047) * 0.34]}><coneGeometry args={[0.07, 0.18, 4]} /></mesh>)}</group>)}
         </group>
       </group>
@@ -167,7 +227,7 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
 
 // [x, y, z, radius, scaleY] relative to the head center
 type H = [number, number, number, number, number?];
-const HAIR: Record<Look['hairStyle'], H[]> = {
+const HAIR: Partial<Record<Look['hairStyle'], H[]>> = {
   curlyback: [],
   puffs: [[0, 0.42, -0.08, 0.5], [-0.42, 0.25, -0.05, 0.36], [0.42, 0.25, -0.05, 0.36], [0, 0.12, -0.42, 0.46], [-0.36, -0.08, -0.3, 0.32], [0.36, -0.08, -0.3, 0.32], [-0.48, -0.25, -0.05, 0.25], [0.48, -0.25, -0.05, 0.25], [-0.22, 0.5, 0.18, 0.26], [0.22, 0.5, 0.18, 0.26]],
   curls: [[0, 0.38, -0.05, 0.42], [-0.35, 0.3, 0.05, 0.25], [0.35, 0.3, 0.05, 0.25], [-0.15, 0.48, 0.25, 0.2], [0.15, 0.48, 0.25, 0.2], [0, 0.15, -0.4, 0.38], [-0.4, 0.05, -0.25, 0.24], [0.4, 0.05, -0.25, 0.24]],
