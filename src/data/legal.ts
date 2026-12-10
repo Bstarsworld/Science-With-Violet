@@ -1,12 +1,13 @@
 // Who runs Science with Violet, for the privacy policy and terms.
 // COPPA asks for the operator's mailing address and phone number in the privacy policy.
-// Fill these in (a business mailbox or a privacy-only number is fine) before online play opens. Empty ones stay hidden.
+// Address = the LLC's principal address on the Florida state record (a business mailbox, never a home). No phone: the user's rule. Empty ones stay hidden.
 export const OPERATOR = {
   name: 'Intrepid Media Giant',
+  legalName: 'Intrepid Media Giant, LLC',
   site: 'Science with Violet (sciencewithviolet.com)',
-  city: 'Los Angeles, California',
+  city: 'Leesburg, Florida',
   email: 'info@intrepidmediagiant.com',
-  address: '',
+  address: '219 E North Blvd, Suite C #3030, Leesburg, FL 34748',
   phone: '',
 };
 export const EFFECTIVE = 'December 8, 2026';

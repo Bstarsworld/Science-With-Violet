@@ -16,8 +16,8 @@ const H: React.FC<{ id?: string; children: React.ReactNode }> = ({ id, children 
 const Box: React.FC<{ children: React.ReactNode; tone?: string }> = ({ children, tone = 'bg-white/10' }) => <div className={`rounded-3xl ${tone} p-5 sm:p-6`}>{children}</div>;
 const Contact: React.FC = () => (
   <p>
-    {OPERATOR.name}, {OPERATOR.city}<br />
-    {OPERATOR.address && <>{OPERATOR.address}<br /></>}
+    {OPERATOR.legalName}<br />
+    {OPERATOR.address ? <>{OPERATOR.address}<br /></> : <>{OPERATOR.city}<br /></>}
     {OPERATOR.phone && <>{OPERATOR.phone}<br /></>}
     <a className="underline" href={`mailto:${OPERATOR.email}?subject=Science%20with%20Violet%20privacy`}>{OPERATOR.email}</a>
   </p>
