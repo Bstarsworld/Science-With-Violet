@@ -1,4 +1,4 @@
-// The Rocket Garage: buy parts with Science Stars, bolt them on, paint your rocket and watch its stats climb.
+// The Rocket Garage: buy parts with Science Coins, bolt them on, paint your rocket and watch its stats climb.
 import React, { useState } from 'react';
 import { useProgress, setProgress, spend, addOnce, wallet } from '../store/progress';
 import { SLOTS, PARTS, PAINT, ownsPart, fitted, partLocked, statsFor, powerRating, type Part, type Slot, type Stats } from '../data/rocketParts';
@@ -52,7 +52,7 @@ export const Garage: React.FC<{ tryPart: Part | null; setTryPart: (p: Part | nul
     setTryPart(null); onLaunch(); soundFx.playFanfare?.();
   };
   const buy = (part: Part) => {
-    if (partLocked(p, part) || !spend(part.price)) { soundFx.playDrip?.(); toast(`You need ⭐ ${part.price - cash} more Science Stars`, '⭐'); return; }
+    if (partLocked(p, part) || !spend(part.price)) { soundFx.playDrip?.(); toast(`You need 🪙 ${part.price - cash} more Science Coins`, '🪙'); return; }
     addOnce('parts', part.id); equip(part); say('part-buy');
     toast(`${part.name} bolted on! ${part.fact}`, part.emoji);
   };
@@ -79,7 +79,7 @@ export const Garage: React.FC<{ tryPart: Part | null; setTryPart: (p: Part | nul
               <div className="text-2xl leading-none">{part.emoji}</div>
               <div className="mt-1 font-display text-[13px] leading-tight">{lock && !own ? '🔒 ' : ''}{part.name}</div>
               <div className={`text-[11px] font-semibold ${sel ? 'text-grape/70' : 'text-white/65'}`}>
-                {on ? '✓ Bolted on' : own ? 'Owned' : lock ? lock : part.price ? `⭐ ${part.price}` : 'Free'}
+                {on ? '✓ Bolted on' : own ? 'Owned' : lock ? lock : part.price ? `🪙 ${part.price}` : 'Free'}
               </div>
               {part.stats && <div className={`mt-0.5 text-[10px] ${sel ? 'text-grape/60' : 'text-white/50'}`}>{Object.entries(part.stats).map(([k, v]) => `+${v} ${STAT_NAMES.find((s) => s.k === k)!.name.toLowerCase()}`).join(' · ')}</div>}
             </button>

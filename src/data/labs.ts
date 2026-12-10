@@ -1,29 +1,48 @@
 import type { LabState } from '../store/labs';
+import { TRINKETS } from './shop';
 
-// Science Real Estate: lots for sale on each planet, and everything you can put in your own lab.
-// Kids spend Science Stars they earned in the games. Spending never lowers their rank.
+// Science Real Estate: homes and labs for sale on the real planets and moons, and everything you can put in them.
+// Every scientist gets a free home lab on Earth. Kids spend Science Coins they earned. Spending never lowers their rank.
 
 export type Plot = {
   id: string; planet: string; name: string; emoji: string; price: number; size: number;
-  blurb: string; bonus: number; // extra Science Stars the lab makes each day
-  sky: [string, string]; ground: string; needs?: number; // stars earned before this planet opens
+  blurb: string; bonus: number; // extra Science Coins the lab makes each day
+  sky: [string, string]; ground: string;
 };
 
 export const PLOTS: Plot[] = [
-  { id: 'island-beach', planet: 'island', name: 'Beach Shack Lot', emoji: '🏖️', price: 20, size: 8, bonus: 0, sky: ['#7fd6ff', '#ffe2a8'], ground: '#ffe08a', blurb: 'A cozy starter lot by the sea on Science Island.' },
-  { id: 'island-crystal', planet: 'island', name: 'Crystal Cave Lot', emoji: '💎', price: 60, size: 10, bonus: 1, sky: ['#5b2bd0', '#ff9ad0'], ground: '#b07cff', blurb: 'Glittering crystals next door. A bigger lab with room to grow.' },
-  { id: 'potion-crater', planet: 'potion', name: 'Moon Crater Lot', emoji: '🌙', price: 90, size: 10, bonus: 2, sky: ['#120634', '#3a1890'], ground: '#c9c4d9', blurb: 'A lab inside a moon crater, right beside the Potion Lab.' },
-  { id: 'crayon-rainbow', planet: 'crayon', name: 'Rainbow Ridge Lot', emoji: '🌈', price: 120, size: 11, bonus: 2, sky: ['#46c2ff', '#ff9ad0'], ground: '#7bdc5a', blurb: 'Rainbows every afternoon. The most colorful lot in the galaxy.' },
-  { id: 'comet-ice', planet: 'comet', name: 'Ice Comet Lot', emoji: '☄️', price: 180, size: 12, bonus: 3, sky: ['#0b1d4d', '#46c2ff'], ground: '#dff4ff', needs: 15, blurb: 'Ride a comet through space. Huge lab, amazing views.' },
-  { id: 'cloud-castle', planet: 'cloud', name: 'Sky Castle Lot', emoji: '🏰', price: 300, size: 14, bonus: 5, sky: ['#ffb8e0', '#fff4c2'], ground: '#ffffff', needs: 35, blurb: 'The biggest lab of all, floating on the clouds.' },
+  // Earth: the free home base, plus a few fancier spots (ids from the old island lots are kept so saved labs stay put)
+  { id: 'earth-home', planet: 'earth', name: 'Home Base Lab', emoji: '🏡', price: 0, size: 8, bonus: 0, sky: ['#7fd6ff', '#ffe2a8'], ground: '#7bdc5a', blurb: 'Your free starter lab in Violet Town. Every scientist gets one!' },
+  { id: 'island-beach', planet: 'earth', name: 'Beach Lab', emoji: '🏖️', price: 30, size: 9, bonus: 1, sky: ['#7fd6ff', '#ffe2a8'], ground: '#ffe08a', blurb: 'A cozy lab by the ocean. About 71% of Earth is water!' },
+  { id: 'crayon-rainbow', planet: 'earth', name: 'Rainbow Ridge Lab', emoji: '🌈', price: 70, size: 10, bonus: 1, sky: ['#46c2ff', '#ff9ad0'], ground: '#7bdc5a', blurb: 'Rainbows happen when sunlight bends through raindrops. You get lots up here!' },
+  { id: 'island-crystal', planet: 'earth', name: 'Crystal Cave Lab', emoji: '💎', price: 110, size: 11, bonus: 2, sky: ['#5b2bd0', '#ff9ad0'], ground: '#b07cff', blurb: 'Glittering crystals next door. A big lab with room to grow.' },
+  // Moon + ISS
+  { id: 'potion-crater', planet: 'moon', name: 'Moon Crater Lab', emoji: '🌙', price: 90, size: 10, bonus: 2, sky: ['#02010a', '#1a1830'], ground: '#c9c4d9', blurb: 'A lab inside a Moon crater with Earth hanging in the sky.' },
+  { id: 'moon-tranquility', planet: 'moon', name: 'Tranquility View', emoji: '🚩', price: 160, size: 12, bonus: 3, sky: ['#02010a', '#1a1830'], ground: '#d6d1c8', blurb: 'Right next to where Apollo 11 landed in 1969.' },
+  { id: 'iss-module', planet: 'iss', name: 'Station Module', emoji: '🛰️', price: 180, size: 9, bonus: 3, sky: ['#030616', '#0b1d4d'], ground: '#dfe5ef', blurb: 'Your own room on the International Space Station. 16 sunrises a day!' },
+  // inner planets
+  { id: 'mercury-crater', planet: 'mercury', name: 'Shady Crater Lab', emoji: '🌑', price: 120, size: 10, bonus: 2, sky: ['#05030f', '#2a1d14'], ground: '#a89c90', blurb: 'In a crater near the pole, where it’s never too hot.' },
+  { id: 'cloud-castle', planet: 'venus', name: 'Sky Castle', emoji: '🏰', price: 220, size: 13, bonus: 4, sky: ['#e8a33d', '#fff4c2'], ground: '#f6e3b0', blurb: 'A castle floating in the clouds of Venus, 50 km up.' },
+  // Mars
+  { id: 'mars-rim', planet: 'mars', name: 'Crater Rim Lab', emoji: '🔴', price: 100, size: 10, bonus: 2, sky: ['#d9a07a', '#ffe0c2'], ground: '#d8653a', blurb: 'A red-rock lab with a view of the rovers.' },
+  { id: 'mars-olympus', planet: 'mars', name: 'Olympus Mons Lodge', emoji: '🌋', price: 300, size: 14, bonus: 5, sky: ['#c27a52', '#ffe0c2'], ground: '#a8432a', blurb: 'On the slopes of the biggest volcano in the solar system!' },
+  // outer planets + moons
+  { id: 'comet-ice', planet: 'comet', name: 'Comet Hideout', emoji: '☄️', price: 180, size: 12, bonus: 3, sky: ['#0b1d4d', '#46c2ff'], ground: '#dff4ff', blurb: 'Ride a comet through space. Huge lab, amazing views.' },
+  { id: 'jupiter-sky', planet: 'jupiter', name: 'Red Spot Penthouse', emoji: '🟠', price: 260, size: 13, bonus: 4, sky: ['#7a4a2a', '#e8c49a'], ground: '#e8c49a', blurb: 'Floating above Jupiter’s clouds, looking right at the Great Red Spot.' },
+  { id: 'europa-dock', planet: 'europa', name: 'Under-Ice Lab', emoji: '🧊', price: 240, size: 12, bonus: 4, sky: ['#0a1a3a', '#46c2ff'], ground: '#f2ece0', blurb: 'Half above the ice, half in the ocean below.' },
+  { id: 'saturn-ringview', planet: 'saturn', name: 'Ring View Suite', emoji: '🪐', price: 320, size: 14, bonus: 5, sky: ['#2a2140', '#f2e2b8'], ground: '#f2e2b8', blurb: 'The best view of Saturn’s rings in the galaxy.' },
+  { id: 'titan-shore', planet: 'titan', name: 'Methane Sea Cabin', emoji: '🏝️', price: 260, size: 12, bonus: 4, sky: ['#c98a3a', '#ffe0a0'], ground: '#c9944a', blurb: 'On the shore of a sea made of methane.' },
+  { id: 'uranus-tilt', planet: 'uranus', name: 'Sideways Station', emoji: '🔵', price: 300, size: 13, bonus: 5, sky: ['#1a3a4a', '#c8f2f4'], ground: '#c8f2f4', blurb: 'A cozy heated station on the tipped-over planet.' },
+  { id: 'neptune-gale', planet: 'neptune', name: 'Storm Tower', emoji: '🌪️', price: 360, size: 14, bonus: 6, sky: ['#0a1440', '#8aa6ff'], ground: '#8aa6ff', blurb: 'Built to stand up to 2,000 km/h winds!' },
+  { id: 'pluto-heart', planet: 'pluto', name: 'Heart Glacier Igloo', emoji: '🤍', price: 400, size: 14, bonus: 6, sky: ['#05040f', '#2a2240'], ground: '#f4e6d4', blurb: 'The farthest lab in the galaxy, right on Pluto’s heart.' },
 ];
 export const plotById = (id: string) => PLOTS.find((p) => p.id === id);
 
-export type ItemCat = 'science' | 'furniture' | 'fun' | 'decor' | 'blocks';
+export type ItemCat = 'science' | 'furniture' | 'fun' | 'decor' | 'blocks' | 'trinket';
 export type LabItem = {
   id: string; name: string; emoji: string; cat: ItemCat; price: number;
   w: number; d: number; // footprint in floor squares
-  research?: number; // Science Stars this makes each day
+  research?: number; // Science Coins this makes each day
   wall?: boolean; // hangs on a wall
   flat?: boolean; // a rug: other things can sit on it
   stack?: boolean; // a block: you can build on top of it
@@ -33,7 +52,7 @@ export type LabItem = {
 };
 
 export const ITEMS: LabItem[] = [
-  // science gear makes discoveries (Science Stars) every day
+  // science gear makes discoveries (Science Coins) every day
   { id: 'microscope', name: 'Microscope', emoji: '🔬', cat: 'science', price: 8, w: 1, d: 1, research: 1, fact: 'A microscope can make tiny things look 1,000 times bigger!' },
   { id: 'beakers', name: 'Bubbling Bench', emoji: '⚗️', cat: 'science', price: 12, w: 2, d: 1, research: 1, fact: 'Bubbles in a reaction are a gas being made. Fizz means science is happening!' },
   { id: 'volcano', name: 'Volcano Model', emoji: '🌋', cat: 'science', price: 10, w: 1, d: 1, research: 1, fact: 'Baking soda and vinegar make carbon dioxide gas. That is what makes the lava foam up!' },
@@ -80,6 +99,8 @@ export const ITEMS: LabItem[] = [
   { id: 'trophy-rookie', name: 'Rookie Cup Trophy', emoji: '🥉', cat: 'fun', price: 0, w: 1, d: 1, reward: 'Rocket Race', fact: 'You won the Rookie Cup in the Rocket Race!' },
   { id: 'trophy-star', name: 'Star Cup Trophy', emoji: '🥈', cat: 'fun', price: 0, w: 1, d: 1, reward: 'Rocket Race', fact: 'You won the Star Cup. Only fast rockets can do that!' },
   { id: 'trophy-galaxy', name: 'Grand Prix Trophy', emoji: '🥇', cat: 'fun', price: 0, w: 1, d: 1, research: 2, reward: 'Rocket Race', fact: 'Galaxy Grand Prix champion! The fastest pilot in the galaxy.' },
+  // trinkets from every planet (bought at each planet's Trading Post)
+  ...TRINKETS,
 ];
 export const itemById = (id: string) => ITEMS.find((i) => i.id === id);
 
@@ -102,7 +123,7 @@ export const FLOORS = [
   { id: 'candy', color: '#ff9ad0', price: 6, pattern: 'checker' }, { id: 'space', color: '#120634', price: 10, pattern: 'stars' },
 ];
 
-export const DAILY_CAP = 12; // the most Science Stars one lab can make in a day
+export const DAILY_CAP = 12; // the most Science Coins one lab can make in a day
 
 export const labResearch = (lab: LabState, plot: Plot) => {
   const r = lab.items.reduce((n, it) => n + (itemById(it.id)?.research || 0), 0);

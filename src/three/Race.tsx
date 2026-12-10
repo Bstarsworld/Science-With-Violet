@@ -3,19 +3,20 @@
 // only has to send those few numbers for every kid.
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { FastCanvas, Fx } from './FastCanvas';
+import {useFrame, useThree} from '@react-three/fiber';
 import { Environment, Lightformer, Stars, Sparkles, Html, AdaptiveDpr } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { candy, glow } from './Toys';
 import { RocketModel } from './RocketModel';
 import type { RocketSpec } from '../data/galaxy';
 import type { Mods } from '../data/rocketParts';
+import { raceStates } from '../net/mmo';
 
 export type RaceInput = { x: number; y: number; keys: Record<string, boolean>; boost: boolean; pointer: boolean };
-export type RacerDef = { name: string; spec: RocketSpec; mods: Mods; color: string; top: number; accel: number; steer: number; tank: number; bump: number; you?: boolean };
+export type RacerDef = { name: string; spec: RocketSpec; mods: Mods; color: string; top: number; accel: number; steer: number; tank: number; bump: number; you?: boolean; remote?: number /* online racer number: moved by the game server */; tm?: number /* team race: which team */ };
 export type RaceTick = { place: number; lap: number; laps: number; speed: number; tank: number; boosting: boolean; dots: { x: number; z: number; you: boolean; color: string }[] };
 export type RaceResult = { place: number; time: number; order: string[] };
-export type RaceEvents = { onTick: (t: RaceTick) => void; onFinish: (r: RaceResult) => void; onRing: () => void; onHit: () => void; onLap: (lap: number) => void; onTrack: (pts: { x: number; z: number }[]) => void };
+export type RaceEvents = { onTick: (t: RaceTick) => void; onFinish: (r: RaceResult) => void; onRing: () => void; onHit: () => void; onLap: (lap: number) => void; onTrack: (pts: { x: number; z: number }[]) => void; onSelf?: (d: number[]) => void };
 type Phase = 'intro' | 'count' | 'play' | 'end';
 
 // dev only: ?simspeed=10 runs the race faster for testing (removed from the real site)
@@ -172,6 +173,20 @@ const World: React.FC<{ racers: RacerDef[]; laps: number; phase: Phase; input: R
       const d = racers[i];
       r.prev = r.s;
       if (!playing) { powers[i].current += (0.25 - powers[i].current) * Math.min(1, dt * 4); return; }
+      // an online racer: follow what the server says, gliding ahead a little between updates
+      if (d.remote !== undefined) {
+        const net = raceStates.get(d.remote);
+        if (net) {
+          const v = net.prev && net.at > net.pat ? Math.max(0, (net.d[0] - net.prev[0]) / ((net.at - net.pat) / 1000)) : r.v;
+          const want = net.d[0] + v * Math.min(0.3, (now - net.at) / 1000);
+          r.v = v; r.s += (want - r.s) * Math.min(1, dt * 8);
+          r.ox += (net.d[1] - r.ox) * Math.min(1, dt * 8); r.oy += (net.d[2] - r.oy) * Math.min(1, dt * 8);
+          r.boosting = net.d[3] > 0;
+          r.lap = Math.min(laps, Math.floor(Math.max(0, r.s) / tr.L) + 1);
+        }
+        powers[i].current += ((r.boosting ? 1.6 : 1) - powers[i].current) * Math.min(1, dt * 6);
+        return;
+      }
       const ai = !d.you || r.done;
       // ---- steering ----
       if (!ai) {
@@ -278,6 +293,7 @@ const World: React.FC<{ racers: RacerDef[]; laps: number; phase: Phase; input: R
     // ---- tell the page (10 times a second) ----
     if (now - tmp.lastTick > 100) {
       tmp.lastTick = now;
+      if (ev.onSelf && you && playing) ev.onSelf([you.s, you.ox, you.oy, you.boosting ? 1 : 0]);
       const place = st.filter((r) => r.s > yr.s).length + 1;
       ev.onTick({
         place: you && you.done ? order.current.indexOf(youI) + 1 : place, lap: yr.lap, laps, speed: Math.round(yr.v * 10), tank: racers[youI] ? yr.tank / racers[youI].tank : 0, boosting: yr.boosting,
@@ -323,7 +339,7 @@ const Scenery: React.FC = () => {
 
 export default function RaceScene(props: { racers: RacerDef[]; laps: number; phase: Phase; input: React.MutableRefObject<RaceInput>; ev: RaceEvents; startAt: React.MutableRefObject<number>; raceKey: number }) {
   return (
-    <Canvas dpr={[1, 1.5]} camera={{ position: [0, 10, 30], fov: 60, near: 0.1, far: 900 }} gl={{ antialias: true }}>
+    <FastCanvas loading="Building the race track…" dpr={[1, 1.5]} camera={{ position: [0, 10, 30], fov: 60, near: 0.1, far: 900 }} gl={{ antialias: true }}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={['#120835']} />
       <fog attach="fog" args={['#120835', 140, 520]} />
@@ -337,10 +353,7 @@ export default function RaceScene(props: { racers: RacerDef[]; laps: number; pha
       <Stars radius={400} depth={80} count={3000} factor={6} saturation={0.6} fade speed={1} />
       <Scenery />
       <World {...props} />
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.85} luminanceThreshold={0.75} luminanceSmoothing={0.2} mipmapBlur />
-        <Vignette offset={0.3} darkness={0.55} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: 0.85, luminanceThreshold: 0.75, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.55 }} />
+    </FastCanvas>
   );
 }

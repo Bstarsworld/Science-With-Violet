@@ -1,15 +1,18 @@
 // Science Island: a tiny planet you can walk all the way around, plus the 3D stage for the scientist creator.
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, Sparkles, Stars, Float, AdaptiveDpr, RoundedBox, Billboard, Text } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
+import { FastCanvas, Fx } from './FastCanvas';
+import { Label } from './Label';
+import {useFrame, useThree} from '@react-three/fiber';
+import { Environment, Lightformer, Sparkles, Stars, Float, AdaptiveDpr, RoundedBox, Billboard } from '@react-three/drei';
 import { Scientist, VIOLET_LOOK } from './Scientist';
 import { candy, Crystal, Bone, Star, Atom, Rocket, Ringed } from './Toys';
 import { ZONES, R, itemId, dailyStar, type Zone, type ItemKind } from '../data/island';
 import { CREATURES, type Creature } from '../data/galaxy';
 import type { Look } from '../store/progress';
 import { NPCS, type NpcStatus } from '../data/missions';
+import { IslandPlayers, MyBubble } from './OnlinePlayers';
+import { move as sendMove } from '../net/mmo';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const D2R = Math.PI / 180;
@@ -109,7 +112,7 @@ export const OBSTACLES: Obstacle[] = [
 const NpcMarker: React.FC<{ s: NpcStatus }> = ({ s }) => (s === 'new' || s === 'ready') ? (
   <Float speed={4} floatIntensity={0.6} rotationIntensity={0}><Billboard position={[0, 3.6, 0]}>
     <mesh><circleGeometry args={[0.42, 32]} /><meshBasicMaterial color={s === 'new' ? '#ffd23f' : '#3ee0b5'} toneMapped={false} /></mesh>
-    <Text position={[0, 0, 0.01]} fontSize={0.55} color="#2b1a4a" anchorX="center" anchorY="middle">{s === 'new' ? '!' : '✓'}</Text>
+    <Label position={[0, 0, 0.01]} fontSize={0.55} color="#2b1a4a" anchorX="center" anchorY="middle">{s === 'new' ? '!' : '✓'}</Label>
   </Billboard></Float>
 ) : null;
 const Npcs: React.FC<{ marks: Record<string, NpcStatus> }> = ({ marks }) => (<>
@@ -448,7 +451,7 @@ export type GameEvents = {
   snap?: React.MutableRefObject<((url: string) => void) | null>;
 };
 
-const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items: { id: string; p: THREE.Vector3 }[]; target: THREE.Vector3 | null; ev: GameEvents; paused: boolean }> = ({ look, input, items, target, ev, paused }) => {
+const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items: { id: string; p: THREE.Vector3 }[]; target: THREE.Vector3 | null; ev: GameEvents; paused: boolean; online?: boolean }> = ({ look, input, items, target, ev, paused, online }) => {
   const { camera } = useThree();
   const root = useRef<THREE.Group>(null);
   const walk = useRef(0);
@@ -504,6 +507,8 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
       root.current.quaternion.setFromRotationMatrix(tmp.m);
       root.current.position.copy(n).multiplyScalar(R + st.hop);
     }
+    // online: tell the other kids where you are (the connection sends it at most 10 times a second)
+    if (online) sendMove([st.p.x, st.p.y, st.p.z, st.fwd.x, st.fwd.y, st.fwd.z, st.hop, walk.current > 0.5 ? 1 : 0]);
     // camera behind and above
     tmp.camT.copy(st.p).addScaledVector(n, 5.2 + st.hop * 0.3).addScaledVector(st.fwd, -9.5);
     st.camPos.lerp(tmp.camT, Math.min(1, dt * 4));
@@ -545,11 +550,12 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     <group ref={root}>
       <Scientist look={look} walk={walk} scale={0.72} />
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.6, 24]} /><meshBasicMaterial color="#000000" transparent opacity={0.22} depthWrite={false} /></mesh>
+      {online && <MyBubble y={3.25} />}
     </group>
   );
 };
 
-export default function IslandGame({ look, input, found, quests, ev, paused, violetHappy, npcMarks = {} }: { look: Look; input: React.MutableRefObject<Input>; found: string[]; quests: string[]; ev: GameEvents; paused: boolean; violetHappy: React.MutableRefObject<number>; npcMarks?: Record<string, NpcStatus> }) {
+export default function IslandGame({ look, input, found, quests, ev, paused, violetHappy, npcMarks = {}, online = false }: { look: Look; input: React.MutableRefObject<Input>; found: string[]; quests: string[]; ev: GameEvents; paused: boolean; violetHappy: React.MutableRefObject<number>; npcMarks?: Record<string, NpcStatus>; online?: boolean }) {
   const daily = useMemo(() => dailyStar(), []);
   const items = useMemo(() => {
     const list: { id: string; p: THREE.Vector3 }[] = [];
@@ -564,7 +570,7 @@ export default function IslandGame({ look, input, found, quests, ev, paused, vio
   }, [quests]);
   const compact = typeof window !== 'undefined' && window.innerWidth < 760;
   return (
-    <Canvas dpr={[1, compact ? 1.5 : 1.75]} camera={{ fov: compact ? 62 : 52, near: 0.1, far: 300 }} gl={{ antialias: true }}>
+    <FastCanvas loading="Flying to Science Island…" dpr={[1, compact ? 1.5 : 1.75]} camera={{ fov: compact ? 62 : 52, near: 0.1, far: 300 }} gl={{ antialias: true }}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={['#24104f']} />
       <fog attach="fog" args={['#3a1f86', 28, 60]} />
@@ -587,20 +593,18 @@ export default function IslandGame({ look, input, found, quests, ev, paused, vio
       {!found.includes(daily.id) && <Collectible lat={daily.lat} lon={daily.lon} kind="daily" color="#ffd23f" />}
       {CREATURES.map((c) => <Wanderer key={c.id} c={c} />)}
       <Npcs marks={npcMarks} />
-      <Player look={look} input={input} items={items} target={target} ev={ev} paused={paused} />
+      <Player look={look} input={input} items={items} target={target} ev={ev} paused={paused} online={online} />
+      {online && <IslandPlayers />}
       {ev.snap && <Snapper snap={ev.snap} />}
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.7} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
-        <Vignette offset={0.3} darkness={0.55} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: 0.7, luminanceThreshold: 0.85, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.55 }} />
+    </FastCanvas>
   );
 }
 
 // ---------- the scientist creator's turntable ----------
 export function CreatorStage({ look, spin, bump }: { look: Look; spin: React.MutableRefObject<number>; bump: React.MutableRefObject<number> }) {
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ position: [0, 1.5, 9.2], fov: 36 }} gl={{ antialias: true, alpha: true }} onCreated={({ camera }) => camera.lookAt(0, 0.9, 0)}>
+    <FastCanvas seeThrough loading="Opening the dressing room…" dpr={[1, 1.75]} camera={{ position: [0, 1.5, 9.2], fov: 36 }} gl={{ antialias: true, alpha: true }} onCreated={({ camera }) => camera.lookAt(0, 0.9, 0)}>
       <ambientLight intensity={0.6} />
       <hemisphereLight args={['#fff1ff', '#5a3bb0', 1]} />
       <directionalLight position={[3, 6, 5]} intensity={2} />
@@ -612,7 +616,7 @@ export function CreatorStage({ look, spin, bump }: { look: Look; spin: React.Mut
       </Environment>
       <Turntable look={look} spin={spin} bump={bump} />
       <Sparkles count={30} scale={[5, 4, 3]} position={[0, 1.6, 0]} size={4} color="#ffd23f" speed={0.4} />
-    </Canvas>
+    </FastCanvas>
   );
 }
 const Turntable: React.FC<{ look: Look; spin: React.MutableRefObject<number>; bump: React.MutableRefObject<number> }> = ({ look, spin, bump }) => {

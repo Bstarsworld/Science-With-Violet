@@ -6,15 +6,15 @@ import { pathToFileURL } from 'node:url';
 
 const root = process.cwd();
 const ssr = fs.readdirSync(path.join(root, 'dist-ssr')).find((f) => /^entry-server\.(m?js)$/.test(f));
-const { render, ROUTES, metaFor, SITE, jsonLd } = await import(pathToFileURL(path.join(root, 'dist-ssr', ssr)).href);
+const { render, ROUTES, metaFor, SITE, jsonLd, pageFile } = await import(pathToFileURL(path.join(root, 'dist-ssr', ssr)).href);
 const template = fs.readFileSync(path.join(root, 'dist', 'index.html'), 'utf8');
 // each page's 3D scene: preload it (and everything it needs) while the page itself loads
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'dist', '.vite', 'manifest.json'), 'utf8'));
 const SCENES = { '/': 'src/three/HeroScene.tsx', '/play/': 'src/three/Island.tsx', '/lab/': 'src/three/LabScene.tsx', '/galaxy/': 'src/three/Galaxy.tsx', '/my-lab/': 'src/three/LabBuilder.tsx' };
 function preloads(p) {
-  const key = SCENES[p]; if (!key || !manifest[key]) return '';
   const files = new Set(); const walk = (k) => { const e = manifest[k]; if (!e || files.has(e.file)) return; files.add(e.file); (e.imports || []).forEach(walk); };
-  walk(key);
+  walk(pageFile(p)); // this page's own code
+  if (SCENES[p]) walk(SCENES[p]); // and its 3D scene
   const already = new Set([manifest['index.html'].file, ...(manifest['index.html'].imports || []).map((k) => manifest[k].file)]);
   return [...files].filter((f) => !already.has(f)).map((f) => `<link rel="modulepreload" crossorigin href="/${f}">`).join('');
 }

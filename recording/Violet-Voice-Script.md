@@ -32,7 +32,7 @@ Lines that say *(variation)* are extra versions of the same moment, so the game 
 | **6** | Three... two... one... BLAST OFF! | The rocket takes off | Loud countdown |
 | **7** | Buckle up! Here we gooo! *(variation)* | The rocket takes off | Hold on tight! |
 | **8** | We made it! Let's explore! | The rocket lands on a planet | Happy |
-| **9** | Ooh, that planet is still locked. Earn more Science Stars to fly there! | Tapping a locked planet | Encouraging |
+| **9** | Ooh, that planet is still locked. Earn more Science Coins to fly there! | Tapping a locked planet | Encouraging |
 | **10** | Shhh! I'm still building that world. Come back soon! | Tapping the mystery planet | Secretive |
 
 ## Rocket Hangar

@@ -4,8 +4,8 @@ import { goldenStars, type Progress } from '../store/progress';
 export type Planet = {
   id: string; name: string; emoji: string; color: string; accent: string;
   pos: [number, number, number]; size: number;
-  blurb: string; stars: number; // Science Stars needed to fly there
-  actions: { label: string; emoji: string; to?: string; challenge?: string }[];
+  blurb: string; stars: number; // Science Coins needed to fly there
+  actions: { label: string; emoji: string; to?: string; challenge?: string; mission?: 'comet' | 'cloud' | 'rust' }[];
   soon?: boolean;
 };
 
@@ -28,12 +28,17 @@ export const PLANETS: Planet[] = [
   {
     id: 'comet', name: 'Comet Cove', emoji: '☄️', color: '#46c2ff', accent: '#e8f7ff', pos: [2.2, 1.2, -0.5], size: 1.15, stars: 15,
     blurb: 'An icy planet in the middle of a meteor shower. Fly through it, dodge the space rocks and grab the stars!',
-    actions: [{ label: 'Meteor Dodge challenge', emoji: '🚀', challenge: 'meteor' }],
+    actions: [{ label: 'Team mission: Ice Core Drill', emoji: '🛰️', mission: 'comet' }, { label: 'Meteor Dodge challenge', emoji: '🚀', challenge: 'meteor' }],
   },
   {
     id: 'cloud', name: 'Cloud Kingdom', emoji: '☁️', color: '#9fd8ff', accent: '#ffffff', pos: [5.4, -1.3, 0.2], size: 1.25, stars: 35,
     blurb: 'A fluffy planet where it rains all day. Catch raindrops for the water cycle and dodge the lightning!',
-    actions: [{ label: 'Raindrop Rescue challenge', emoji: '🌧️', challenge: 'rain' }],
+    actions: [{ label: 'Team mission: Weather Station Fix', emoji: '🛰️', mission: 'cloud' }, { label: 'Raindrop Rescue challenge', emoji: '🌧️', challenge: 'rain' }],
+  },
+  {
+    id: 'rust', name: 'Rusty Rock', emoji: '🪨', color: '#e0683a', accent: '#ffd2a6', pos: [3.1, -2.7, 0.7], size: 1.05, stars: 25,
+    blurb: 'A dusty red planet a lot like Mars, where a little rover is waiting for rock samples. Bring your crew and land!',
+    actions: [{ label: 'Team mission: Rover Rescue', emoji: '🛰️', mission: 'rust' }],
   },
   {
     id: 'mystery', name: 'Mystery Planet', emoji: '❓', color: '#5a4a8a', accent: '#ffd23f', pos: [6.6, 2.7, -2.5], size: 0.85, stars: 0, soon: true,
@@ -56,8 +61,8 @@ export type RocketSpec = {
 export const ROCKETS: RocketSpec[] = [
   { id: 'classic', name: 'Star Explorer', shape: 'classic', body: '#ffffff', nose: '#ff5fa2', fins: '#ff5fa2', stripe: '#46c2ff', flame: '#ffb23f', how: 'Ready to fly!', unlocked: () => true },
   { id: 'bottle', name: 'Bottle Rocket', shape: 'bottle', body: '#bff3ff', nose: '#3ee0b5', fins: '#ffd23f', stripe: '#46c2ff', flame: '#9fe8ff', how: 'Ready to fly! Watch Violet build a real one.', unlocked: () => true, video: 'diy-bottle-rocket' },
-  { id: 'bubblegum', name: 'Bubblegum Blaster', shape: 'chunky', body: '#ff9ad0', nose: '#ffffff', fins: '#b07cff', stripe: '#ffd23f', flame: '#ff5fa2', extra: 'stars', how: 'Earn 20 Science Stars', unlocked: (p) => p.stars >= 20 },
-  { id: 'dino', name: 'Dino Zoomer', shape: 'classic', body: '#7bdc5a', nose: '#ffb23f', fins: '#2f9e57', stripe: '#ffd23f', flame: '#ffb23f', extra: 'spikes', how: 'Earn 50 Science Stars', unlocked: (p) => p.stars >= 50 },
+  { id: 'bubblegum', name: 'Bubblegum Blaster', shape: 'chunky', body: '#ff9ad0', nose: '#ffffff', fins: '#b07cff', stripe: '#ffd23f', flame: '#ff5fa2', extra: 'stars', how: 'Earn 20 Science Coins', unlocked: (p) => p.stars >= 20 },
+  { id: 'dino', name: 'Dino Zoomer', shape: 'classic', body: '#7bdc5a', nose: '#ffb23f', fins: '#2f9e57', stripe: '#ffd23f', flame: '#ffb23f', extra: 'spikes', how: 'Earn 50 Science Coins', unlocked: (p) => p.stars >= 50 },
   { id: 'crystal', name: 'Crystal Cruiser', shape: 'classic', body: '#c9b3ff', nose: '#7c4dff', fins: '#46c2ff', stripe: '#ffffff', flame: '#b07cff', extra: 'sparkle', how: 'Finish Chapter 1 on Science Island', unlocked: (p) => p.chapter >= 1 },
   { id: 'comet', name: 'Comet Racer', shape: 'chunky', body: '#46c2ff', nose: '#ffffff', fins: '#1f5fd6', stripe: '#ffd23f', flame: '#7fe8ff', how: 'Score 25 in Meteor Dodge', unlocked: (p) => (p.best.meteor || 0) >= 25 },
   { id: 'storm', name: 'Storm Chaser', shape: 'classic', body: '#5a6b9a', nose: '#ffd23f', fins: '#ffd23f', stripe: '#9fd8ff', flame: '#fff27a', how: 'Score 30 in Raindrop Rescue', unlocked: (p) => (p.best.rain || 0) >= 30 },

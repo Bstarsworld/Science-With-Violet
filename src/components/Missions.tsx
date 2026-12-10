@@ -41,12 +41,12 @@ const Bar: React.FC<{ m: Mission }> = ({ m }) => {
   );
 };
 
-function take(m: Mission) { if (addOnce('taken', m.id)) { soundFx.playChime?.(); say('mission-new'); toast(`New mission: ${m.title}`, '📜'); } }
+function take(m: Mission) { if (addOnce('taken', m.id)) { soundFx.playChime?.(); say('mission-new'); toast(`New challenge: ${m.title}`, '📜'); } }
 function claim(m: Mission) {
   if (!isDone(m, getProgress(), getLabs()) || !addOnce('missions', m.id)) return;
   addStars(m.stars); if (m.item) addInv(m.item);
   soundFx.playFanfare?.(); say('mission-done');
-  toast(`Mission complete! +${m.stars} Science Stars${m.item ? ` and a ${itemById(m.item)?.name} for your lab` : ''}`, '🏅');
+  toast(`Challenge complete! +${m.stars} Science Coins${m.item ? ` and a ${itemById(m.item)?.name} for your lab` : ''}`, '🏅');
 }
 
 const Reward: React.FC<{ m: Mission }> = ({ m }) => (
@@ -105,7 +105,7 @@ export const MissionHost: React.FC = () => {
     for (const id of p.taken || []) {
       if (p.missions.includes(id) || told.current.has(id)) continue;
       const m = MISSIONS.find((x) => x.id === id);
-      if (m && isDone(m, p, s)) { told.current.add(id); toast(`Mission done: ${m.title}! Claim your reward from ${npcById(m.npc)?.name}`, '🏅'); }
+      if (m && isDone(m, p, s)) { told.current.add(id); toast(`Challenge done: ${m.title}! Claim your reward from ${npcById(m.npc)?.name}`, '🏅'); }
     }
   }, [p, s]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
@@ -115,13 +115,13 @@ export const MissionHost: React.FC = () => {
     <div className="fixed inset-0 z-[70] grid place-items-center bg-night/75 backdrop-blur-sm p-3 sm:p-6" onClick={close}>
       <div className="pop-in w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-gradient-to-b from-[#4b22b3] to-[#2a1166] p-4 sm:p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 text-white">
-          <div><div className="kicker">Science team</div><div className="font-display text-3xl h-pop h-pop-sun leading-none mt-1">{o.kind === 'npc' ? 'Mission time!' : 'Missions'}</div></div>
+          <div><div className="kicker">Science team</div><div className="font-display text-3xl h-pop h-pop-sun leading-none mt-1">{o.kind === 'npc' ? 'Challenge time!' : 'Challenges'}</div></div>
           <button onClick={close} className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 font-display text-xl" aria-label="Close">✕</button>
         </div>
         {o.kind === 'npc' && npcById(o.id)
-          ? <div className="mt-4"><NpcCard npc={npcById(o.id)!} close={close} big /><button className="mt-3 text-white/80 underline text-sm" onClick={() => setOpen({ kind: 'board' })}>See every mission</button></div>
+          ? <div className="mt-4"><NpcCard npc={npcById(o.id)!} close={close} big /><button className="mt-3 text-white/80 underline text-sm" onClick={() => setOpen({ kind: 'board' })}>See every challenge</button></div>
           : (<>
-            <p className="mt-2 text-white/75 text-sm">Scientists from all over the galaxy need your help. Take a mission, finish it anywhere on the site, then claim your reward. Meet them in person on Science Island!</p>
+            <p className="mt-2 text-white/75 text-sm">Scientists from all over the galaxy need your help. Take a challenge, finish it anywhere on the site, then claim your reward. Meet them in person on Science Island!</p>
             <div className="mt-4 grid sm:grid-cols-2 gap-3">{NPCS.map((n) => <NpcCard key={n.id} npc={n} close={close} />)}</div>
           </>)}
       </div>
@@ -135,7 +135,7 @@ export const MissionsButton: React.FC<{ className?: string }> = ({ className = '
   const n = mounted ? NPCS.filter((x) => { const st = npcStatus(x.id, p, s); return st === 'new' || st === 'ready'; }).length : 0;
   return (
     <button onClick={openMissions} className={`relative btn btn-white btn-sm ${className}`}>
-      📜 Missions
+      📜 Challenges
       {n > 0 && <span className="absolute -top-2 -right-2 min-w-6 h-6 px-1.5 rounded-full bg-candy text-white text-xs font-display grid place-items-center shadow">{n}</span>}
     </button>
   );

@@ -6,7 +6,7 @@ import { type Experiment, thumb, embed, watchUrl, CATEGORY_LABEL, PLAYLIST_URL }
 import { Volume2, VolumeX, Menu, X, Play, ExternalLink } from 'lucide-react';
 
 export const NAV = [
-  { to: '/galaxy/', label: 'Galaxy', emoji: '🌌', cls: 'btn-sun' },
+  { to: '/galaxy/', label: 'Space Explorers', emoji: '🚀', cls: 'btn-sun' },
   { to: '/play/', label: 'Island', emoji: '🏝️', cls: 'btn-mint' },
   { to: '/my-lab/', label: 'My Lab', emoji: '🏡', cls: 'btn-sun' },
   { to: '/lab/', label: 'Potions', emoji: '🧪', cls: '' },
@@ -28,8 +28,8 @@ export const StarBadge: React.FC = () => {
   const p = useProgress();
   const r = rankOf(p.stars);
   return (
-    <Link to="/my-lab/" title={`${wallet(p)} Science Stars to spend · ${p.stars} earned · ${r.name}`} className="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full pl-1.5 pr-3 py-1 transition-colors">
-      <span className="w-7 h-7 rounded-full grid place-items-center bg-sun text-[15px] shadow-[0_2px_0_#c98a00]">⭐</span>
+    <Link to="/my-lab/" title={`${wallet(p)} Science Coins to spend · ${p.stars} earned · ${r.name}`} className="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full pl-1.5 pr-3 py-1 transition-colors">
+      <span className="w-7 h-7 rounded-full grid place-items-center bg-sun text-[15px] shadow-[0_2px_0_#c98a00]">🪙</span>
       <span className="font-display text-sm text-white tabular-nums">{wallet(p)}</span>
       <span className="text-[11px] text-white/70 font-semibold hidden lg:inline">{r.emoji} {r.name}</span>
     </Link>
@@ -99,9 +99,9 @@ export const Footer: React.FC = () => (
           <Play className="w-4 h-4 fill-current" /> Watch on YouTube
         </a>
       </div>
-      <FooterCol title="Play" links={[['/galaxy/', 'Violet’s Galaxy'], ['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/my-lab/', 'Build Your Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
+      <FooterCol title="Play" links={[['/galaxy/', 'Space Explorers'], ['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/my-lab/', 'Build Your Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
       <FooterCol title="Learn" links={[['/videos/', 'All Videos'], ['/experiments/', 'Experiments at Home'], ['/experiments/elephant-toothpaste/', 'Elephant Toothpaste'], ['/experiments/how-to-make-slime/', 'How to Make Slime']]} />
-      <FooterCol title="Grown-ups" links={[['/grown-ups/', 'Resources & Kits'], ['/grown-ups/#visit', 'Science Places to Visit'], ['/about/', 'About the Show']]} />
+      <FooterCol title="Grown-ups" links={[['/grown-ups/', 'Resources & Kits'], ['/grown-ups/#visit', 'Science Places to Visit'], ['/online-safety/', 'Online Play Safety'], ['/privacy/', 'Privacy Policy'], ['/terms/', 'Terms & Rules'], ['/about/', 'About the Show']]} />
     </div>
     <div className="max-w-7xl mx-auto mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row gap-3 justify-between text-sm text-white/50">
       <span>© {new Date().getFullYear()} Science with Violet · Produced by <a className="underline hover:text-white" href="https://intrepidmediagiant.com" target="_blank" rel="noopener">Intrepid Media Giant</a></span>
@@ -207,11 +207,11 @@ let pushToast: (t: Omit<ToastMsg, 'id'>) => void = () => {};
 export const toast = (text: string, emoji = '⭐') => pushToast({ text, emoji });
 export const Toasts: React.FC = () => {
   const [list, setList] = useState<ToastMsg[]>([]);
-  useEffect(() => { pushToast = (t) => { const id = Date.now() + Math.random(); setList((l) => [...l, { ...t, id }]); setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 2600); }; }, []);
+  useEffect(() => { pushToast = (t) => { const id = Date.now() + Math.random(); setList((l) => [...l, { ...t, id }]); setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), Math.min(6500, 2600 + t.text.length * 35)); }; }, []);
   return (
-    <div className="fixed z-[90] top-20 right-4 flex flex-col gap-2 items-end pointer-events-none">
+    <div className="toasts fixed z-[90] top-20 right-4 left-4 sm:left-auto flex flex-col gap-2 items-end pointer-events-none">
       {list.map((t) => (
-        <div key={t.id} className="pop-in flex items-center gap-2 bg-white text-grape font-display px-4 py-2.5 rounded-2xl shadow-[0_6px_0_#d9c9ff,0_16px_30px_-10px_rgba(0,0,0,.5)]">
+        <div key={t.id} className="pop-in max-w-[480px] flex items-center gap-2 bg-white text-grape font-display px-4 py-2.5 rounded-2xl shadow-[0_6px_0_#d9c9ff,0_16px_30px_-10px_rgba(0,0,0,.5)]">
           <span className="text-xl">{t.emoji}</span>{t.text}
         </div>
       ))}
@@ -227,7 +227,7 @@ export const RankBar: React.FC = () => {
     <div className="card p-4 flex items-center gap-4">
       <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sun to-peach grid place-items-center text-3xl shadow-[0_4px_0_#c98a00]">{r.emoji}</div>
       <div className="flex-1 min-w-0">
-        <div className="flex justify-between items-baseline gap-2"><span className="font-display text-white">{r.name}</span><span className="text-sm text-white/70">⭐ {p.stars}{n ? ` / ${n.at}` : ''}</span></div>
+        <div className="flex justify-between items-baseline gap-2"><span className="font-display text-white">{r.name}</span><span className="text-sm text-white/70">🪙 {p.stars}{n ? ` / ${n.at}` : ''}</span></div>
         <div className="mt-2 h-3 rounded-full bg-black/30 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-sun via-candy to-violet transition-all duration-700" style={{ width: `${pct}%` }} /></div>
         {n && <div className="mt-1.5 text-xs text-white/60">Next rank: {n.emoji} {n.name}</div>}
       </div>

@@ -14,6 +14,8 @@ import { say } from '../utils/voice';
 import { NPCS, npcById, npcStatus, currentFor } from '../data/missions';
 import { useLabs } from '../store/labs';
 import { openNpc, MissionsButton, NpcFace } from '../components/Missions';
+import { OnlineChip, TalkBar, autoConnect } from '../components/Online';
+import { useMmo, enterWorld, leaveWorld, setLook as sendLook } from '../net/mmo';
 
 const IslandGame = lazy(() => import('../three/Island'));
 const CreatorStage = lazy(() => import('../three/Island').then((m) => ({ default: m.CreatorStage })));
@@ -29,7 +31,7 @@ export default function Play() {
     <>
       <section className="relative h-[100svh] min-h-[620px] w-full overflow-hidden select-none" aria-label="Science Island 3D game">
         {!mounted ? <Loading /> : mode === 'creator'
-          ? <Creator initial={p.look || { ...DEFAULT_LOOK, name: sillyName() }} onDone={(look) => { setProgress(() => ({ look })); setMode('game'); soundFx.playFanfare?.(); }} />
+          ? <Creator initial={p.look || { ...DEFAULT_LOOK, name: sillyName() }} onDone={(look) => { setProgress(() => ({ look })); sendLook(); setMode('game'); soundFx.playFanfare?.(); }} />
           : <Game onEdit={() => setMode('creator')} />}
       </section>
       <About />
@@ -77,7 +79,7 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
       return (
         <button key={v} disabled={lk} onClick={() => set({ [field]: v } as Partial<Look>)} className={`rounded-2xl px-2 py-2.5 font-display text-sm transition ${value === v ? 'bg-sun text-grape shadow-[0_4px_0_#c98a00]' : lk ? 'bg-[#ece6fb] text-grape/45' : 'bg-white text-grape shadow-[0_4px_0_#b9a3ff] hover:-translate-y-0.5'}`}>
           {names[v] || v}
-          {lk && <div className="text-[11px] font-sans font-semibold mt-0.5">🔒 {l?.stars !== undefined ? `⭐ ${l.stars}` : 'Finish the story'}</div>}
+          {lk && <div className="text-[11px] font-sans font-semibold mt-0.5">🔒 {l?.stars !== undefined ? `🪙 ${l.stars}` : 'Finish the story'}</div>}
         </button>
       );
     })}</div>
@@ -229,7 +231,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
     onSpot: (id) => { setSpot(id); if (id) lastSpot.current = { id, t: performance.now() }; else if (lastSpot.current) lastSpot.current.t = performance.now(); },
     snap: snapRef,
     onCollect: (id) => {
-      if (id.startsWith('daily-')) { if (addOnce('found', id)) { addStars(5); soundFx.playFanfare?.(); say('golden-star'); toast('Golden Star of the day! +5 Science Stars', '🌟'); } return; }
+      if (id.startsWith('daily-')) { if (addOnce('found', id)) { addStars(5); soundFx.playFanfare?.(); say('golden-star'); toast('Golden Star of the day! +5 Science Coins', '🌟'); } return; }
       if (!addOnce('found', id)) return;
       addStars(1); soundFx.playCollect?.();
       const z = ZONES.find((x) => id.startsWith(x.id + '-'))!;
@@ -240,6 +242,11 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [p.found]);
+
+  // online play: join a Science Island crowd while this page is open
+  const mmo = useMmo();
+  useEffect(() => { autoConnect(); enterWorld('island'); return () => leaveWorld(); }, []);
+  const online = mmo.status === 'online' && mmo.world?.w === 'island';
 
   const labsState = useLabs();
   const npcMarks = useMemo(() => Object.fromEntries(NPCS.map((n) => [n.id, npcStatus(n.id, p, labsState)])), [p, labsState]);
@@ -258,7 +265,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
 
   const answer = (z: Zone, i: number) => {
     if (i === z.quiz.right) {
-      if (addOnce('quests', z.id)) { addStars(10); soundFx.playFanfare?.(); say('right'); toast(`Power Crystal ${done + 1}/5! +10 Science Stars`, '💎'); }
+      if (addOnce('quests', z.id)) { addStars(10); soundFx.playFanfare?.(); say('right'); toast(`Power Crystal ${done + 1}/5! +10 Science Coins`, '💎'); }
     } else { setQuizWrong(i); soundFx.playDrip?.(); say('wrong'); }
   };
 
@@ -310,7 +317,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
   return (
     <div className="absolute inset-0">
       <Suspense fallback={<Loading />}>
-        <IslandGame look={look} input={input} found={p.found} quests={p.quests} ev={ev} paused={intro >= 0 || finale} violetHappy={happy} npcMarks={npcMarks} />
+        <IslandGame look={look} input={input} found={p.found} quests={p.quests} ev={ev} paused={intro >= 0 || finale} violetHappy={happy} npcMarks={npcMarks} online={online} />
       </Suspense>
 
       {/* HUD: crystals and items */}
@@ -321,7 +328,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
         <div className="mt-2 inline-block bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">🔎 {p.found.filter((f) => !f.startsWith('daily-')).length}/{TOTAL_ITEMS} treasures · 📷 {p.photos.length}/{CREATURES.length} · {rankOf(p.stars).emoji} <span className="hidden sm:inline">{rankOf(p.stars).name}</span></div>
       </div>
       {/* objective + compass */}
-      <div className="absolute left-1/2 -translate-x-1/2 top-[170px] sm:top-24 pointer-events-none">
+      <div className="absolute left-1/2 -translate-x-1/2 top-[170px] sm:top-40 2xl:top-24 pointer-events-none">
         <div className="flex items-center gap-2.5 bg-white/95 text-grape rounded-full pl-2 pr-4 py-1.5 shadow-[0_5px_0_#b9a3ff]">
           <span className="w-9 h-9 rounded-full bg-violet grid place-items-center"><span ref={(el) => { hud.current.arrow = el; }} className="block text-white text-xl leading-none">⬆</span></span>
           <div className="leading-tight"><div className="text-[11px] font-semibold text-grape/60">{next ? 'Next stop' : 'Head home'}</div><div className="font-display text-sm sm:text-base whitespace-nowrap">{next ? `${next.emoji} ${next.name}` : '🏠 Violet’s Lab'}</div></div>
@@ -329,11 +336,15 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
         </div>
       </div>
       <div className="absolute right-3 sm:right-5 top-20 sm:top-24 flex flex-col sm:flex-row gap-2 items-end">
-        <Link to="/galaxy/" className="btn btn-sky btn-sm" title="Violet's Galaxy">🌌 <span className="hidden sm:inline">Galaxy</span></Link>
+        <Link to="/galaxy/" className="btn btn-sky btn-sm" title="Space Explorers">🚀 <span className="hidden sm:inline">Space</span></Link>
         <button className="btn btn-sun btn-sm" onClick={() => { setJournal(true); soundFx.playWhoosh?.(); }} title="Field Journal">📔 <span className="hidden sm:inline">Journal</span></button>
         <MissionsButton />
+        <OnlineChip />
         <button className="btn btn-white btn-sm" onClick={onEdit} title="My scientist">🧑‍🔬 <span className="hidden sm:inline">My scientist</span></button>
       </div>
+
+      {/* online: preset phrases and emotes */}
+      <TalkBar className={`absolute z-10 left-3 sm:left-5 ${touch ? 'bottom-[176px]' : 'bottom-16'}`} />
 
       {/* what Violet says */}
       {panel && <div className={`absolute left-1/2 -translate-x-1/2 ${touch ? 'bottom-[180px]' : 'bottom-8'} w-[min(94vw,520px)] z-10`}>{panel}</div>}
@@ -372,7 +383,7 @@ const PhotoCard: React.FC<{ photo: { id: string; url: string; isNew: boolean }; 
       <div className="w-[min(92vw,380px)] bg-white rounded-[10px] p-3 pb-4 text-grape shadow-[0_30px_60px_-20px_rgba(0,0,0,.8)] photo-drop" onClick={(e) => e.stopPropagation()}>
         <div className="aspect-[4/3] bg-black rounded overflow-hidden grid place-items-center">{photo.url ? <img src={photo.url} alt={`Your photo of the ${c.name}`} className="w-full h-full object-cover" /> : <span className="text-7xl">{c.emoji}</span>}</div>
         <div className="mt-3 font-display text-2xl leading-none">{c.emoji} {c.name} {c.rare && <span className="text-xs bg-sun rounded-full px-2 py-0.5 align-middle">RARE</span>}</div>
-        {photo.isNew && <div className="mt-1 text-candy font-display text-sm">New for your Field Journal! +3 Science Stars</div>}
+        {photo.isNew && <div className="mt-1 text-candy font-display text-sm">New for your Field Journal! +3 Science Coins</div>}
         <p className="mt-2 text-[15px] leading-snug">{c.fact}</p>
         <div className="mt-3 flex gap-2">
           <button className="btn btn-sun btn-sm flex-1" onClick={onClose}>Keep exploring</button>
@@ -433,7 +444,7 @@ const Finale: React.FC<{ name: string; onClose: () => void; onEdit: () => void }
     <div className="card-solid text-grape w-full max-w-lg p-6 sm:p-8 text-center pop-in">
       <div className="text-7xl bob">🎉</div>
       <div className="font-display text-3xl sm:text-4xl mt-2">The lab is back on!</div>
-      <p className="mt-2 text-lg">Amazing work, <b>{name}</b>! You won all 5 Power Crystals and saved Violet’s lab. <b>+25 Science Stars</b></p>
+      <p className="mt-2 text-lg">Amazing work, <b>{name}</b>! You won all 5 Power Crystals and saved Violet’s lab. <b>+25 Science Coins</b></p>
       <div className="mt-4 rounded-2xl bg-[#fff6d6] p-3 font-semibold">👑 You unlocked the <b>Science Crown</b>! Wear it in My Scientist.</div>
       <div className="mt-3 rounded-2xl bg-[#f1ebff] p-3 text-sm"><b>Chapter 2: The Comet Mystery</b> is coming soon. Come back every day to find a new ⭐ golden star hidden on the island!</div>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -464,12 +475,12 @@ const About: React.FC = () => (
       </div>
       <div className="card p-4">
         <div className="flex items-center gap-2"><span className="text-2xl">🌟</span><h2 className="font-display text-lg">Daily golden star</h2></div>
-        <p className="mt-2 text-sm text-white/75">A new golden star hides somewhere on the island every day. Find it for 5 bonus Science Stars.</p>
+        <p className="mt-2 text-sm text-white/75">A new golden star hides somewhere on the island every day. Find it for 5 bonus Science Coins.</p>
       </div>
     </div>
     <div className="mt-10 grid md:grid-cols-2 gap-4">
-      <div className="card p-5"><h2 className="font-display text-xl">🧑‍🔬 Make your scientist</h2><p className="mt-2 text-white/75">Pick skin, hair, lab coat, goggles, hats and a science buddy. Earn Science Stars to unlock the space helmet, star goggles, an alien buddy and the Science Crown.</p></div>
-      <div className="card p-5"><h2 className="font-display text-xl">🛡️ Safe for kids</h2><p className="mt-2 text-white/75">No sign-up, no chat and no ads. Progress is saved only on your own device. Players use a fun nickname, never their real name. <Link to="/grown-ups/" className="text-sun underline">More for grown-ups</Link>.</p></div>
+      <div className="card p-5"><h2 className="font-display text-xl">🧑‍🔬 Make your scientist</h2><p className="mt-2 text-white/75">Pick skin, hair, lab coat, goggles, hats and a science buddy. Earn Science Coins to unlock the space helmet, star goggles, an alien buddy and the Science Crown.</p></div>
+      <div className="card p-5"><h2 className="font-display text-xl">🛡️ Safe for kids</h2><p className="mt-2 text-white/75">No sign-up, no typed chat and no ads. Progress is saved on your own device. Online play with friends is optional: a grown-up turns it on, kids talk only with preset phrases, and nicknames come from word lists. <Link to="/online-safety/" className="text-sun underline">How online play works</Link>.</p></div>
     </div>
   </section>
 );

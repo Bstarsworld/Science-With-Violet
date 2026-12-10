@@ -67,7 +67,7 @@ export default function Lab() {
       else s.playChime?.(1.2);
       const first = addOnce('reactions', r.id);
       say(first ? 'lab-new' : 'lab-whoa', { delay: 700 });
-      if (first) { addStars(5); setTimeout(() => { soundFx.playFanfare?.(); toast(`New reaction: ${r.name}! +5 Science Stars`, r.emoji); }, 900); }
+      if (first) { addStars(5); setTimeout(() => { soundFx.playFanfare?.(); toast(`New reaction: ${r.name}! +5 Science Coins`, r.emoji); }, 900); }
       happy.current++;
       setResult({ kind: 'win', r, first });
       return;
@@ -77,7 +77,7 @@ export default function Lab() {
       setColor('#4a4458');
       setBoom((b) => b + 1);
       soundFx.playBoom?.(); say('kaboom', { delay: 900 });
-      if (addOnce('badges', 'lab-safety')) { addStars(1); setTimeout(() => toast('Lab Safety badge! +1 Science Star', '🥽'), 1800); }
+      if (addOnce('badges', 'lab-safety')) { addStars(1); setTimeout(() => toast('Lab Safety badge! +1 Science Coin', '🥽'), 1800); }
       setResult({ kind: 'boom' });
       return;
     }

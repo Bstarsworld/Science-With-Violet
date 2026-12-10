@@ -1,15 +1,17 @@
-// My Lab: buy a lot on a planet with Science Stars, then build and decorate your own lab, block by block.
+// My Lab: buy a lot on a planet with Science Coins, then build and decorate your own lab, block by block.
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '../router';
 import { useProgress, getProgress, spend, wallet, addOnce, addStars, DEFAULT_LOOK } from '../store/progress';
 import { useLabs, getLabs, updateLab, addInv, takeInv, nextUid, setLabs, type Placed, type LabState } from '../store/labs';
 import { PLOTS, plotById, ITEMS, itemById, BLOCK_COLORS, BLOCK_KINDS, WALLS, FLOORS, labResearch, type Plot, type ItemCat } from '../data/labs';
-import { PLANETS } from '../data/galaxy';
+import { bodyById } from '../data/universe';
 import type { Cell, Ghost, LabProps } from '../three/LabBuilder';
 import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
 import { toast, VioletFace } from '../ui';
 import { MissionsButton } from '../components/Missions';
+import { OnlineChip, TalkBar, autoConnect, openFriendLab, openOnline } from '../components/Online';
+import { useMmo, useFamily, getFamily, shareLab, unshareLab, goMyLab, leaveWorld, visitLab } from '../net/mmo';
 
 const LabBuilder = lazy(() => import('../three/LabBuilder'));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -38,14 +40,21 @@ export default function MyLab() {
   const p = useProgress();
   const [mounted, setMounted] = useState(false);
   const [plotId, setPlotId] = useState<string | null>(null);
+  const [visitId, setVisitId] = useState<number | null>(null);
+  const mmo = useMmo();
+  // an invite or the friends list sent us to a friend's lab
+  useEffect(() => { if (mmo.visit && mmo.visit.owner !== mmo.me?.id && mmo.visit.owner !== visitId) setVisitId(mmo.visit.owner); }, [mmo.visit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setMounted(true);
     const want = location.hash.slice(1);
+    const v = /^visit-(\d+)$/.exec(want);
+    if (v) { setVisitId(Number(v[1])); return; }
     const owned = getProgress().plots;
     if (want && owned.includes(want)) setPlotId(want);
     else if (owned.length && want !== 'realty') setPlotId(owned[0]);
   }, []);
   const plot = plotId ? plotById(plotId) : null;
+  if (mounted && visitId) return <FriendLab id={visitId} onBack={() => { setVisitId(null); leaveWorld(); history.replaceState(null, '', p.plots[0] ? '#' + p.plots[0] : '#realty'); if (p.plots[0]) setPlotId(p.plots[0]); }} />;
   return (
     <>
       {mounted && plot && p.plots.includes(plot.id)
@@ -61,7 +70,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
   const [buy, setBuy] = useState<Plot | null>(null);
   const w = wallet(p);
   const purchase = (pl: Plot) => {
-    if (!spend(pl.price)) { toast(`You need ${pl.price - w} more Science Stars`, '⭐'); return; }
+    if (!spend(pl.price)) { toast(`You need ${pl.price - w} more Science Coins`, '🪙'); return; }
     addOnce('plots', pl.id);
     // every new lab comes with a starter kit
     const N = pl.size, mid = Math.floor(N / 2);
@@ -82,7 +91,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
         <div>
           <div className="kicker">Science Real Estate</div>
           <h1 className="font-display text-4xl sm:text-6xl h-pop h-pop-sun leading-none mt-1">Build your own lab</h1>
-          <p className="mt-3 text-white/80 max-w-2xl text-lg">Buy a lot on a planet with the Science Stars you earn, then build a lab that is all yours: science gear, furniture, building blocks and more.</p>
+          <p className="mt-3 text-white/80 max-w-2xl text-lg">Buy a lot on a planet with the Science Coins you earn, then build a lab that is all yours: science gear, furniture, building blocks and more.</p>
         </div>
         <div className="flex items-center gap-2">
           <MissionsButton />
@@ -90,6 +99,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
         </div>
       </div>
 
+      <FriendsLabs />
       {p.plots.length > 0 && (
         <div className="mt-6 flex flex-wrap gap-2">
           <span className="text-white/70 font-semibold self-center mr-1">Your labs:</span>
@@ -100,8 +110,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
       <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {PLOTS.map((pl) => {
           const own = p.plots.includes(pl.id);
-          const closed = pl.needs !== undefined && p.stars < pl.needs;
-          const planet = PLANETS.find((x) => x.id === pl.planet);
+          const planet = bodyById(pl.planet);
           return (
             <div key={pl.id} className="rounded-[26px] overflow-hidden bg-white text-grape shadow-[0_10px_0_#4b22b3,0_30px_60px_-25px_rgba(0,0,0,.8)] flex flex-col">
               <div className="relative h-36 grid place-items-center" style={{ background: `linear-gradient(180deg, ${pl.sky[0]}, ${pl.sky[1]})` }}>
@@ -117,8 +126,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
                 {pl.bonus > 0 && <p className="text-xs mt-2 font-semibold text-violet">🔬 +{pl.bonus} bonus discovery stars every day</p>}
                 <div className="mt-3">
                   {own ? <button className="btn btn-mint w-full" onClick={() => onOpen(pl.id)}>🔨 Go to my lab</button>
-                    : closed ? <div className="rounded-2xl bg-[#f1ebff] text-center py-3 font-display text-sm">🔒 Earn {pl.needs} stars to reach {planet?.name}</div>
-                      : <button className={`btn w-full ${w >= pl.price ? 'btn-sun' : 'btn-white opacity-80'}`} onClick={() => (w >= pl.price ? setBuy(pl) : toast(`Earn ${pl.price - w} more Science Stars to buy this lot`, '⭐'))}>{w >= pl.price ? `🏡 Buy for ⭐ ${pl.price}` : `⭐ ${pl.price} · need ${pl.price - w} more`}</button>}
+                      : <button className={`btn w-full ${w >= pl.price ? 'btn-sun' : 'btn-white opacity-80'}`} onClick={() => (w >= pl.price ? setBuy(pl) : toast(`Earn ${pl.price - w} more Science Coins to buy this lot`, '🪙'))}>{w >= pl.price ? `🏡 Buy for 🪙 ${pl.price}` : `🪙 ${pl.price} · need ${pl.price - w} more`}</button>}
                 </div>
               </div>
             </div>
@@ -128,7 +136,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
 
       <section className="mt-14 grid md:grid-cols-[1.2fr_1fr] gap-6 items-start">
         <div>
-          <h2 className="font-display text-3xl">How to earn Science Stars</h2>
+          <h2 className="font-display text-3xl">How to earn Science Coins</h2>
           <div className="mt-4 grid sm:grid-cols-2 gap-3">
             {[
               ['🏝️', 'Science Island', 'Find crystals, answer quizzes and snap creatures', '/play/'],
@@ -219,7 +227,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
     if (!isBlock(ghost.id)) {
       if (!takeInv(ghost.id)) {
         if (!info || info.reward) return;
-        if (!spend(info.price)) { toast(`You need ${info.price - wallet(getProgress())} more Science Stars for the ${info.name}`, '⭐'); return; }
+        if (!spend(info.price)) { toast(`You need ${info.price - wallet(getProgress())} more Science Coins for the ${info.name}`, '🪙'); return; }
       }
     }
     const it: Placed = { u: nextUid(), id: ghost.id, x: ghost.x, z: ghost.z, y: ghost.y, r: ghost.r, ...(ghost.c ? { c: ghost.c } : {}), ...(ghost.wall ? { wall: ghost.wall } : {}) };
@@ -276,7 +284,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
     if (!canCollect) return;
     updateLab(plot.id, () => ({ collected: today() }));
     addStars(research); soundFx.playFanfare?.(); say('lab-collect');
-    toast(`Your lab made ${research} discoveries today! +${research} Science Stars`, '🔬');
+    toast(`Your lab made ${research} discoveries today! +${research} Science Coins`, '🔬');
   };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -296,13 +304,19 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const buyStyle = (kind: 'wall' | 'floor', s: { id: string; price: number }) => {
     const key = `${kind}:${s.id}`;
     if (s.price > 0 && !labs.styles.includes(key)) {
-      if (!spend(s.price)) { toast(`You need ${s.price - w} more Science Stars`, '⭐'); return; }
+      if (!spend(s.price)) { toast(`You need ${s.price - w} more Science Coins`, '🪙'); return; }
       setLabs((L) => ({ styles: [...L.styles, key] }));
     }
     updateLab(plot.id, () => (kind === 'wall' ? { wall: s.id } : { floor: s.id })); soundFx.playPop?.(1.1);
   };
 
-  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop };
+  // online: friends can stand in your shared lab with you
+  const mmo = useMmo(), fam = useFamily();
+  const shared = !!fam && mmo.sharedLabs.includes(plot.id);
+  useEffect(() => { autoConnect(); }, []);
+  useEffect(() => { if (shared && mmo.status === 'online') goMyLab(plot.id); return () => { if (shared) leaveWorld(); }; }, [shared, mmo.status, plot.id]);
+  useEffect(() => { if (!shared) return; const t = setTimeout(() => shareLab(plot.id, lab), 1500); return () => clearTimeout(t); }, [lab, shared]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop, online: shared && mmo.world?.w === 'lab' };
   return (
     <>
       <section className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="Your 3D lab">
@@ -319,6 +333,8 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
             </div>
             <button className="btn btn-white btn-sm" onClick={onRealty} title="Buy land">🏡<span className="hidden sm:inline"> Buy land</span></button>
             <MissionsButton />
+            <ShareButton plotId={plot.id} lab={lab} />
+            <OnlineChip />
             <div className="flex bg-white/95 rounded-2xl p-1 shadow-[0_4px_0_rgba(0,0,0,.2)]">
               {(['build', 'explore'] as const).map((m) => (
                 <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); setFact(null); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🚶 Explore'}</button>
@@ -363,7 +379,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
                     <button key={i.id} onClick={() => pick(i.id)} className={`shrink-0 w-[92px] rounded-2xl p-2 text-center transition ${hand === i.id ? 'bg-sun shadow-[0_4px_0_#c98a00]' : 'bg-[#f6f2ff] hover:bg-[#ece4ff]'}`}>
                       <div className="text-3xl leading-none">{i.emoji}</div>
                       <div className="text-[11px] font-display leading-tight mt-1 h-7 grid place-items-center">{i.name}</div>
-                      <div className="text-[11px] font-semibold">{have ? `📦 ${have}` : i.reward ? '🏅 Reward' : `⭐ ${i.price}`}</div>
+                      <div className="text-[11px] font-semibold">{have ? `📦 ${have}` : i.reward ? '🏅 Reward' : `🪙 ${i.price}`}</div>
                       {i.research ? <div className="text-[10px] text-violet font-semibold">🔬 +{i.research}/day</div> : null}
                     </button>
                   );
@@ -377,9 +393,9 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
                 </>)}
                 {tab === 'styles' && (<>
                   <div className="shrink-0 self-center font-display text-sm px-1">Walls</div>
-                  {WALLS.map((s) => { const own = s.price === 0 || labs.styles.includes(`wall:${s.id}`); return <button key={s.id} onClick={() => buyStyle('wall', s)} className={`shrink-0 w-16 rounded-2xl p-1.5 text-center ${lab.wall === s.id ? 'ring-4 ring-sun' : ''}`}><div className="h-10 rounded-xl" style={{ background: s.color }} /><div className="text-[10px] font-semibold mt-1">{own ? s.id : `⭐ ${s.price}`}</div></button>; })}
+                  {WALLS.map((s) => { const own = s.price === 0 || labs.styles.includes(`wall:${s.id}`); return <button key={s.id} onClick={() => buyStyle('wall', s)} className={`shrink-0 w-16 rounded-2xl p-1.5 text-center ${lab.wall === s.id ? 'ring-4 ring-sun' : ''}`}><div className="h-10 rounded-xl" style={{ background: s.color }} /><div className="text-[10px] font-semibold mt-1">{own ? s.id : `🪙 ${s.price}`}</div></button>; })}
                   <div className="shrink-0 self-center font-display text-sm px-1 ml-2">Floor</div>
-                  {FLOORS.map((s) => { const own = s.price === 0 || labs.styles.includes(`floor:${s.id}`); return <button key={s.id} onClick={() => buyStyle('floor', s)} className={`shrink-0 w-16 rounded-2xl p-1.5 text-center ${lab.floor === s.id ? 'ring-4 ring-sun' : ''}`}><div className="h-10 rounded-xl" style={{ background: s.color }} /><div className="text-[10px] font-semibold mt-1">{own ? s.id : `⭐ ${s.price}`}</div></button>; })}
+                  {FLOORS.map((s) => { const own = s.price === 0 || labs.styles.includes(`floor:${s.id}`); return <button key={s.id} onClick={() => buyStyle('floor', s)} className={`shrink-0 w-16 rounded-2xl p-1.5 text-center ${lab.floor === s.id ? 'ring-4 ring-sun' : ''}`}><div className="h-10 rounded-xl" style={{ background: s.color }} /><div className="text-[10px] font-semibold mt-1">{own ? s.id : `🪙 ${s.price}`}</div></button>; })}
                 </>)}
                 {tab === 'mine' && (owned.length ? owned.map(([id, n]) => { const i = itemById(id)!; return (
                   <button key={id} onClick={() => pick(id)} className={`shrink-0 w-[92px] rounded-2xl p-2 text-center ${hand === id ? 'bg-sun' : 'bg-[#f6f2ff]'}`}><div className="text-3xl">{i.emoji}</div><div className="text-[11px] font-display mt-1">{i.name}</div><div className="text-[11px] font-semibold">📦 {n}</div></button>
@@ -389,6 +405,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
           </div>
         )}
 
+        <TalkBar className="absolute z-10 left-3 sm:left-5 bottom-24" />
         {mode === 'explore' && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(92vw,520px)]">
             {fact ? (
@@ -401,9 +418,88 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
       </section>
       <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-white">
         <h1 className="font-display text-3xl sm:text-4xl">Build your own science lab</h1>
-        <p className="mt-3 text-white/80 text-lg">Every Science with Violet explorer can buy a lot on a planet and build a lab of their own. Place microscopes, telescopes, Tesla coils, fish tanks and robots, then decorate with posters, rugs, couches and free building blocks. Science gear makes discoveries every day that turn into Science Stars, so the more you build, the more you earn.</p>
-        <p className="mt-3 text-white/60 text-sm">Your lab is saved on this device only. There are no accounts, chats or ads.</p>
+        <p className="mt-3 text-white/80 text-lg">Every Science with Violet explorer can buy a lot on a planet and build a lab of their own. Place microscopes, telescopes, Tesla coils, fish tanks and robots, then decorate with posters, rugs, couches and free building blocks. Science gear makes discoveries every day that turn into Science Coins, so the more you build, the more you earn.</p>
+        <p className="mt-3 text-white/60 text-sm">Your lab is saved on this device. If a grown-up turns on online play, you can share one lab with friends who have your friend code. There are no accounts, no free chat and no ads.</p>
       </section>
     </>
+  );
+};
+
+// ---------------- online: share my lab, visit friends' labs ----------------
+const ShareButton: React.FC<{ plotId: string; lab: LabState }> = ({ plotId, lab }) => {
+  const mmo = useMmo(), fam = useFamily();
+  if (!fam || mmo.status !== 'online') return null;
+  const on = mmo.sharedLabs.includes(plotId);
+  return (
+    <button className={`btn btn-sm ${on ? 'btn-mint' : 'btn-white'}`} title={on ? 'Friends can visit this lab' : 'Let friends visit this lab'}
+      onClick={() => {
+        if (on) { unshareLab(plotId); toast('This home is private again', '🔒'); return; }
+        shareLab(plotId, lab); soundFx.playFanfare?.(); toast('Friends can visit this home now! Invite them from 🌍 Online.', '🤝');
+      }}>
+      {on ? '🤝' : '🔓'}<span className="hidden sm:inline">{on ? ' Friends can visit' : ' Share with friends'}</span>
+    </button>
+  );
+};
+
+const FriendsLabs: React.FC = () => {
+  const mmo = useMmo(), fam = useFamily();
+  useEffect(() => { autoConnect(); }, []);
+  if (!fam) return null;
+  const labs = mmo.friends.filter((f) => f.lab || f.labs?.length);
+  return (
+    <div className="mt-6 card p-4 flex flex-wrap items-center gap-2">
+      <span className="font-display text-lg mr-1">🤝 Friends’ labs</span>
+      {mmo.status !== 'online' ? <span className="text-white/70 text-sm">Go online to visit your friends’ labs.</span>
+        : labs.length ? labs.map((f) => <button key={f.id} className="btn btn-sky btn-sm" onClick={() => openFriendLab(f.id)}>{f.on ? '🟢 ' : ''}{f.nick}{(f.labs?.length || 0) > 1 ? ` · ${f.labs!.length} homes` : ''}</button>)
+        : <span className="text-white/70 text-sm">None of your friends shared a lab yet.</span>}
+      <button className="btn btn-white btn-sm ml-auto" onClick={() => openOnline('friends')}>🌍 Friends</button>
+    </div>
+  );
+};
+
+const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack }) => {
+  const mmo = useMmo(), p = useProgress();
+  const look = p.look || DEFAULT_LOOK;
+  const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
+  const hop = useRef(0);
+  const [fact, setFact] = useState<{ name: string; text: string } | null>(null);
+  useEffect(() => { autoConnect(); }, []);
+  useEffect(() => { if (mmo.status === 'online' && (!mmo.visit || mmo.visit.owner !== id)) visitLab(id); }, [mmo.status, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const v = mmo.visit && mmo.visit.owner === id ? mmo.visit : null;
+  const plot = v ? plotById(v.plot) : undefined;
+  const lab = (v?.lab || { wall: 'lilac', floor: 'wood', items: [] }) as LabState;
+  if (!v || !plot) return (
+    <section className="relative h-[100svh] min-h-[560px] grid place-items-center text-center text-white bg-gradient-to-b from-[#2a1166] to-night">
+      <div><div className="text-6xl bob">🏡</div><div className="font-display text-2xl mt-3">{getFamily() ? (mmo.status === 'online' ? 'Flying to your friend’s lab…' : 'Connecting to Planet Violet…') : 'Online play is off on this device.'}</div>
+        <button className="btn btn-white mt-5" onClick={onBack}>← My labs</button></div>
+    </section>
+  );
+  const N = plot.size;
+  const sceneProps: LabProps = {
+    plot, lab, look, mode: 'explore', ghost: null, selected: null, onHover: () => {}, hop, walkTarget, online: mmo.world?.w === 'lab',
+    onCell: (c) => { if (c.wall) return; const { top, blocked } = layout(lab, N); if (blocked[c.x]?.[c.z]) return; walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 }; },
+    onItem: (it) => { const info = itemById(it.id); if (it.id === 'trampoline') { hop.current++; soundFx.playBubble?.(); } else soundFx.playChime?.(); if (info?.fact) setFact({ name: info.name, text: info.fact }); },
+  };
+  return (
+    <section className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="A friend's 3D lab">
+      <div className="absolute inset-0"><Suspense fallback={<div className="absolute inset-0 grid place-items-center font-display text-2xl text-white">Opening the door…</div>}><LabBuilder {...sceneProps} /></Suspense></div>
+      <div className="absolute top-[68px] sm:top-[80px] inset-x-0 px-3 sm:px-5 flex flex-wrap items-start gap-2">
+        <div className="bg-white/95 text-grape rounded-2xl px-3 py-2 shadow-[0_4px_0_rgba(0,0,0,.2)]">
+          <div className="text-[10px] font-display tracking-widest uppercase text-candy">Visiting</div>
+          <div className="font-display text-lg leading-tight">{v.nick}’s lab · {plot.emoji} {plot.name}</div>
+        </div>
+        <button className="btn btn-white btn-sm" onClick={onBack}>← My labs</button>
+        {(v.plots?.length || 0) > 1 && <div className="flex flex-wrap gap-1.5">{v.plots!.map((pid) => { const pp = plotById(pid); return pp ? <button key={pid} className={`btn btn-sm ${pid === v.plot ? 'btn-sun' : 'btn-white'}`} onClick={() => visitLab(id, pid)}>{pp.emoji} {pp.name}</button> : null; })}</div>}
+        <OnlineChip />
+      </div>
+      <TalkBar className="absolute z-10 left-3 sm:left-5 bottom-24" />
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(92vw,520px)]">
+        {fact ? (
+          <button onClick={() => setFact(null)} className="pop-in w-full text-left flex items-center gap-3 bg-white text-grape rounded-3xl px-4 py-3 shadow-[0_6px_0_#d9c9ff]">
+            <VioletFace size={44} /><span><span className="block font-display text-[11px] tracking-widest text-candy uppercase">{fact.name}</span><span className="font-semibold leading-snug">{fact.text}</span></span>
+          </button>
+        ) : <div className="bg-white/90 text-grape rounded-2xl px-4 py-2 text-sm text-center">Tap the floor to walk around your friend’s lab. Tap their science gear to learn something!</div>}
+      </div>
+    </section>
   );
 };

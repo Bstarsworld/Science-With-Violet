@@ -1,40 +1,35 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 const Portrait = import.meta.env.DEV ? lazy(() => import('./three/Portrait')) : null;
 const Lineup = import.meta.env.DEV ? lazy(() => import('./three/Lineup')) : null;
 import { usePath, metaFor, SITE } from './router';
 import { Nav, Footer, Toasts } from './ui';
-import Home from './pages/Home';
-import { VideosPage, ExperimentsPage, ExperimentPage } from './pages/Videos';
-import { WorldsPage, WorldPage } from './pages/Worlds';
-import { GrownUpsPage, AboutPage, NotFound } from './pages/Info';
-import { GamesPage } from './pages/Games';
-
-import PlayPage from './pages/Play';
-import LabPage from './pages/Lab';
-import GalaxyPage from './pages/Galaxy';
-import ColoringPage from './pages/Coloring';
-import MyLabPage from './pages/MyLab';
+import { MODS, loadPage, pageKey } from './pages/registry';
 import { MissionHost } from './components/Missions';
 import { Rewards } from './components/Rewards';
+import { OnlineHost } from './components/Online';
 
 function Page({ path }: { path: string }) {
+  const k = pageKey(path);
+  const m = MODS[k];
+  const [, loaded] = useState(0);
+  useEffect(() => { if (!m) loadPage(k).then(() => loaded((n) => n + 1)); }, [k, m]);
   if (Lineup && path === '/__lineup/') return <Suspense fallback={null}><Lineup /></Suspense>;
   if (Portrait && path === '/__violet/') return <Suspense fallback={null}><Portrait /></Suspense>;
-  if (path === '/') return <Home />;
-  if (path === '/play/') return <PlayPage />;
-  if (path === '/lab/') return <LabPage />;
-  if (path === '/galaxy/') return <GalaxyPage />;
-  if (path === '/coloring/') return <ColoringPage />;
-  if (path === '/my-lab/') return <MyLabPage />;
-  if (path === '/games/') return <GamesPage />;
-  if (path === '/videos/') return <VideosPage />;
-  if (path === '/experiments/') return <ExperimentsPage />;
-  if (path.startsWith('/experiments/')) return <ExperimentPage slug={path.split('/')[2]} />;
-  if (path === '/worlds/') return <WorldsPage />;
-  if (path.startsWith('/worlds/')) return <WorldPage id={path.split('/')[2]} />;
-  if (path === '/grown-ups/') return <GrownUpsPage />;
-  if (path === '/about/') return <AboutPage />;
-  return <NotFound />;
+  if (!m) return <div className="min-h-[70vh] grid place-items-center"><div className="text-6xl animate-bounce">🚀</div></div>;
+  if (path === '/') return <m.default />;
+  if (path === '/play/' || path === '/lab/' || path === '/galaxy/' || path === '/coloring/' || path === '/my-lab/') return <m.default />;
+  if (path === '/games/') return <m.GamesPage />;
+  if (path === '/videos/') return <m.VideosPage />;
+  if (path === '/experiments/') return <m.ExperimentsPage />;
+  if (path.startsWith('/experiments/')) return <m.ExperimentPage slug={path.split('/')[2]} />;
+  if (path === '/worlds/') return <m.WorldsPage />;
+  if (path.startsWith('/worlds/')) return <m.WorldPage id={path.split('/')[2]} />;
+  if (path === '/grown-ups/') return <m.GrownUpsPage />;
+  if (path === '/about/') return <m.AboutPage />;
+  if (path === '/online-safety/') return <m.OnlineSafetyPage />;
+  if (path === '/privacy/') return <m.PrivacyPage />;
+  if (path === '/terms/') return <m.TermsPage />;
+  return <m.NotFound />;
 }
 
 export default function App() {
@@ -57,6 +52,7 @@ export default function App() {
       <Toasts />
       <Rewards />
       <MissionHost />
+      <OnlineHost />
     </>
   );
 }

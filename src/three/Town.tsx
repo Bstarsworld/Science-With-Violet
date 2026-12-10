@@ -1,0 +1,393 @@
+// A town on any planet or moon: walk (or ride) around a small round world. The landing pad is at the top,
+// with the planet's guide, the Recycling Center, Rocket Mechanic, Trading Post, Real Estate office and
+// Vehicle Garage in a ring around it, and your homes farther out. Until you finish the survival mission,
+// a dome keeps you near the pad. Weather, gravity and the sky come from the real planet.
+import React, { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Billboard, Sparkles, Stars } from '@react-three/drei';
+import { FastCanvas, Fx } from './FastCanvas';
+import { Scientist } from './Scientist';
+import { RocketModel } from './RocketModel';
+import { Label } from './Label';
+import { PetModel } from './Pets';
+import { candy, glow } from './Toys';
+import { IslandPlayers } from './OnlinePlayers';
+import { planetTexture } from './planetLook';
+import { bodyById, type Body, type BuildingId, type Vehicle } from '../data/universe';
+import type { Look } from '../store/progress';
+import type { RocketSpec } from '../data/galaxy';
+import type { Mods } from '../data/rocketParts';
+import { PETS, type PetKind } from '../data/shop';
+import { DEFAULT_LOOK, type HairStyle } from '../store/progress';
+import { move as sendMove } from '../net/mmo';
+
+export const TR = 26; // town planet radius
+export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go before survival (angle)
+export type TownInput = { x: number; y: number; keys: Record<string, boolean>; jump: boolean };
+export type TownEvents = {
+  onNear: (b: BuildingId | `home:${string}` | null) => void;
+  onSpot: (i: number) => void; // walked into a mission item
+  onDome: () => void; // bumped the survival dome
+  onTick: (t: { riding: boolean; moving: boolean; dt: number }) => void;
+};
+export type Spot = { p: [number, number, number]; emoji: string };
+
+const UP = new THREE.Vector3(0, 1, 0);
+/** a point on the town planet: angle from the top (pad) and angle around */
+export const townPoint = (polar: number, az: number, r = TR): [number, number, number] => [Math.sin(polar) * Math.cos(az) * r, Math.cos(polar) * r, Math.sin(polar) * Math.sin(az) * r];
+export const BUILDINGS: { id: BuildingId; name: string; emoji: string; az: number; color: string; roof: string }[] = [
+  { id: 'npc', name: '', emoji: '❗', az: 0, color: '', roof: '' },
+  { id: 'recycle', name: 'Recycling Center', emoji: '♻️', az: 60, color: '#7bdc5a', roof: '#2f9e57' },
+  { id: 'mechanic', name: 'Rocket Mechanic', emoji: '🔧', az: 120, color: '#ffb23f', roof: '#ff7a3d' },
+  { id: 'shop', name: 'Trading Post', emoji: '🛍️', az: 180, color: '#ff9ad0', roof: '#ff5fa2' },
+  { id: 'realty', name: 'Real Estate', emoji: '🏡', az: 240, color: '#46c2ff', roof: '#1f5fd6' },
+  { id: 'garage', name: 'Vehicle Garage', emoji: '🚙', az: 300, color: '#b07cff', roof: '#7c4dff' },
+];
+const BPOLAR = 19 * (Math.PI / 180);
+export const buildingPoint = (az: number) => townPoint(BPOLAR, (az * Math.PI) / 180);
+/** where each home you own on this world stands */
+export const homePoint = (k: number) => townPoint(40 * (Math.PI / 180), ((30 + k * 72) * Math.PI) / 180);
+
+// ---------------------------------------------------------------- walking on a ball
+type Walker = { n: THREE.Vector3; f: THREE.Vector3; walk: React.MutableRefObject<number>; up: number; vy: number };
+const tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
+const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3();
+function step(w: Walker, fwd: number, turn: number, dt: number) {
+  if (turn) { tmp.q.setFromAxisAngle(w.n, turn * dt); w.f.applyQuaternion(tmp.q); }
+  if (fwd) { w.n.addScaledVector(w.f, (fwd * dt) / TR).normalize(); w.f.addScaledVector(w.n, -w.f.dot(w.n)).normalize(); }
+  w.walk.current += ((Math.abs(fwd) > 0.1 ? 1 : 0) - w.walk.current) * Math.min(1, dt * 8);
+}
+function follow(w: Walker, target: THREE.Vector3, speed: number, dt: number, stopAt: number) {
+  tmp.a.copy(target).normalize().sub(w.n).multiplyScalar(TR); const d = tmp.a.length();
+  tmp.a.addScaledVector(w.n, -tmp.a.dot(w.n));
+  if (d < stopAt || tmp.a.lengthSq() < 1e-6) { step(w, 0, 0, dt); return; }
+  w.f.lerp(tmp.a.normalize(), Math.min(1, dt * 5)).addScaledVector(w.n, -w.f.dot(w.n)).normalize();
+  step(w, Math.min(speed, d * 2), 0, dt);
+}
+function place(o: THREE.Object3D, w: Walker, lift = 0) {
+  tmp.b.crossVectors(w.n, w.f).normalize(); tmp.m.makeBasis(tmp.b, w.n, w.f); o.quaternion.setFromRotationMatrix(tmp.m);
+  o.position.copy(w.n).multiplyScalar(TR + w.up + lift);
+}
+const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: number; children: React.ReactNode }> = ({ p, lift = 0, face = 0, children }) => {
+  const t = useMemo(() => {
+    const n = new THREE.Vector3(...p).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, n);
+    // turn to face the pad at the top
+    const toTop = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
+    const localZ = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    let ang = Math.atan2(new THREE.Vector3().crossVectors(localZ, toTop).dot(n), localZ.dot(toTop));
+    if (!Number.isFinite(ang)) ang = 0;
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, ang + face));
+    return { pos: n.multiplyScalar(TR + lift), q };
+  }, [p, lift, face]);
+  return <group position={t.pos} quaternion={t.q}>{children}</group>;
+};
+
+// ---------------------------------------------------------------- the ground
+const Ground: React.FC<{ b: Body }> = ({ b }) => {
+  const L = b.land!; const pal = L.palette;
+  const geo = useMemo(() => {
+    const g = new THREE.IcosahedronGeometry(TR, 28); const pos = g.attributes.position as THREE.BufferAttribute;
+    const c1 = new THREE.Color(pal.ground), c2 = new THREE.Color(pal.ground2), water = new THREE.Color(b.id === 'titan' ? '#3a2a1a' : b.id === 'earth' ? '#2f8de0' : '#2a6ab0'), lava = new THREE.Color('#ff5f1f');
+    const col: number[] = []; const v = new THREE.Vector3(), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).normalize();
+      const k = Math.sin(v.x * 4.1 + v.y * 2.3) * Math.sin(v.z * 3.7 - v.y * 1.9) * 0.5 + 0.5;
+      const k2 = Math.sin(v.x * 9 + v.z * 7) * Math.sin(v.y * 8 - v.x * 5) * 0.5 + 0.5;
+      const flat = v.y > Math.cos(32 * Math.PI / 180); // the town area stays flat and clean
+      let bump = L.surface === 'cloud' || L.surface === 'station' ? 0 : (k2 - 0.5) * 0.5;
+      c.copy(c1).lerp(c2, k > 0.6 ? 0.8 : k * 0.3);
+      if (!flat && (L.surface === 'ocean' || L.surface === 'earth') && k < 0.25) { c.copy(water); bump = -0.25; }
+      if (!flat && L.surface === 'lava' && k2 > 0.82) c.copy(lava);
+      if (L.surface === 'station') c.copy(c1).lerp(c2, (Math.abs(Math.sin(v.x * 30)) < 0.08 || Math.abs(Math.sin(v.z * 30)) < 0.08) ? 0.7 : 0);
+      if (flat) bump = 0;
+      v.multiplyScalar(TR + bump); pos.setXYZ(i, v.x, v.y, v.z); col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  }, [b, L.surface, pal.ground, pal.ground2]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: L.surface === 'ice' || L.surface === 'ocean' ? 0.35 : L.surface === 'station' ? 0.4 : 0.85, metalness: L.surface === 'station' ? 0.4 : 0, flatShading: L.surface === 'rock' || L.surface === 'lava', emissive: L.surface === 'lava' ? '#3a0a00' : '#000000' }), [L.surface]);
+  return (
+    <>
+      <mesh geometry={geo} material={mat} />
+      {/* the town square: a big flat pad around the landing spot */}
+      <OnGround p={[0, TR, 0]} lift={0.02}><mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[TR * Math.sin(BPOLAR) + 2.6, 48]} /><meshStandardMaterial color={L.surface === 'cloud' ? '#e8e4f4' : '#ffffff'} transparent opacity={L.surface === 'earth' ? 0.0 : 0.32} roughness={0.6} /></mesh></OnGround>
+      {L.surface === 'cloud' && <CloudPuffs color={pal.ground} />}
+      {L.surface === 'station' && <SolarWings />}
+      {L.surface === 'earth' && <Trees />}
+    </>
+  );
+};
+const CloudPuffs: React.FC<{ color: string }> = ({ color }) => {
+  const m = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 1, transparent: true, opacity: 0.9 }), [color]);
+  const puffs = useMemo(() => Array.from({ length: 40 }, (_, i) => ({ p: townPoint((40 + (i * 37) % 120) * Math.PI / 180, i * 2.4), s: 1.5 + (i % 4) * 0.7 })), []);
+  return <>{puffs.map((q, i) => <OnGround key={i} p={q.p} lift={-0.6}><mesh material={m} scale={[q.s * 1.6, q.s * 0.7, q.s]}><sphereGeometry args={[1, 14, 10]} /></mesh></OnGround>)}</>;
+};
+const SolarWings: React.FC = () => {
+  const m = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2a4aa8', metalness: 0.5, roughness: 0.3, emissive: '#0a1a5a' }), []);
+  return <>{[0, 90, 180, 270].map((az) => <OnGround key={az} p={townPoint(Math.PI / 2, (az * Math.PI) / 180)}><mesh material={m} position={[0, 6, 0]}><boxGeometry args={[4, 12, 0.2]} /></mesh></OnGround>)}</>;
+};
+const Trees: React.FC = () => {
+  const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: ['#3ee0b5', '#7bdc5a', '#2f9e57'].map((c) => candy(c)) }), []);
+  const t = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ p: townPoint((38 + (i * 29) % 110) * Math.PI / 180, i * 1.9), c: i % 3, s: 0.8 + (i % 4) * 0.2 })), []);
+  return <>{t.map((q, i) => <OnGround key={i} p={q.p}><group scale={q.s}><mesh material={m.trunk} position={[0, 0.6, 0]}><cylinderGeometry args={[0.15, 0.2, 1.2, 8]} /></mesh><mesh material={m.leaf[q.c]} position={[0, 1.6, 0]}><sphereGeometry args={[0.8, 14, 10]} /></mesh></group></OnGround>)}</>;
+};
+
+// ---------------------------------------------------------------- buildings
+const Building: React.FC<{ id: BuildingId; name: string; emoji: string; color: string; roof: string; locked: boolean }> = ({ name, emoji, color, roof, locked }) => {
+  const m = useMemo(() => ({ wall: candy(color, { roughness: 0.5 }), roof: candy(roof), door: candy('#3a2a4a'), glass: new THREE.MeshStandardMaterial({ color: '#bfe8ff', emissive: '#46c2ff', emissiveIntensity: 0.5 }) }), [color, roof]);
+  return (
+    <group>
+      <mesh material={m.wall} position={[0, 1.3, 0]}><boxGeometry args={[3.6, 2.6, 3]} /></mesh>
+      <mesh material={m.roof} position={[0, 2.6, 0]} scale={[1, 0.7, 0.85]}><sphereGeometry args={[2.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+      <mesh material={m.roof} position={[0, 2.7, 1.52]}><boxGeometry args={[3.8, 0.3, 0.12]} /></mesh>
+      <mesh material={m.door} position={[0, 0.85, 1.51]}><boxGeometry args={[1, 1.7, 0.06]} /></mesh>
+      <mesh material={m.glass} position={[0.32, 0.85, 1.55]}><circleGeometry args={[0.07, 10]} /></mesh>
+      {[-1, 1].map((s) => <mesh key={s} material={m.glass} position={[s * 1.15, 1.55, 1.52]}><planeGeometry args={[0.7, 0.6]} /></mesh>)}
+      <mesh position={[0, 0.03, 2.5]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.7, 0.95, 28]} /><meshBasicMaterial color={locked ? '#888888' : '#ffd23f'} transparent opacity={0.8} toneMapped={false} /></mesh>
+      <Billboard position={[0, 4.6, 0]}><Label fontSize={0.42} color="#ffffff" outlineWidth={0.07} outlineColor="#1d0b4f">{`${locked ? '🔒' : emoji} ${name}`}</Label></Billboard>
+    </group>
+  );
+};
+const Home: React.FC<{ name: string; emoji: string }> = ({ name, emoji }) => {
+  const m = useMemo(() => ({ wall: candy('#fff4e0'), roof: candy('#ff5fa2'), door: candy('#7c4dff') }), []);
+  return (
+    <group>
+      <mesh material={m.wall} position={[0, 1.1, 0]}><boxGeometry args={[3, 2.2, 2.6]} /></mesh>
+      <mesh material={m.roof} position={[0, 2.8, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[2.4, 1.4, 4]} /></mesh>
+      <mesh material={m.door} position={[0, 0.7, 1.32]}><boxGeometry args={[0.8, 1.4, 0.1]} /></mesh>
+      <Billboard position={[0, 4, 0]}><Label fontSize={0.4} color="#ffe680" outlineWidth={0.06} outlineColor="#1d0b4f">{`${emoji} ${name}`}</Label></Billboard>
+    </group>
+  );
+};
+
+// ---------------------------------------------------------------- vehicles (one simple model per kind)
+export const VehicleModel: React.FC<{ v: Vehicle }> = ({ v }) => {
+  const m = useMemo(() => ({ a: candy('#ffffff'), b: candy('#ff5fa2'), c: candy('#46c2ff'), d: candy('#3a2a4a'), y: candy('#ffd23f') }), []);
+  const spin = useRef<THREE.Group>(null);
+  useFrame((_, dt) => { if (spin.current) spin.current.rotation.y += dt * 18; });
+  const wheels = (n: number, w = 0.7, l = 1.2) => Array.from({ length: n }).map((_, i) => { const row = Math.floor(i / 2), side = i % 2 ? 1 : -1; return <mesh key={i} material={m.d} position={[side * w, 0.3, -l / 2 + (row / Math.max(1, n / 2 - 1)) * l]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.3, 0.3, 0.22, 14]} /></mesh>; });
+  switch (v.model) {
+    case 'bike': return <group><mesh material={m.b} position={[0, 0.7, 0]}><boxGeometry args={[0.15, 0.15, 1.3]} /></mesh><mesh material={m.d} position={[0, 0.35, 0.7]} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.32, 0.06, 8, 20]} /></mesh><mesh material={m.d} position={[0, 0.35, -0.7]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[0.32, 0.06, 8, 20]} /></mesh></group>;
+    case 'rover': case 'crawler': return <group><mesh material={v.model === 'rover' ? m.a : m.y} position={[0, 0.75, 0]}><boxGeometry args={[1.4, 0.35, 1.9]} /></mesh>{wheels(6, 0.85, 1.6)}<mesh material={m.c} position={[0.4, 1.5, 0.6]}><boxGeometry args={[0.25, 0.25, 0.25]} /></mesh><mesh material={m.a} position={[0.4, 1.15, 0.6]}><cylinderGeometry args={[0.04, 0.04, 0.6]} /></mesh></group>;
+    case 'blimp': return <group position={[0, 1.6, 0]}><mesh material={m.y} scale={[1, 1, 2]}><sphereGeometry args={[0.9, 20, 14]} /></mesh><mesh material={m.a} position={[0, -1.1, 0]}><boxGeometry args={[0.7, 0.4, 1]} /></mesh></group>;
+    case 'glider': return <group position={[0, 0.6, 0]}><mesh material={m.c} scale={[1, 0.15, 1]}><sphereGeometry args={[1.3, 20, 10]} /></mesh><mesh material={m.b} position={[0, 0.1, -0.9]}><boxGeometry args={[2.4, 0.06, 0.4]} /></mesh></group>;
+    case 'sled': return <group><mesh material={m.c} position={[0, 0.45, 0]}><boxGeometry args={[1, 0.3, 1.8]} /></mesh>{[-1, 1].map((s) => <mesh key={s} material={m.a} position={[s * 0.45, 0.15, 0]}><boxGeometry args={[0.08, 0.08, 2]} /></mesh>)}</group>;
+    case 'sub': return <group position={[0, 0.6, 0]}><mesh material={m.y} rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.6, 1.2, 8, 16]} /></mesh><mesh material={m.c} position={[0, 0.5, 0.3]}><sphereGeometry args={[0.35, 14, 10]} /></mesh></group>;
+    case 'drone': return <group position={[0, 1.2, 0]}><mesh material={m.a}><boxGeometry args={[1, 0.3, 1]} /></mesh><group ref={spin}>{[0, 1, 2, 3].map((i) => <mesh key={i} material={m.d} position={[Math.cos(i * 1.57) * 0.8, 0.3, Math.sin(i * 1.57) * 0.8]}><boxGeometry args={[0.7, 0.03, 0.12]} /></mesh>)}</group></group>;
+    case 'hopper': return <group><mesh material={m.b} position={[0, 0.9, 0]}><sphereGeometry args={[0.6, 16, 12]} /></mesh>{[-1, 1].map((s) => <mesh key={s} material={m.d} position={[s * 0.5, 0.35, 0]} rotation={[0, 0, s * 0.4]}><cylinderGeometry args={[0.06, 0.06, 0.8]} /></mesh>)}</group>;
+    case 'board': return <group><mesh material={m.b} position={[0, 0.4, 0]}><boxGeometry args={[0.8, 0.1, 1.8]} /></mesh><mesh position={[0, 0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.7, 20]} /><meshBasicMaterial color="#7fe8ff" transparent opacity={0.5} toneMapped={false} /></mesh></group>;
+    case 'sail': return <group><mesh material={m.a} position={[0, 0.35, 0]}><boxGeometry args={[0.9, 0.12, 2]} /></mesh><mesh material={m.y} position={[0, 1.8, -0.2]}><coneGeometry args={[0.9, 2.6, 3]} /></mesh></group>;
+    case 'jetpack': return <group position={[0, 0.9, -0.45]}>{[-1, 1].map((s) => <mesh key={s} material={m.a} position={[s * 0.22, 0, 0]}><capsuleGeometry args={[0.16, 0.5, 6, 10]} /></mesh>)}<mesh position={[0, -0.6, 0]}><coneGeometry args={[0.18, 0.5, 10]} /><meshBasicMaterial color="#ffb23f" toneMapped={false} /></mesh></group>;
+  }
+  return null;
+};
+
+// ---------------------------------------------------------------- weather
+const WEATHER: Record<string, { color: string; count: number; size: number; speed: number } | null> = {
+  none: null, wind: { color: '#dfe8ff', count: 140, size: 5, speed: 3 }, dust: { color: '#ffb48a', count: 160, size: 6, speed: 1.2 },
+  acid: { color: '#d8ff6a', count: 120, size: 4, speed: 1.5 }, snow: { color: '#ffffff', count: 160, size: 5, speed: 0.4 }, methane: { color: '#ffb23f', count: 120, size: 4, speed: 1.4 },
+  geysers: { color: '#e8f7ff', count: 80, size: 6, speed: 1 }, volcano: { color: '#ff7a2a', count: 90, size: 7, speed: 0.8 }, heat: { color: '#ffd23f', count: 70, size: 4, speed: 0.6 },
+  storm: { color: '#ffe0c0', count: 120, size: 5, speed: 2 }, sparkle: { color: '#ffffff', count: 60, size: 3, speed: 0.3 },
+};
+const Geysers: React.FC<{ color: string }> = ({ color }) => {
+  const g = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => { g.current?.children.forEach((c, i) => { const t = (clock.elapsedTime * 0.5 + i * 0.37) % 1; c.scale.set(1, 0.3 + t * 1.4, 1); ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - t); }); });
+  const pts = useMemo(() => [70, 160, 250, 330].map((az, i) => townPoint((45 + i * 9) * Math.PI / 180, (az * Math.PI) / 180)), []);
+  return <group ref={g}>{pts.map((p, i) => <OnGround key={i} p={p}><mesh position={[0, 5, 0]}><cylinderGeometry args={[0.3, 1.2, 10, 12, 1, true]} /><meshBasicMaterial color={color} transparent opacity={0.4} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} /></mesh></OnGround>)}</group>;
+};
+
+/** the planet hanging in the sky (Earth from the Moon, Jupiter from Europa, Saturn from Titan…) */
+const SkyBody: React.FC<{ b: Body }> = ({ b }) => {
+  const parent = b.parent ? bodyById(b.parent) : b.kind === 'station' ? bodyById('earth') : null;
+  const show = parent && parent.kind !== 'star' ? parent : null;
+  const tex = useMemo(() => (show ? planetTexture(show) : null), [show]);
+  if (!show || !tex) return null;
+  return <mesh position={[60, 70, -90]}><sphereGeometry args={[b.kind === 'station' ? 60 : 24, 48, 32]} /><meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.35} /></mesh>;
+};
+
+// ---------------------------------------------------------------- you, your pet and the other scientists
+type Props = {
+  body: Body; look: Look; spec: RocketSpec; mods?: Mods; pet: PetKind | null; petWear?: string | null;
+  riding: Vehicle | null; free: boolean; spots: Spot[]; got: Set<number>; homes: { id: string; name: string; emoji: string }[];
+  npcLook: Look; npcBusy: boolean; input: React.MutableRefObject<TownInput>; ev: TownEvents; active: boolean; online: boolean; startAt?: BuildingId | null;
+  bots?: number; filmCam?: string | null; // film mode: pretend kids, and a camera move instead of the chase camera
+};
+const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, free, spots, got, homes, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null }) => {
+  const L = body.land!; const pal = L.palette;
+  const { camera } = useThree();
+  const me = useMemo<Walker>(() => { const n = new THREE.Vector3(...townPoint(6 * Math.PI / 180, Math.PI / 2)).normalize(); return { n, f: new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize(), walk: { current: 0 }, up: 0, vy: 0 }; }, []);
+  const buddy = useMemo<Walker>(() => ({ n: me.n.clone(), f: me.f.clone(), walk: { current: 0 }, up: 0, vy: 0 }), [me]);
+  const meG = useRef<THREE.Group>(null), petG = useRef<THREE.Group>(null);
+  const happy = useRef(0);
+  const camPos = useMemo(() => new THREE.Vector3(), []), want = useMemo(() => new THREE.Vector3(), []), look2 = useMemo(() => new THREE.Vector3(), []);
+  const first = useRef(true); const near = useRef<string | null>(null); const lastDome = useRef(0);
+  const grav = Math.max(0.15, L.gravity) * 9.8;
+  const homeSpots = useMemo(() => homes.map((h, k) => ({ ...h, p: new THREE.Vector3(...homePoint(k)) })), [homes]);
+  const bpts = useMemo(() => BUILDINGS.map((b) => ({ id: b.id, p: new THREE.Vector3(...buildingPoint(b.az)) })), []);
+  const spotV = useMemo(() => spots.map((s) => new THREE.Vector3(...s.p)), [spots]);
+  const gotRef = useRef(got); gotRef.current = got;
+  useEffect(() => { happy.current++; }, [got.size]);
+  const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
+
+  useFrame((st, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05), k = input.current.keys, now = st.clock.elapsedTime;
+    let fwd = active ? input.current.y : 0, turn = active ? -input.current.x : 0;
+    if (filmCam) {
+      // (no hops on floaty worlds: on Europa a jump would carry you out of the shot)
+      // wander around town for the camera: drift in lazy curves, and turn back toward the middle before leaving town
+      fwd = riding ? 0.3 : 0.55; turn = Math.sin(now * 0.35) * 0.45;
+      const polar = Math.acos(Math.max(-1, Math.min(1, me.n.y)));
+      if (polar > 0.3) { tmp.a.set(0, 1, 0).addScaledVector(me.n, -me.n.y).normalize(); tmp.b.crossVectors(me.n, me.f); turn = tmp.a.dot(tmp.b) > 0 ? 0.9 : -0.9; }
+      if (Math.sin(now * 1.7) > 0.995 && me.up <= 0.001 && grav > 4) input.current.jump = true;
+    }
+    if (active) { if (k.arrowup || k.w) fwd = 1; if (k.arrowdown || k.s) fwd = -0.6; if (k.arrowleft || k.a) turn = 1; if (k.arrowright || k.d) turn = -1; }
+    const speed = 5 * (riding ? riding.speed : 1);
+    step(me, fwd * speed, turn * 2.5, dt);
+    if (wind) { tmp.a.set(1, 0, 0).addScaledVector(me.n, -me.n.x).normalize(); me.n.addScaledVector(tmp.a, (Math.sin(now * 0.7) * 0.5 + 0.6) * 1.2 * dt / TR).normalize(); }
+    // jump (gravity is the planet's real gravity, so the Moon is bouncy and Jupiter is heavy)
+    if ((active || filmCam) && (input.current.jump || k[' ']) && me.up <= 0.001) { me.vy = 5.2; input.current.jump = false; }
+    me.vy -= grav * dt; me.up = Math.max(0, me.up + me.vy * dt); if (me.up === 0) me.vy = 0;
+    // the survival dome
+    if (!free) {
+      const polar = Math.acos(Math.min(1, me.n.y));
+      if (polar > DOME) {
+        tmp.a.set(0, 1, 0).addScaledVector(me.n, -me.n.y).normalize(); me.n.addScaledVector(tmp.a, (polar - DOME + 0.01)).normalize();
+        if (now - lastDome.current > 2.5) { lastDome.current = now; ev.onDome(); }
+      }
+    }
+    // keep out of buildings
+    for (const b of bpts) { if (b.id === 'npc') continue; tmp.a.copy(b.p).normalize(); const d = tmp.a.distanceTo(me.n) * TR; if (d < 2.3) me.n.addScaledVector(tmp.b.copy(me.n).sub(tmp.a).normalize(), (2.3 - d) / TR).normalize(); }
+    if (meG.current) place(meG.current, me);
+    follow(buddy, me.n, speed * 1.1, dt, 1.6);
+    if (petG.current) place(petG.current, buddy, 0.6 + Math.sin(now * 3) * 0.15);
+    // what am I next to?
+    let n: string | null = null;
+    for (const b of bpts) { const door = b.id === 'npc' ? 3 : 4.2; if (tmp.a.copy(b.p).normalize().distanceTo(me.n) * TR < door) n = b.id; }
+    for (const h of homeSpots) if (tmp.a.copy(h.p).normalize().distanceTo(me.n) * TR < 3.6) n = `home:${h.id}`;
+    if (n !== near.current) { near.current = n; ev.onNear(n as Parameters<TownEvents['onNear']>[0]); }
+    spotV.forEach((p, i) => { if (!gotRef.current.has(i) && tmp.a.copy(p).normalize().distanceTo(me.n) * TR < 1.6 + me.up * 0.3) ev.onSpot(i); });
+    ev.onTick({ riding: !!riding, moving: Math.abs(fwd) > 0.1, dt });
+    if (online) sendMove([me.n.x * TR, me.n.y * TR, me.n.z * TR, me.f.x, me.f.y, me.f.z, me.up, me.walk.current > 0.5 ? 1 : 0]);
+    // camera behind and above
+    want.copy(me.n).multiplyScalar(TR + 6.5 + me.up * 0.5).addScaledVector(me.f, -9.5);
+    look2.copy(me.n).multiplyScalar(TR + 1.4 + me.up).addScaledVector(me.f, 2);
+    if (filmCam) {
+      tmp.b.crossVectors(me.n, me.f).normalize(); const base = TR + me.up;
+      if (filmCam === 'orbit') { const a = now * 0.3; want.copy(me.n).multiplyScalar(base + 4.2).addScaledVector(me.f, Math.cos(a) * 10).addScaledVector(tmp.b, Math.sin(a) * 10); look2.copy(me.n).multiplyScalar(base + 1.2); }
+      else if (filmCam === 'front') { want.copy(me.n).multiplyScalar(base + 2.2).addScaledVector(me.f, 7.5).addScaledVector(tmp.b, 1.5); look2.copy(me.n).multiplyScalar(base + 1.3); }
+      else if (filmCam === 'crane') { const k2 = (Math.sin(now * 0.3 - 1.2) + 1) / 2; want.copy(me.n).multiplyScalar(base + 1.5 + k2 * 11).addScaledVector(me.f, -5 - k2 * 9).addScaledVector(tmp.b, 3); look2.copy(me.n).multiplyScalar(base + 0.5 - k2 * 2).addScaledVector(me.f, 2 + k2 * 4); }
+      else if (filmCam === 'wide') { want.copy(me.n).multiplyScalar(base + 22).addScaledVector(me.f, -20); look2.copy(me.n).multiplyScalar(base).addScaledVector(me.f, 6); }
+      else if (filmCam === 'low') { want.copy(me.n).multiplyScalar(base + 0.6).addScaledVector(me.f, 5).addScaledVector(tmp.b, -3.5); look2.copy(me.n).multiplyScalar(base + 2.2).addScaledVector(me.f, -2); }
+    }
+    // keep the camera out of the buildings: slide it in toward the player until it's in the open
+    camP0.copy(me.n).multiplyScalar(TR + 1.2 + me.up);
+    for (let i = 0; i < 6; i++) {
+      camTmp.copy(want).normalize(); const h = want.length() - TR;
+      const hit = h < 5.4 && bpts.some((b) => b.id !== 'npc' && camTmp.distanceTo(camTmp2.copy(b.p).normalize()) * TR < 3.4);
+      if (!hit) break; want.lerp(camP0, 0.3);
+    }
+    if (first.current) { camPos.copy(want); first.current = false; } else camPos.lerp(want, 1 - Math.exp(-dt * 5));
+    camera.position.copy(camPos); camera.up.copy(me.n); camera.lookAt(look2);
+  });
+
+  const w = WEATHER[L.weather];
+  const spotMat = useMemo(() => glow(pal.accent, 1.8), [pal.accent]);
+  const pad = useMemo(() => glow('#ffd23f', 1.5), []);
+  return (
+    <>
+      <color attach="background" args={[pal.sky]} />
+      <fog attach="fog" args={[pal.fog, 40, 130]} />
+      <ambientLight intensity={0.6} />
+      <hemisphereLight args={[pal.light, pal.ground2, 1.1]} />
+      <directionalLight position={[30, 60, 20]} intensity={2.1} color={pal.light} />
+      {!['earth', 'venus', 'titan', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(body.id) && <Stars radius={150} depth={50} count={1500} factor={5} fade speed={0.4} />}
+      <SkyBody b={body} />
+      <Ground b={body} />
+      {/* the landing pad and your rocket */}
+      <OnGround p={[0, TR, 0]}>
+        <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[2.4, 2.8, 48]} /><primitive object={pad} attach="material" /></mesh>
+        <group position={[0, 0, -0.6]} scale={1.3}><RocketModel spec={spec} mods={mods} /></group>
+      </OnGround>
+      {/* the planet's guide */}
+      <OnGround p={buildingPoint(0)}>
+        <Scientist look={npcLook} wave scale={0.75} />
+        <Billboard position={[0, 2.7, 0]}><Label fontSize={0.4} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${npcBusy ? '❗ ' : ''}${L.npc.name}`}</Label></Billboard>
+        {npcBusy && <mesh position={[0, 3.7, 0]} material={pad}><sphereGeometry args={[0.25, 12, 10]} /></mesh>}
+      </OnGround>
+      {BUILDINGS.filter((b) => b.id !== 'npc').map((b) => <OnGround key={b.id} p={buildingPoint(b.az)}><Building {...b} locked={!free} /></OnGround>)}
+      {homes.map((h, k) => <OnGround key={h.id} p={homePoint(k)}><Home name={h.name} emoji={h.emoji} /></OnGround>)}
+      {/* mission items */}
+      {spots.map((s, i) => !got.has(i) && (
+        <OnGround key={i} p={s.p}>
+          <mesh material={spotMat} position={[0, 0.9, 0]}><octahedronGeometry args={[0.45, 0]} /></mesh>
+          <Billboard position={[0, 1.9, 0]}><Label fontSize={0.8}>{s.emoji}</Label></Billboard>
+          <mesh position={[0, 4, 0]}><cylinderGeometry args={[0.15, 0.5, 8, 10, 1, true]} /><meshBasicMaterial color={pal.accent} transparent opacity={0.25} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} side={THREE.DoubleSide} /></mesh>
+        </OnGround>
+      ))}
+      {/* the survival dome */}
+      {!free && <mesh><sphereGeometry args={[TR + 0.05, 48, 16, 0, Math.PI * 2, 0, DOME]} /><meshBasicMaterial color={pal.accent} transparent opacity={0.12} side={THREE.DoubleSide} depthWrite={false} /></mesh>}
+      {!free && <mesh position={[0, Math.cos(DOME) * TR, 0]} rotation={[-Math.PI / 2, 0, 0]}><torusGeometry args={[Math.sin(DOME) * TR, 0.08, 8, 96]} /><meshBasicMaterial color={pal.accent} toneMapped={false} /></mesh>}
+      <group ref={meG}>
+        {riding && <VehicleModel v={riding} />}
+        <group position={[0, riding && riding.model !== 'jetpack' ? (riding.model === 'blimp' ? 0.4 : 0.6) : 0, 0]}><Scientist look={{ ...look, pet: 'none' }} walk={riding ? undefined : me.walk} sit={!!riding && riding.model !== 'jetpack'} happy={happy} scale={0.7} /></group>
+        {L.helmet && <mesh position={[0, (riding ? 0.6 : 0) + 1.55, 0]}><sphereGeometry args={[0.62, 24, 16]} /><meshStandardMaterial color="#d9f4ff" transparent opacity={0.22} roughness={0.05} depthWrite={false} /></mesh>}
+      </group>
+      {pet && <group ref={petG}><group scale={0.6}><PetModel kind={pet} outfit={petWear} /></group></group>}
+      {online && <IslandPlayers radius={TR} world="planet" />}
+      {bots > 0 && <FakeKids n={bots} vehicle={L.vehicle} />}
+      {w && <Sparkles count={w.count} scale={[60, 40, 60]} position={[0, TR, 0]} size={w.size} speed={w.speed} color={w.color} />}
+      {(L.weather === 'geysers' || L.weather === 'volcano') && <Geysers color={L.weather === 'volcano' ? '#ffb23f' : '#e8f7ff'} />}
+      <Fx bloom={{ intensity: 0.7, luminanceThreshold: 0.8, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.5 }} />
+    </>
+  );
+};
+
+// ---------------------------------------------------------------- pretend kids (film mode for trailers)
+const NAMES = ['🥇 CosmoKid', '🥈 StarBlazer', '🥉 NovaJay', '🥇 LunaLu', '🥈 RocketRay', '🔰 ZoomZara', '🥉 CometCruz', '🥈 OrbitOllie', '🥇 GalaxyGabi', '🔰 MoonMilo'];
+const SKINS = ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#ffdbac', '#5c3a21', '#a86b3c'];
+const HAIRS = ['#2b1a12', '#6b3e1f', '#e8c35a', '#111111', '#b5532a', '#3a2418'];
+const STYLES: HairStyle[] = ['puffs', 'curls', 'bob', 'spiky', 'bun', 'afro', 'braids', 'ponytail', 'pigtails', 'fade', 'locs', 'curlytop', 'swoop', 'twists'];
+const SHIRTS = ['#ff5fa2', '#46c2ff', '#ffd23f', '#7bdc5a', '#b07cff', '#ff7a3d'];
+const fakeLook = (i: number): Look => ({ ...DEFAULT_LOOK, name: NAMES[i % NAMES.length], skin: SKINS[(i * 3) % SKINS.length], hair: HAIRS[(i * 5) % HAIRS.length], hairStyle: STYLES[(i * 7) % STYLES.length], shirt: SHIRTS[i % SHIRTS.length], build: i % 2 ? 'boy' : 'girl', hat: i % 4 === 3 ? 'cap' : 'none', goggles: i % 3 === 0 ? 'round' : 'none', pet: 'none', top: (['labcoat', 'hoodie', 'tee'] as const)[i % 3] });
+const FakeKids: React.FC<{ n: number; vehicle: Vehicle }> = ({ n, vehicle }) => {
+  const kids = useMemo(() => Array.from({ length: n }, (_, i) => {
+    const polar = (7 + ((i * 37) % 22)) * (Math.PI / 180), az = i * 2.39;
+    const nn = new THREE.Vector3(...townPoint(polar, az)).normalize();
+    const f = new THREE.Vector3(Math.cos(az + 1.6), 0, Math.sin(az + 1.6)).addScaledVector(nn, -0).projectOnPlane(nn).normalize();
+    return { w: { n: nn, f, walk: { current: 0 }, up: 0, vy: 0 } as Walker, look: fakeLook(i), ride: i % 4 === 1, pet: i % 2 === 0 ? PETS[(i * 3) % PETS.length].id : null, speed: 2.2 + (i % 3) * 0.6, seed: i * 1.7 };
+  }), [n]);
+  const refs = useRef<(THREE.Group | null)[]>([]);
+  useFrame(({ clock }, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05), t = clock.elapsedTime;
+    kids.forEach((k, i) => {
+      const polar = Math.acos(Math.min(1, k.w.n.y));
+      let turn = Math.sin(t * 0.4 + k.seed) * 0.8;
+      if (polar > 30 * (Math.PI / 180)) { tmp.a.set(0, 1, 0).addScaledVector(k.w.n, -k.w.n.y).normalize(); turn = Math.sign(tmp.a.clone().cross(k.w.f).dot(k.w.n)) * -1.5; }
+      const stopGo = Math.sin(t * 0.3 + k.seed * 2) > -0.6 ? 1 : 0; // sometimes they stop and look around
+      step(k.w, stopGo * k.speed * (k.ride ? vehicle.speed * 0.6 : 1), turn, dt);
+      for (const b of BUILDINGS) { if (b.id === 'npc') continue; tmp.a.set(...buildingPoint(b.az)).normalize(); const d = tmp.a.distanceTo(k.w.n) * TR; if (d < 2.4) k.w.n.addScaledVector(tmp.b.copy(k.w.n).sub(tmp.a).normalize(), (2.4 - d) / TR).normalize(); } // walk around buildings, not through them
+      k.w.f.addScaledVector(k.w.n, -k.w.f.dot(k.w.n)).normalize();
+      if (Math.sin(t * 1.3 + k.seed * 3) > 0.985 && k.w.up <= 0.001) k.w.vy = 4.5;
+      k.w.vy -= 9.8 * 0.6 * dt; k.w.up = Math.max(0, k.w.up + k.w.vy * dt); if (k.w.up === 0) k.w.vy = 0;
+      const g = refs.current[i]; if (g) place(g, k.w);
+    });
+  });
+  return <>{kids.map((k, i) => (
+    <group key={i} ref={(el) => { refs.current[i] = el; }}>
+      {k.ride && <VehicleModel v={vehicle} />}
+      <group position={[0, k.ride && vehicle.model !== 'jetpack' ? 0.6 : 0, 0]}><Scientist look={k.look} walk={k.ride ? undefined : k.w.walk} sit={k.ride && vehicle.model !== 'jetpack'} scale={0.7} /></group>
+      {k.pet && <group position={[0.9, 0.7, -0.5]} scale={0.38}><PetModel kind={k.pet} /></group>}
+      <Billboard position={[0, k.ride ? 3.2 : 2.6, 0]}><Label fontSize={0.36} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{NAMES[i % NAMES.length]}</Label></Billboard>
+    </group>
+  ))}</>;
+};
+
+export default function TownScene(props: Props) {
+  const compact = typeof window !== 'undefined' && window.innerWidth < 760;
+  return (
+    <FastCanvas loading={`Landing on ${props.body.name}…`} dpr={[1, 1.6]} camera={{ fov: compact ? 64 : 55, near: 0.1, far: 400, position: [0, TR + 8, -10] }} gl={{ antialias: true }}>
+      <World {...props} />
+    </FastCanvas>
+  );
+}

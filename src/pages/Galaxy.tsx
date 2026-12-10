@@ -1,10 +1,10 @@
-// Violet's Galaxy: pick a rocket in the hangar, fly between planets, and play each planet's challenge.
+// Space Explorers with Violet: pick a rocket in the hangar, fly between planets, and play each planet's challenge.
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Link, navigate } from '../router';
-import { useProgress, setProgress, addStars, DEFAULT_LOOK, rankOf, getProgress, wallet } from '../store/progress';
-import { PLOTS } from '../data/labs';
-import { MissionsButton } from '../components/Missions';
-import { PLANETS, ROCKETS, CREATURES, rocketById, type Planet } from '../data/galaxy';
+import { Link } from '../router';
+import { useProgress, setProgress, addStars, DEFAULT_LOOK, getProgress, wallet } from '../store/progress';
+import { Universe } from '../components/Universe';
+import { LANDABLE } from '../data/universe';
+import { ROCKETS, CREATURES, rocketById } from '../data/galaxy';
 import { bySlug } from '../data/videos';
 import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
@@ -12,24 +12,25 @@ import { toast, VioletFace, RankBar } from '../ui';
 import { Journal } from '../components/Journal';
 import { Garage, StatBars } from '../components/Garage';
 import { RocketRace } from '../components/RocketRace';
+import { useMmo, setRaceWith, setMissionWith, isMissionId, type MissionId } from '../net/mmo';
+import { Expedition } from '../components/Expedition';
 import { modsFor, statsFor, PARTS, type Part } from '../data/rocketParts';
 import type { ChallengeInput } from '../three/Challenges';
 
-const GalaxyMap = lazy(() => import('../three/Galaxy'));
 const HangarStage = lazy(() => import('../three/Galaxy').then((m) => ({ default: m.HangarStage })));
 const MeteorDodge = lazy(() => import('../three/Challenges').then((m) => ({ default: m.MeteorDodge })));
 const RaindropRescue = lazy(() => import('../three/Challenges').then((m) => ({ default: m.RaindropRescue })));
 
 export const CHALLENGES = {
   meteor: {
-    id: 'meteor', name: 'Meteor Dodge', planet: 'Comet Cove', emoji: '☄️', voice: 'meteor-intro',
+    id: 'meteor', name: 'Meteor Dodge', planet: 'the Asteroid Belt', emoji: '☄️', voice: 'meteor-intro',
     how: 'Fly your rocket through the meteor shower. Grab ⭐ stars and dodge the space rocks!',
     controls: { touch: 'Slide your finger to steer', mouse: 'Move the mouse or use the arrow keys to steer' },
     fact: 'Most meteors are smaller than a pebble! They glow because they zoom through the air so fast that they heat up. That’s a shooting star.',
     unit: 'stars',
   },
   rain: {
-    id: 'rain', name: 'Raindrop Rescue', planet: 'Cloud Kingdom', emoji: '🌧️', voice: 'rain-intro',
+    id: 'rain', name: 'Raindrop Rescue', planet: 'Earth', emoji: '🌧️', voice: 'rain-intro',
     how: 'Catch 💧 raindrops in your bucket. Pink drops are worth 5! Stay away from ⚡ lightning.',
     controls: { touch: 'Slide your finger left and right', mouse: 'Move the mouse or use the arrow keys' },
     fact: 'Rain is part of the water cycle: the sun warms water so it rises as vapor, it cools into clouds, and when the droplets get heavy they fall as rain. Then it all starts again!',
@@ -43,21 +44,34 @@ export default function Galaxy() {
   const [mounted, setMounted] = useState(false);
   const [challenge, setChallenge] = useState<ChallengeId | 'race' | null>(null);
   const [garage, setGarage] = useState(false);
+  const [mission, setMission] = useState<MissionId | 'with' | null>(null);
   useEffect(() => {
     setMounted(true);
     const h = window.location.hash.slice(1);
     if (h in CHALLENGES || h === 'race') setChallenge(h as ChallengeId | 'race');
     if (h === 'garage') setGarage(true);
+    const rw = /^race-with-(\d+)$/.exec(h); if (rw) { setRaceWith(Number(rw[1])); setChallenge('race'); }
+    const mm = /^mission-(\w+)$/.exec(h); if (mm && isMissionId(mm[1])) setMission(mm[1]);
+    const mw = /^mission-with-(\d+)$/.exec(h); if (mw) { setMissionWith(Number(mw[1])); setMission('with'); }
   }, []);
+  // a friend invited us to their team mission
+  const missionWith = useMmo().missionWith;
+  useEffect(() => { if (missionWith) { setChallenge(null); setMission('with'); } }, [missionWith]);
+  const openMission = (m: MissionId | null) => { setMission(m); window.history.replaceState(null, '', m ? `#mission-${m}` : window.location.pathname); };
+  // a friend invited us to their race
+  const raceWith = useMmo().raceWith;
+  useEffect(() => { if (raceWith) setChallenge('race'); }, [raceWith]);
   const openChallenge = (c: ChallengeId | 'race' | null) => { setChallenge(c); window.history.replaceState(null, '', c ? `#${c}` : window.location.pathname); };
   return (
     <>
-      <section className="relative h-[100svh] min-h-[600px] w-full overflow-hidden select-none" aria-label="Violet's Galaxy map">
-        {!mounted ? <Loading text="Warming up the rockets…" /> : challenge
+      <section className="relative h-[100svh] min-h-[600px] w-full overflow-hidden select-none" aria-label="Violet's Milky Way">
+        {!mounted ? <Loading text="Warming up the rockets…" /> : mission
+          ? <Expedition key={mission === 'with' ? `with-${missionWith}` : mission} id={mission === 'with' ? null : mission} withId={mission === 'with' ? missionWith : null} onExit={() => openMission(null)} />
+          : challenge
           ? (challenge === 'race'
             ? <RocketRace onExit={() => openChallenge(null)} onGarage={() => { openChallenge(null); setGarage(true); }} />
             : <Challenge id={challenge} onExit={() => openChallenge(null)} />)
-          : <Map onChallenge={openChallenge} garage={garage} setGarage={setGarage} />}
+          : <Map onChallenge={openChallenge} onMission={openMission} garage={garage} setGarage={setGarage} />}
       </section>
       <About />
     </>
@@ -70,84 +84,15 @@ const Loading: React.FC<{ text: string }> = ({ text }) => (
   </div>
 );
 
-const isLocked = (p: Planet, stars: number) => !p.soon && stars < p.stars;
-
-// ---------------- the map ----------------
-const Map: React.FC<{ onChallenge: (c: ChallengeId | 'race') => void; garage: boolean; setGarage: (b: boolean) => void }> = ({ onChallenge, garage, setGarage }) => {
-  const p = useProgress();
-  const [at, setAt] = useState('island');
-  const [target, setTarget] = useState<string | null>(null);
-  const [card, setCard] = useState<{ id: string; kind: 'land' | 'locked' | 'soon' } | null>(null);
+// ---------------- the Milky Way (fly, land, explore) ----------------
+const Map: React.FC<{ onChallenge: (c: ChallengeId | 'race') => void; onMission: (m: MissionId) => void; garage: boolean; setGarage: (b: boolean) => void }> = ({ onChallenge, onMission, garage, setGarage }) => {
   const [hangar, setHangar] = useState(false);
   const [journal, setJournal] = useState(false);
-  const [hello, setHello] = useState(true);
-  const rocket = rocketById(p.rocket);
-  const mods = modsFor(p.fit, p.paint, p.raceNo);
-  useEffect(() => { if (garage) { setHangar(true); } }, [garage]);
-  useEffect(() => { say('galaxy-hi'); const t = setTimeout(() => setHello(false), 7000); return () => clearTimeout(t); }, []);
-
-  const pick = (id: string) => {
-    if (target) return;
-    const pl = PLANETS.find((x) => x.id === id)!;
-    setHello(false);
-    if (pl.soon) { setCard({ id, kind: 'soon' }); say('coming-soon'); soundFx.playChime?.(0.8); return; }
-    if (isLocked(pl, p.stars)) { setCard({ id, kind: 'locked' }); say('locked'); soundFx.playDrip?.(); return; }
-    if (id === at) { setCard({ id, kind: 'land' }); soundFx.playPop?.(1.1); return; }
-    setCard(null); setTarget(id); soundFx.playWhoosh?.(); say('blastoff');
-  };
-  const arrive = (id: string) => { setAt(id); setTarget(null); setCard({ id, kind: 'land' }); soundFx.playChime?.(1); say('landing', { polite: true }); };
-  const pl = card ? PLANETS.find((x) => x.id === card.id)! : null;
-
+  useEffect(() => { if (garage) setHangar(true); }, [garage]);
+  useEffect(() => { say('galaxy-hi'); }, []);
   return (
     <div className="absolute inset-0">
-      <Suspense fallback={<Loading text="Warming up the rockets…" />}>
-        <GalaxyMap rocket={rocket} mods={mods} at={at} target={target} locked={(x) => isLocked(x, p.stars) || !!x.soon} onPick={pick} onArrive={arrive} />
-      </Suspense>
-
-      {/* title + buttons */}
-      <div className="absolute left-3 sm:left-6 top-20 sm:top-24 pointer-events-none">
-        <div className="kicker">Pick a planet</div>
-        <div className="font-display text-3xl sm:text-5xl h-pop h-pop-sun leading-none mt-1">Violet’s Galaxy</div>
-        <div className="mt-2 inline-flex items-center gap-2 bg-black/35 backdrop-blur rounded-full px-3 py-1 text-xs sm:text-sm text-white">⭐ {wallet(p)} Science Stars · {rankOf(p.stars).emoji} {rankOf(p.stars).name}</div>
-      </div>
-      <div className="absolute right-3 sm:right-6 top-20 sm:top-24 flex flex-col sm:flex-row gap-2 items-end">
-        <button className="btn btn-sun btn-sm" onClick={() => { soundFx.playFanfare?.(); onChallenge('race'); }}>🏁 Rocket Race</button>
-        <button className="btn btn-white btn-sm" onClick={() => { setHangar(true); say('hangar-hi'); soundFx.playWhoosh?.(); }}>🚀 Hangar + Garage</button>
-        <button className="btn btn-white btn-sm" onClick={() => { setJournal(true); soundFx.playWhoosh?.(); }}>📔 Field Journal</button>
-        <MissionsButton />
-      </div>
-
-      {/* Violet's bubble */}
-      {(hello || pl) && !target && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-4 sm:bottom-6 w-[min(94vw,540px)] z-30">
-          <div className="card-solid text-grape p-4 sm:p-5 pop-in" key={card ? card.id + card.kind : 'hello'}>
-            <div className="flex gap-3 items-start">
-              <VioletFace size={52} />
-              <div className="min-w-0 flex-1">
-                {!pl && <><div className="font-display text-candy text-sm">Violet</div><p className="text-[15px]">Welcome to my galaxy! Tap a planet to fly there in your <b>{rocket.name}</b>. Earn Science Stars to unlock new worlds and rockets!</p></>}
-                {pl && card?.kind === 'land' && (
-                  <>
-                    <div className="font-display text-candy text-sm">{pl.emoji} {pl.name}</div>
-                    <p className="text-[15px]">{pl.blurb}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {pl.actions.map((a) => (
-                        <button key={a.label} className="btn btn-sun btn-sm" onClick={() => { soundFx.playFanfare?.(); if (a.to) navigate(a.to); else if (a.challenge) onChallenge(a.challenge as ChallengeId); }}>{a.emoji} {a.label}</button>
-                      ))}
-                      {pl.actions.some((a) => a.challenge) && p.best[pl.actions.find((a) => a.challenge)!.challenge!] !== undefined && <span className="self-center text-sm text-grape/70">Best: {p.best[pl.actions.find((a) => a.challenge)!.challenge!]}</span>}
-                      {PLOTS.some((x) => x.planet === pl.id) && (() => { const lots = PLOTS.filter((x) => x.planet === pl.id); const mine = lots.find((x) => p.plots.includes(x.id)); return <button className="btn btn-white btn-sm" onClick={() => navigate(mine ? `/my-lab/#${mine.id}` : '/my-lab/#realty')}>{mine ? `🏡 My ${mine.name}` : `🏡 ${lots.length} lot${lots.length > 1 ? 's' : ''} for sale`}</button>; })()}
-                      {pl.id === 'comet' && <span className="self-center text-xs bg-[#f1ebff] rounded-full px-2.5 py-1">📖 Story chapter 2 coming soon</span>}
-                    </div>
-                  </>
-                )}
-                {pl && card?.kind === 'locked' && <><div className="font-display text-candy text-sm">🔒 {pl.name}</div><p className="text-[15px]">This planet unlocks at <b>⭐ {pl.stars} Science Stars</b>. You need <b>{pl.stars - p.stars} more</b>! Play Science Island, mix potions and find golden stars to earn them.</p></>}
-                {pl && card?.kind === 'soon' && <><div className="font-display text-candy text-sm">❓ Mystery Planet</div><p className="text-[15px]">{pl.blurb}</p></>}
-              </div>
-              {pl && <button className="text-grape/50 hover:text-grape text-xl leading-none" onClick={() => setCard(null)} aria-label="Close">✕</button>}
-            </div>
-          </div>
-        </div>
-      )}
-
+      <Universe onChallenge={onChallenge} onMission={onMission} onHangar={() => { setHangar(true); say('hangar-hi'); soundFx.playWhoosh?.(); }} onJournal={() => { setJournal(true); soundFx.playWhoosh?.(); }} />
       {hangar && <Hangar startTab={garage ? 'garage' : 'rockets'} onClose={() => { setHangar(false); setGarage(false); }} onRace={() => { setHangar(false); setGarage(false); onChallenge('race'); }} />}
       {journal && <Journal onClose={() => setJournal(false)} />}
     </div>
@@ -173,7 +118,7 @@ const Hangar: React.FC<{ onClose: () => void; onRace: () => void; startTab: 'roc
         <div className="flex items-start justify-between gap-3">
           <div><div className="kicker">{tab === 'garage' ? 'Make it bigger, better, faster' : 'Pick your ride'}</div><h2 className="font-display text-3xl sm:text-4xl leading-none mt-1">{tab === 'garage' ? '🔧 Rocket Garage' : '🚀 Rocket Hangar'}</h2></div>
           <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-flex rounded-full bg-white/10 px-3 py-1 text-sm">⭐ {wallet(p)}</span>
+            <span className="hidden sm:inline-flex rounded-full bg-white/10 px-3 py-1 text-sm">🪙 {wallet(p)}</span>
             <button className="btn btn-white btn-sm" onClick={onClose} aria-label="Close hangar">✕</button>
           </div>
         </div>
@@ -317,7 +262,7 @@ const Challenge: React.FC<{ id: ChallengeId; onExit: () => void }> = ({ id, onEx
         <div className="text-2xl tracking-widest">{[0, 1, 2].map((i) => <span key={i} className={i < hearts ? '' : 'grayscale opacity-30'}>❤️</span>)}</div>
       </div>
       <div className="absolute right-3 sm:right-6 top-20 sm:top-24 flex flex-col items-end gap-2">
-        <button className="btn btn-white btn-sm" onClick={() => { soundFx.playWhoosh?.(); onExit(); }}>🌌 Galaxy</button>
+        <button className="btn btn-white btn-sm" onClick={() => { soundFx.playWhoosh?.(); onExit(); }}>🚀 Back to space</button>
         {running && <div className="w-36 sm:w-48 bg-black/35 rounded-full h-4 overflow-hidden relative"><div ref={timeBar} className="h-full bg-gradient-to-r from-sun to-candy rounded-full" style={{ width: '100%' }} /><span ref={timeText} className="absolute inset-0 grid place-items-center text-[11px] font-bold text-white" /></div>}
       </div>
 
@@ -339,7 +284,7 @@ const Challenge: React.FC<{ id: ChallengeId; onExit: () => void }> = ({ id, onEx
           <div className="font-display text-3xl sm:text-4xl mt-2">{result.best ? 'New high score!' : result.score >= 20 ? 'Great run!' : 'Nice try!'}</div>
           <div className="mt-2 font-display text-5xl text-candy tabular-nums">{result.score} <span className="text-xl text-grape/60">{c.unit}</span></div>
           <p className="text-sm text-grape/60">Best: {Math.max(result.score, prevBest.current)}</p>
-          {result.stars > 0 && <div className="mt-3 rounded-2xl bg-[#fff6d6] p-2.5 font-semibold">+{result.stars} Science Stars ⭐</div>}
+          {result.stars > 0 && <div className="mt-3 rounded-2xl bg-[#fff6d6] p-2.5 font-semibold">+{result.stars} Science Coins 🪙</div>}
           <div className="mt-3 rounded-2xl bg-[#f1ebff] p-3 text-[15px] text-left flex gap-3 items-start"><VioletFace size={40} /><span><b>Science fact:</b> {c.fact}</span></div>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <button className="btn btn-sun" onClick={start}>🔁 Play again</button>
@@ -361,23 +306,27 @@ const Overlay: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const About: React.FC = () => (
   <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 text-white">
     <div className="kicker">Free science space game for kids</div>
-    <h1 className="mt-2 font-display text-3xl sm:text-5xl">Violet’s Galaxy: fly your rocket from planet to planet</h1>
-    <p className="mt-4 text-lg text-white/80 max-w-3xl">Violet’s Galaxy is the map of the whole Science with Violet world. Kids pick a rocket in the Rocket Hangar, upgrade it in the Rocket Garage, race it in the Rocket Race, fly between planets and play a science challenge on each one. Science Stars earned anywhere on the site unlock new planets, new rockets and rare rockets. New planets arrive with new episodes.</p>
+    <h1 className="mt-2 font-display text-3xl sm:text-5xl">Space Explorers with Violet</h1>
+    <p className="mt-3 font-display text-xl text-sun">Become a Space Explorer and explore the real solar system.</p>
+    <p className="mt-4 text-lg text-white/80 max-w-3xl">Kids fly their own rocket from Earth to the real planets, moons, the International Space Station and famous spacecraft like Hubble and Voyager. Every world uses real NASA facts. When you land somewhere new, the local guide gives you a survival mission that teaches what that world is really like, from Neptune’s 2,000 km/h winds to Europa’s hidden ocean. Finish it and you earn the gear to explore: Anchor Boots, a Diver Suit, a Thermo Suit and more.</p>
+    <p className="mt-3 text-white/75 max-w-3xl">Every town has a Recycling Center (scoop up space junk on the way and recycle it), a Rocket Mechanic, a Trading Post with science trinkets, pets and pet outfits, a Real Estate office and a garage with a vehicle made for that world, like a Mars rover or a Titan dragonfly drone. Science Coins come from missions, races, recycling and a daily gift. Your first home lab on Earth is free.</p>
+    <p className="mt-3 text-white/75 max-w-3xl">Missions come over the radio from five crew members: Cap Kim at Mission Control, Dr. Nova the star guide, Commander Rae on the space station, Junk Jo the orbit cleaner and Dr. Tess the planet scientist. There are 35 of them, and each one teaches something real: find Orion’s Belt and the North Star, catch up with Hubble and the James Webb Space Telescope, dive under Europa’s ice. Missions pay Science Coins and mission XP, and XP moves you up 11 real astronaut ranks, from Space Cadet to Space Legend, each with its own badge and prize.</p>
     <div className="mt-8"><RankBar /></div>
     <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {PLANETS.filter((x) => !x.soon).map((x) => (
+      {LANDABLE.map((x) => (
         <div key={x.id} className="card p-4">
           <div className="flex items-center gap-2"><span className="text-2xl">{x.emoji}</span><h3 className="font-display text-lg">{x.name}</h3></div>
-          <p className="mt-2 text-sm text-white/75">{x.blurb}{x.stars ? ` Unlocks at ${x.stars} Science Stars.` : ''}</p>
+          <p className="mt-2 text-sm text-white/75">{x.facts[0]}</p>
+          {x.land && <p className="mt-1 text-xs text-white/60">{x.land.hazard.emoji} {x.land.hazard.name}{x.land.gear ? ` · earn the ${x.land.gear.name}` : ''} · ride the {x.land.vehicle.name}</p>}
         </div>
       ))}
     </div>
     <div className="mt-10 grid md:grid-cols-2 gap-4">
       <div className="card p-5"><h3 className="font-display text-xl">🚀 The Rocket Hangar</h3><p className="mt-2 text-white/75">{ROCKETS.length} rockets to collect, from the Star Explorer to a Bottle Rocket like the one Violet builds on the show. Rare rockets like the Rainbow Rocket and Golden Galaxy unlock by finding daily golden stars, and the Safari Saucer unlocks when you photograph all {CREATURES.length} Science Safari creatures.</p></div>
-      <div className="card p-5"><h3 className="font-display text-xl">🔧 The Rocket Garage</h3><p className="mt-2 text-white/75">Kids spend the Science Stars they earn on {PARTS.filter((x) => !x.stock).length} rocket parts: bigger engines, side boosters, grid fins, wings, extra stages, trails, paint and decals with their own race number. Every part comes with the real science behind it, like why the Saturn V dropped its stages and how Falcon 9 boosters steer with grid fins.</p></div>
-      <div className="card p-5"><h3 className="font-display text-xl">🏁 The Rocket Race</h3><p className="mt-2 text-white/75">Race five rival pilots around a space track in three cups: the Rookie Cup, the Star Cup and the Galaxy Grand Prix. Faster cups need an upgraded rocket, so kids who do more experiments build faster rockets. Winning a cup puts a trophy in their own lab.</p></div>
-      <div className="card p-5"><h3 className="font-display text-xl">☄️ Planet challenges</h3><p className="mt-2 text-white/75"><b>Meteor Dodge</b> teaches what shooting stars really are, and <b>Raindrop Rescue</b> teaches the water cycle. Each round is 45 seconds, works with a mouse, keyboard or finger, and ends with a real science fact.</p></div>
-      <div className="card p-5 md:col-span-2"><h3 className="font-display text-xl">🛡️ Safe for kids</h3><p className="mt-2 text-white/75">No sign-up, no chat and no ads. Scores, rockets and photos are saved only on your own device. <Link to="/grown-ups/" className="text-sun underline">More for grown-ups</Link>.</p></div>
+      <div className="card p-5"><h3 className="font-display text-xl">🔧 The Rocket Garage</h3><p className="mt-2 text-white/75">Kids spend the Science Coins they earn on {PARTS.filter((x) => !x.stock).length} rocket parts: bigger engines, side boosters, grid fins, wings, extra stages, trails, paint and decals with their own race number. Every part comes with the real science behind it.</p></div>
+      <div className="card p-5"><h3 className="font-display text-xl">🏁 Races and team missions</h3><p className="mt-2 text-white/75">Race rival pilots in three cups, or team up with a robot crew or friends online for team missions on Earth, Mars and Comet 67P.</p></div>
+      <div className="card p-5"><h3 className="font-display text-xl">☄️ Challenges</h3><p className="mt-2 text-white/75"><b>Meteor Dodge</b> in the asteroid belt teaches what shooting stars really are, and <b>Raindrop Rescue</b> on Earth teaches the water cycle.</p></div>
+      <div className="card p-5 md:col-span-2"><h3 className="font-display text-xl">🛡️ Safe for kids</h3><p className="mt-2 text-white/75">No sign-up, no chat and no ads. No loot boxes, and missing a day never costs anything. Progress is saved on your own device. <Link to="/grown-ups/" className="text-sun underline">More for grown-ups</Link>.</p></div>
     </div>
   </section>
 );

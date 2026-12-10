@@ -141,7 +141,7 @@ export const RocketModel: React.FC<{ spec: RocketSpec; power?: Power; mods?: Mod
 
 function paintMat(color: string, finish: Mods['finish'], extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) {
   if (finish === 'metal') return candy(color, { metalness: 0.55, roughness: 0.3, ...extra });
-  if (finish === 'chrome') return candy(color, { metalness: 1, roughness: 0.07, clearcoat: 1, ...extra });
+  if (finish === 'chrome') return candy(color, { metalness: 0.9, roughness: 0.16, clearcoat: 1, envMapIntensity: 1.5, ...extra });
   if (finish === 'glow') return candy(color, { emissive: color, emissiveIntensity: 0.5, ...extra });
   return candy(color, extra);
 }

@@ -85,7 +85,7 @@ export const ExperimentPage: React.FC<{ slug: string }> = ({ slug }) => {
     if (isSteps && next.length === total) {
       confetti({ particleCount: 140, spread: 100, origin: { y: 0.7 }, colors: ['#ff5fa2', '#ffd23f', '#3ee0b5', '#46c2ff', '#b07cff'] });
       soundFx.playFanfare?.();
-      if (addOnce('badges', `exp-${e.slug}`)) { addStars(10); toast(`+10 Science Stars! You did the ${e.title}!`, '🏅'); }
+      if (addOnce('badges', `exp-${e.slug}`)) { addStars(10); toast(`+10 Science Coins! You did the ${e.title}!`, '🏅'); }
     }
   };
   const related = EXPERIMENTS.filter((x) => x.slug !== e.slug && hasSteps(x) && (x.category === e.category)).slice(0, 3);
@@ -149,7 +149,7 @@ export const ExperimentPage: React.FC<{ slug: string }> = ({ slug }) => {
                   );
                 })}
               </ol>
-              <p className="mt-4 text-white/60 text-sm font-semibold">Tap each step when you finish it. Finish them all to earn 10 Science Stars!</p>
+              <p className="mt-4 text-white/60 text-sm font-semibold">Tap each step when you finish it. Finish them all to earn 10 Science Coins!</p>
               <div className="mt-10 rounded-[30px] p-6 sm:p-8 bg-gradient-to-br from-violet to-grape shadow-[0_10px_0_#2a1166]">
                 <h2 className="font-display text-3xl text-sun">🧠 The science behind it</h2>
                 <p className="mt-4 text-lg leading-relaxed text-white/95">{e.why}</p>

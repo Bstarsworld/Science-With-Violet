@@ -1,9 +1,9 @@
 // Violet's Galaxy: a map of planets you fly between in your own rocket, plus the Rocket Hangar turntable.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { FastCanvas, Fx } from './FastCanvas';
+import {useFrame, useThree} from '@react-three/fiber';
 import { Environment, Lightformer, Sparkles, Stars, Float, Html, AdaptiveDpr, RoundedBox } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { candy, glow, Flask } from './Toys';
 import { RocketModel } from './RocketModel';
 import { PLANETS, type Planet, type RocketSpec } from '../data/galaxy';
@@ -33,6 +33,7 @@ const PlanetBody: React.FC<{ p: Planet; locked: boolean }> = ({ p, locked }) => 
         {p.id === 'comet' && <CometDressing s={s} />}
         {p.id === 'cloud' && <CloudDressing s={s} />}
         {p.id === 'mystery' && <MysteryDressing s={s} />}
+        {p.id === 'rust' && <RustDressing s={s} />}
       </group>
       {/* atmosphere glow */}
       <mesh scale={1.12}><sphereGeometry args={[s, 32, 24]} /><meshBasicMaterial color={p.color} transparent opacity={locked ? 0.06 : 0.22} side={THREE.BackSide} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} /></mesh>
@@ -117,6 +118,22 @@ const CloudDressing: React.FC<{ s: number }> = ({ s }) => {
   return <group>{puffs.map((c, i) => <Stick key={i} s={s - 0.08} lat={c.lat} lon={c.lon}><mesh material={white} scale={[1.4, 0.8, 1]}><sphereGeometry args={[c.r, 14, 10]} /></mesh></Stick>)}</group>;
 };
 
+const RustDressing: React.FC<{ s: number }> = ({ s }) => {
+  const m = useMemo(() => ({ crater: candy('#b5482a', { roughness: 0.9 }), rock: candy('#8a3a22', { roughness: 0.9, flatShading: true }), rover: candy('#f4f1ea'), wheel: candy('#3a2a4a'), dish: candy('#ffd23f') }), []);
+  return (
+    <group>
+      {[[25, 30, 0.24], [-35, 110, 0.3], [0, 200, 0.2], [-55, 280, 0.22], [45, 240, 0.18]].map(([la, lo, r], i) => <Stick key={i} s={s - 0.04} lat={la} lon={lo}><mesh material={m.crater} scale={[1, 0.22, 1]}><sphereGeometry args={[r, 16, 10]} /></mesh></Stick>)}
+      {Array.from({ length: 10 }).map((_, i) => <Stick key={'r' + i} s={s} lat={Math.sin(i * 5.1) * 60} lon={i * 36 + 10}><mesh material={m.rock} position={[0, 0.03, 0]}><dodecahedronGeometry args={[0.05 + (i % 3) * 0.02, 0]} /></mesh></Stick>)}
+      {/* the little rover waiting for samples */}
+      <Stick s={s} lat={70} lon={0}>
+        <mesh material={m.rover} position={[0, 0.1, 0]}><boxGeometry args={[0.22, 0.08, 0.15]} /></mesh>
+        {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} material={m.wheel} position={[a * 0.09, 0.04, b * 0.08]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.035, 0.035, 0.03, 10]} /></mesh>))}
+        <mesh material={m.dish} position={[0.05, 0.2, 0]} rotation={[0, 0, 0.6]}><coneGeometry args={[0.06, 0.04, 12, 1, true]} /></mesh>
+      </Stick>
+    </group>
+  );
+};
+
 const MysteryDressing: React.FC<{ s: number }> = ({ s }) => {
   const ring = useRef<THREE.Mesh>(null);
   useFrame((_, dt) => { if (ring.current) ring.current.rotation.z += dt * 0.6; });
@@ -129,7 +146,7 @@ const MysteryDressing: React.FC<{ s: number }> = ({ s }) => {
 };
 
 // ---------- the dotted flight path ----------
-const PATH_ORDER = ['island', 'crayon', 'potion', 'comet', 'cloud', 'mystery'];
+const PATH_ORDER = ['island', 'crayon', 'potion', 'comet', 'rust', 'cloud', 'mystery'];
 const FlightPath: React.FC<{ portrait: boolean }> = ({ portrait }) => {
   const ref = useRef<THREE.InstancedMesh>(null);
   const pts = useMemo(() => {
@@ -245,7 +262,7 @@ export default function GalaxyMap({ rocket, mods, at, target, locked, onPick, on
   const from = PLANETS.find((p) => p.id === at)!;
   const to = PLANETS.find((p) => p.id === (target || at))!;
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ fov: 42, near: 0.1, far: 200 }} gl={{ antialias: true }} onPointerMissed={() => {}}>
+    <FastCanvas loading="Warming up the rockets…" dpr={[1, 1.75]} camera={{ fov: 42, near: 0.1, far: 200 }} gl={{ antialias: true }} onPointerMissed={() => {}}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={['#160a3a']} />
       <ambientLight intensity={0.55} />
@@ -262,18 +279,15 @@ export default function GalaxyMap({ rocket, mods, at, target, locked, onPick, on
       <FlightPath portrait={portrait} />
       {PLANETS.map((p) => <PlanetNode key={p.id} p={p} pos={pos[p.id]} locked={locked(p)} selected={p.id === (target || at)} onPick={onPick} />)}
       <Ship spec={rocket} mods={mods} from={pos[from.id]} to={pos[to.id]} fromSize={from.size} toSize={to.size} flying={!!target && target !== at} onArrive={() => onArrive(to.id)} />
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.8} luminanceThreshold={0.8} luminanceSmoothing={0.2} mipmapBlur />
-        <Vignette offset={0.3} darkness={0.5} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: 0.8, luminanceThreshold: 0.8, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.5 }} />
+    </FastCanvas>
   );
 }
 
 // ---------- the Rocket Hangar turntable ----------
 export function HangarStage({ spec, launch, mods }: { spec: RocketSpec; launch: React.MutableRefObject<number>; mods?: Mods }) {
   return (
-    <Canvas resize={{ offsetSize: true }} dpr={[1, 1.75]} camera={{ position: [0, 0.6, 6.2], fov: 34 }} gl={{ antialias: true, alpha: true }} onCreated={({ camera }) => camera.lookAt(0, 0.35, 0)}>
+    <FastCanvas seeThrough loading="Rolling out your rocket…" resize={{ offsetSize: true }} dpr={[1, 1.75]} camera={{ position: [0, 0.6, 6.2], fov: 34 }} gl={{ antialias: true, alpha: true }} onCreated={({ camera }) => camera.lookAt(0, 0.35, 0)}>
       <ambientLight intensity={0.6} />
       <hemisphereLight args={['#fff1ff', '#5a3bb0', 1]} />
       <directionalLight position={[3, 6, 5]} intensity={2.2} />
@@ -282,9 +296,13 @@ export function HangarStage({ spec, launch, mods }: { spec: RocketSpec; launch: 
       <Environment resolution={64} frames={1}>
         <Lightformer intensity={2} position={[0, 5, 5]} scale={[10, 4, 1]} />
         <Lightformer intensity={1.2} color="#ffc2e6" position={[-6, 2, 0]} rotation-y={Math.PI / 2} scale={[6, 4, 1]} />
+        {/* more light all around, so mirror chrome has something bright to reflect */}
+        <Lightformer intensity={1.4} color="#9fd8ff" position={[6, 1, 0]} rotation-y={-Math.PI / 2} scale={[6, 4, 1]} />
+        <Lightformer intensity={0.9} color="#c9b4ff" position={[0, -4, 2]} rotation-x={-Math.PI / 2} scale={[10, 10, 1]} />
+        <Lightformer form="ring" intensity={1.6} position={[0, 2, -5]} scale={3} />
       </Environment>
       <HangarRocket spec={spec} launch={launch} mods={mods} />
-    </Canvas>
+    </FastCanvas>
   );
 }
 const HangarRocket: React.FC<{ spec: RocketSpec; launch: React.MutableRefObject<number>; mods?: Mods }> = ({ spec, launch, mods }) => {

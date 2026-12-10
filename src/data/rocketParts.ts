@@ -1,4 +1,4 @@
-// The Rocket Garage: parts you buy with Science Stars to make your rocket bigger, better and faster,
+// The Rocket Garage: parts you buy with Science Coins to make your rocket bigger, better and faster,
 // plus the Rocket Race cups they help you win. Plain data only (no three.js here).
 import { goldenStars, type Progress } from '../store/progress';
 import type { RocketSpec } from './galaxy';
@@ -134,7 +134,7 @@ export const ownsPart = (p: Progress, id: string) => !!partById(id)?.stock || (p
 export const fitted = (p: Progress, slot: Slot) => partById(p.fit?.[slot]) || stockFor(slot);
 export function partLocked(p: Progress, part: Part): string | null {
   const n = part.needs; if (!n) return null;
-  if (n.earned && p.stars < n.earned) return `Earn ${n.earned} Science Stars`;
+  if (n.earned && p.stars < n.earned) return `Earn ${n.earned} Science Coins`;
   if (n.cup && !(p.cups || []).includes(n.cup)) return `Win the ${cupById(n.cup).name}`;
   if (n.golden && goldenStars(p) < n.golden) return `Find ${n.golden} golden stars`;
   return null;

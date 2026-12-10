@@ -1,9 +1,9 @@
 // Violet's 3D Potion Lab: a big glass flask on a lab table, and every reaction as real 3D effects.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { FastCanvas, Fx } from './FastCanvas';
+import {useFrame, useThree} from '@react-three/fiber';
 import { Environment, Lightformer, RoundedBox, ContactShadows, Sparkles, AdaptiveDpr } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { Scientist, VIOLET_LOOK } from './Scientist';
 import { candy, glass, glow, Flask as SmallFlask, Atom } from './Toys';
 import type { FxKind } from '../data/lab';
@@ -329,7 +329,7 @@ export default function LabScene({ level, color, fx, pour, uv, violetHappy, slim
   const kind = fx?.kind;
   const glowOn = uv && (kind === 'glow');
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0, 3.4, 9.6], fov: compact ? 50 : 42 }} gl={{ antialias: true }}>
+    <FastCanvas loading="Mixing up potions…" shadows dpr={[1, 1.75]} camera={{ position: [0, 3.4, 9.6], fov: compact ? 50 : 42 }} gl={{ antialias: true }}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={[uv ? '#12052e' : '#2a1166']} />
       <fog attach="fog" args={[uv ? '#12052e' : '#2a1166', 14, 30]} />
@@ -359,10 +359,7 @@ export default function LabScene({ level, color, fx, pour, uv, violetHappy, slim
       </group>
       {uv && <Sparkles count={60} scale={[12, 6, 4]} position={[0, 3, 0]} size={4} color="#b48cff" speed={0.4} />}
       <ContactShadows position={[0, TABLE_Y + 0.005, 0]} opacity={0.3} scale={12} blur={2.5} far={3} />
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={uv ? 1.4 : 0.6} luminanceThreshold={0.8} luminanceSmoothing={0.25} mipmapBlur />
-        <Vignette offset={0.3} darkness={0.6} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: uv ? 1.4 : 0.6, luminanceThreshold: 0.8, luminanceSmoothing: 0.25 }} vignette={{ offset: 0.3, darkness: 0.6 }} />
+    </FastCanvas>
   );
 }

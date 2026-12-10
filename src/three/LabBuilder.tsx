@@ -1,12 +1,16 @@
 // My Lab: a 3D room on your own lot. Build mode places science gear, furniture and blocks; explore mode lets you walk around.
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { OrbitControls, Environment, Lightformer, Sparkles, Text } from '@react-three/drei';
+import { FastCanvas } from './FastCanvas';
+import { Label } from './Label';
+import {useFrame, useThree, type ThreeEvent} from '@react-three/fiber';
+import { OrbitControls, Environment, Lightformer, Sparkles } from '@react-three/drei';
 import { Scientist } from './Scientist';
 import type { Look } from '../store/progress';
 import type { LabState, Placed } from '../store/labs';
 import { itemById, WALLS, FLOORS, type Plot } from '../data/labs';
+import { LabGuests, MyBubble } from './OnlinePlayers';
+import { move as sendMove } from '../net/mmo';
 
 export type Cell = { x: number; z: number; wall?: 'back' | 'left' };
 export type Ghost = { id: string; x: number; z: number; y: number; r: number; c?: string; wall?: 'back' | 'left'; ok: boolean } | null;
@@ -99,11 +103,11 @@ export const Model: React.FC<{ id: string; c?: string }> = ({ id, c }) => {
     case 'meteorite': return <group><Cy p={[0, 0.3, 0]} a={[0.2, 0.25, 0.6]} c={WHITE} /><Bob amp={0.05} p={[0, 0.82, 0]}><mesh><dodecahedronGeometry args={[0.2, 0]} /><Mat c="#5a4a6a" r={0.9} m={0.4} /></mesh></Bob><mesh position={[0, 0.82, 0]}><sphereGeometry args={[0.32, 16, 12]} /><meshStandardMaterial color={SKY} transparent opacity={0.18} /></mesh></group>;
     case 'butterfly-dome': return <group><Cy p={[0, 0.05, 0]} a={[0.36, 0.38, 0.1]} c={WOOD} /><mesh position={[0, 0.1, 0]}><sphereGeometry args={[0.36, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#e6f7ff" transparent opacity={0.3} /></mesh><S p={[0, 0.2, 0]} r={0.1} c="#7bdc5a" />{[0, 1].map((i) => <Spin key={i} speed={1.5 + i} p={[0, 0.3 + i * 0.1, 0]}><group position={[0.18, 0, 0]}><Bob amp={0.03} speed={8}>{[-1, 1].map((s) => <mesh key={s} position={[0, 0, s * 0.03]} rotation={[0, s * 0.5, 0]}><circleGeometry args={[0.05, 8]} /><meshStandardMaterial color={[SUN, PINK][i]} side={THREE.DoubleSide} /></mesh>)}</Bob></group></Spin>)}</group>;
     // wall things: drawn facing +z, centered on the wall spot
-    case 'chalkboard': return <group><B s={[1.8, 1.1, 0.06]} c={WOOD} /><B p={[0, 0, 0.035]} s={[1.65, 0.95, 0.01]} c="#2f5a45" r={0.9} /><Text position={[0, 0.12, 0.05]} fontSize={0.2} color="#ffffff">E = mc²</Text><Text position={[0, -0.18, 0.05]} fontSize={0.13} color="#ffd23f">H₂O + CO₂</Text></group>;
+    case 'chalkboard': return <group><B s={[1.8, 1.1, 0.06]} c={WOOD} /><B p={[0, 0, 0.035]} s={[1.65, 0.95, 0.01]} c="#2f5a45" r={0.9} /><Label position={[0, 0.12, 0.05]} fontSize={0.2} color="#ffffff">E = mc²</Label><Label position={[0, -0.18, 0.05]} fontSize={0.13} color="#ffd23f">H₂O + CO₂</Label></group>;
     case 'poster-planets': return <group><B s={[0.8, 1.0, 0.03]} c="#1b1048" /><S p={[0, 0.1, 0.03]} r={0.16} s={[1, 1, 0.2]} c="#ffb23f" /><mesh position={[0, 0.1, 0.05]} rotation={[1.3, 0, 0.2]}><torusGeometry args={[0.25, 0.02, 6, 30]} /><Mat c="#ffd23f" /></mesh><S p={[-0.22, -0.28, 0.03]} r={0.07} s={[1, 1, 0.2]} c={SKY} /><S p={[0.24, -0.3, 0.03]} r={0.05} s={[1, 1, 0.2]} c={PINK} /></group>;
-    case 'poster-violet': return <group><B s={[0.8, 1.0, 0.03]} c={PURPLE} /><Text position={[0, 0.3, 0.03]} fontSize={0.13} color="#ffffff">SCIENCE</Text><Text position={[0, 0.14, 0.03]} fontSize={0.1} color="#ffd23f">with Violet</Text><S p={[0, -0.22, 0.03]} r={0.16} s={[1, 1, 0.2]} c="#a86c48" /><S p={[0, -0.12, 0.02]} r={0.17} s={[1.1, 0.7, 0.2]} c="#2e1d0e" /></group>;
+    case 'poster-violet': return <group><B s={[0.8, 1.0, 0.03]} c={PURPLE} /><Label position={[0, 0.3, 0.03]} fontSize={0.13} color="#ffffff">SCIENCE</Label><Label position={[0, 0.14, 0.03]} fontSize={0.1} color="#ffd23f">with Violet</Label><S p={[0, -0.22, 0.03]} r={0.16} s={[1, 1, 0.2]} c="#a86c48" /><S p={[0, -0.12, 0.02]} r={0.17} s={[1.1, 0.7, 0.2]} c="#2e1d0e" /></group>;
     case 'window': return <group><B s={[0.85, 0.95, 0.06]} c={WHITE} /><B p={[0, 0, 0.035]} s={[0.72, 0.82, 0.01]} c="#a8e6ff" e="#a8e6ff" ei={0.4} /><B p={[0, 0, 0.05]} s={[0.04, 0.82, 0.02]} c={WHITE} /><B p={[0, 0, 0.05]} s={[0.72, 0.04, 0.02]} c={WHITE} /></group>;
-    case 'neon': return <group><B s={[1.7, 0.7, 0.04]} c="#1b1048" /><Text position={[0, 0, 0.04]} fontSize={0.42} color="#ff5fa2" outlineWidth={0.015} outlineColor="#ffffff">LAB</Text><pointLight position={[0, 0, 0.5]} color="#ff5fa2" intensity={1.5} distance={3} /></group>;
+    case 'neon': return <group><B s={[1.7, 0.7, 0.04]} c="#1b1048" /><Label position={[0, 0, 0.04]} fontSize={0.42} color="#ff5fa2" outlineWidth={0.015} outlineColor="#ffffff">LAB</Label><pointLight position={[0, 0, 0.5]} color="#ff5fa2" intensity={1.5} distance={3} /></group>;
     case 'trophies': return <group><B p={[0, -0.3, 0.1]} s={[1.8, 0.06, 0.3]} c={WOOD} />{[-0.6, 0, 0.6].map((x, i) => <group key={i} position={[x, -0.27, 0.1]}><Cy p={[0, 0.05, 0]} a={[0.08, 0.1, 0.1]} c={INK} /><Cy p={[0, 0.22, 0]} a={[0.13, 0.05, 0.22]} c={[SUN, '#c9c4d9', '#c8875a'][i]} m={0.8} r={0.2} /></group>)}</group>;
     default: return <B p={[0, 0.4, 0]} s={[0.8, 0.8, 0.8]} c={PINK} />;
   }
@@ -129,7 +133,7 @@ const PlacedItem: React.FC<{ it: Placed; N: number; selected: boolean; onClick: 
 };
 
 // ---------------- the player in explore mode ----------------
-const Walker: React.FC<{ look: Look; target: React.MutableRefObject<{ x: number; y: number; z: number } | null>; start: V; hop: React.MutableRefObject<number> }> = ({ look, target, start, hop }) => {
+const Walker: React.FC<{ look: Look; target: React.MutableRefObject<{ x: number; y: number; z: number } | null>; start: V; hop: React.MutableRefObject<number>; online?: boolean }> = ({ look, target, start, hop, online }) => {
   const g = useRef<THREE.Group>(null); const walk = useRef(0);
   useFrame((_, dt) => {
     const o = g.current; if (!o) return;
@@ -140,8 +144,9 @@ const Walker: React.FC<{ look: Look; target: React.MutableRefObject<{ x: number;
       else walk.current = Math.max(0, walk.current - dt * 4);
       o.position.y += (t.y - o.position.y) * Math.min(1, dt * 10);
     }
+    if (online) sendMove([o.position.x, o.position.y, o.position.z, o.rotation.y, walk.current > 0.5 ? 1 : 0]);
   });
-  return <group ref={g} position={start}><Scientist look={look} walk={walk} happy={hop} scale={0.6} /></group>;
+  return <group ref={g} position={start}><Scientist look={look} walk={walk} happy={hop} scale={0.6} />{online && <MyBubble y={2.75} />}</group>;
 };
 
 // ---------------- the room ----------------
@@ -149,15 +154,16 @@ export type LabProps = {
   plot: Plot; lab: LabState; look: Look; mode: 'build' | 'explore'; ghost: Ghost; selected: number | null;
   onHover: (c: Cell | null) => void; onCell: (c: Cell) => void; onItem: (it: Placed, c: Cell) => void;
   walkTarget: React.MutableRefObject<{ x: number; y: number; z: number } | null>; hop: React.MutableRefObject<number>;
+  online?: boolean; // friends can be in the lab with you
 };
 export default function LabBuilder(props: LabProps) {
   const N = props.plot.size;
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ position: [N * 1.05, N * 1.15, N * 1.4], fov: 40, near: 0.1, far: 300 }} gl={{ antialias: true, alpha: true }}>
+    <FastCanvas seeThrough loading="Unlocking your lab…" dpr={[1, 1.75]} camera={{ position: [N * 1.05, N * 1.15, N * 1.4], fov: 40, near: 0.1, far: 300 }} gl={{ antialias: true, alpha: true }}>
       <Room {...props} />
       <FitCamera N={N} />
       <OrbitControls target={[0, -0.9, 0]} enablePan={false} minPolarAngle={0.35} maxPolarAngle={1.28} minDistance={N * 0.6} maxDistance={N * 2.6} minAzimuthAngle={-0.35} maxAzimuthAngle={1.9} makeDefault />
-    </Canvas>
+    </FastCanvas>
   );
 }
 
@@ -174,7 +180,7 @@ function FitCamera({ N }: { N: number }) {
   return null;
 }
 
-function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem, walkTarget, hop }: LabProps) {
+function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem, walkTarget, hop, online }: LabProps) {
   const N = plot.size;
   const wall = WALLS.find((w) => w.id === lab.wall) || WALLS[0];
   const floor = FLOORS.find((f) => f.id === lab.floor) || FLOORS[0];
@@ -230,7 +236,8 @@ function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem,
         </group>
       )}
 
-      {mode === 'explore' && <Walker look={look} target={walkTarget} start={[0.5, 0, N / 2 - 1.5]} hop={hop} />}
+      {mode === 'explore' && <Walker look={look} target={walkTarget} start={[0.5, 0, N / 2 - 1.5]} hop={hop} online={online} />}
+      {online && <LabGuests />}
       <Sparkles count={24} scale={[N, 3, N]} position={[0, 2, 0]} size={3} color="#ffffff" speed={0.3} opacity={0.5} />
     </>
   );

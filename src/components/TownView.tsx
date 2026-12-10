@@ -1,0 +1,388 @@
+// A town on a planet: the guide's missions (the survival mission comes first), and the buildings —
+// Recycling Center, Rocket Mechanic, Trading Post, Real Estate, Vehicle Garage and your homes.
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { navigate } from '../router';
+import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
+import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, bagCount, bagSize } from '../store/space';
+import { addInv, ownedCount } from '../store/labs';
+import { type Body, type BuildingId, type Quest, type Step } from '../data/universe';
+import { PLOTS } from '../data/labs';
+import { PETS, OUTFITS, BLASTER, BACKPACK, BACKPACK_PRICE, FUEL_COST, REPAIR_COST, trinketsOn } from '../data/shop';
+import { rocketById } from '../data/galaxy';
+import { modsFor } from '../data/rocketParts';
+import { soundFx } from '../utils/audio';
+import { say } from '../utils/voice';
+import { toast } from '../ui';
+import { Joystick, HoldButton } from './Joystick';
+import { Modal, BackpackPanel, PetsPanel, coarse, FILM, type UniverseProps } from './Universe';
+import { RankChip, openMissionLog } from './SpaceMissions';
+import { getFamily, enterPlanet, leaveWorld } from '../net/mmo';
+import { townPoint, BUILDINGS, type Spot, type TownEvents, type TownInput } from '../three/Town';
+
+const TownScene = lazy(() => import('../three/Town'));
+
+const TEAM: Record<string, { id: 'comet' | 'cloud' | 'rust'; name: string }> = { comet: { id: 'comet', name: 'Ice Core Drill' }, earth: { id: 'cloud', name: 'Weather Station Fix' }, mars: { id: 'rust', name: 'Rover Rescue' } };
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function spotsFor(q: Quest, stepIdx: number, survival: boolean, n: number, emoji: string): Spot[] {
+  let s = hash(q.id + stepIdx) % 100000 + 11; const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const out: Spot[] = [];
+  for (let tries = 0; out.length < n && tries < 400; tries++) {
+    const polarDeg = survival ? (r() < 0.5 ? 8 + r() * 6 : 24 + r() * 7) : 28 + r() * 60;
+    const az = r() * Math.PI * 2, p = townPoint((polarDeg * Math.PI) / 180, az);
+    // keep away from buildings and other items
+    const tooClose = BUILDINGS.some((b) => { const bp = townPoint(19 * Math.PI / 180, (b.az * Math.PI) / 180); return Math.hypot(bp[0] - p[0], bp[1] - p[1], bp[2] - p[2]) < 4; })
+      || out.some((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1], o.p[2] - p[2]) < 3.5);
+    if (!tooClose) out.push({ p, emoji });
+  }
+  return out;
+}
+const stepText = (s: Step) => s.k === 'quiz' ? `Answer: ${s.q}` : s.say;
+
+type Active = { q: Quest; i: number; got: Set<number>; rode: number; survival: boolean };
+
+export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => void }> = ({ body, onTakeOff, onChallenge, onMission, onHangar }) => {
+  const L = body.land!;
+  const p = useProgress();
+  const sp = useSpace();
+  const free = sp.survived.includes(body.id) || !L.survival || !!FILM;
+  const online = !FILM && !!getFamily();
+  useEffect(() => { if (!online) return; enterPlanet(body.id); return () => leaveWorld(); }, [online, body.id]);
+  const [near, setNear] = useState<string | null>(null);
+  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home'>(null);
+  const [act, setAct] = useState<Active | null>(null);
+  const [quiz, setQuiz] = useState<{ wrong: number[]; right: boolean } | null>(null);
+  const [done, setDone] = useState<{ q: Quest; survival: boolean } | null>(null);
+  const [riding, setRiding] = useState(!!FILM?.ride);
+  const [borrowed, setBorrowed] = useState(false);
+  const [touch] = useState(coarse);
+  const input = useRef<TownInput>({ x: 0, y: 0, keys: {}, jump: false });
+  const ownsVehicle = sp.vehicles.includes(L.vehicle.id) || borrowed;
+  const spec = rocketById(p.rocket), mods = modsFor(p.fit, p.paint, p.raceNo);
+  const homes = PLOTS.filter((x) => x.planet === body.id && p.plots.includes(x.id)).map((x) => ({ id: x.id, name: x.name, emoji: x.emoji }));
+
+  useEffect(() => {
+    const dn = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); input.current.keys[k] = true; if (k === 'e' && nearRef.current) openNear(); };
+    const up = (e: KeyboardEvent) => { input.current.keys[e.key.toLowerCase()] = false; };
+    window.addEventListener('keydown', dn); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // first time here: the guide gives you the survival mission right away
+  useEffect(() => { if (!free) { setPanel('npc'); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const step = act ? act.q.steps[act.i] : null;
+  const spots = useMemo(() => (act && step?.k === 'collect' ? spotsFor(act.q, act.i, act.survival, step.n, step.emoji) : []), [act?.q, act?.i]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = (q: Quest, survival: boolean) => { setAct({ q, i: 0, got: new Set(), rode: 0, survival }); setPanel(null); soundFx.playFanfare?.(); say('mission-new', { delay: 300 }); toast(stepText(q.steps[0]), '📋'); if (q.steps[0].k === 'quiz') setQuiz({ wrong: [], right: false }); };
+  const advance = () => setAct((a) => {
+    if (!a) return a;
+    const i = a.i + 1;
+    if (i >= a.q.steps.length) { finish(a); return null; }
+    const s = a.q.steps[i]; toast(stepText(s), '📋'); soundFx.playChime?.(1.1);
+    if (s.k === 'quiz') setQuiz({ wrong: [], right: false });
+    return { ...a, i, got: new Set(), rode: 0 };
+  });
+  const finish = (a: Active) => {
+    addStars(a.q.coins);
+    if (a.survival) markSurvived(body.id, L.gear?.id); else markQuest(a.q.id);
+    setDone({ q: a.q, survival: a.survival }); setBorrowed(false);
+    soundFx.playFanfare?.(); say('mission-done', { delay: 300 });
+  };
+  const actRef = useRef(act); actRef.current = act;
+  const nearRef = useRef(near); nearRef.current = near;
+
+  const ev = useMemo<TownEvents>(() => ({
+    onNear: (b) => {
+      setNear(b);
+      const a = actRef.current; const s = a?.q.steps[a.i];
+      if (b && s?.k === 'visit' && s.b === b) advance();
+    },
+    onSpot: (i) => {
+      const a = actRef.current; const s = a?.q.steps[a.i]; if (!a || s?.k !== 'collect' || a.got.has(i)) return;
+      soundFx.playCollect?.();
+      const got = new Set(a.got); got.add(i);
+      if (got.size >= s.n) { setAct({ ...a, got }); setTimeout(advance, 250); } else setAct({ ...a, got });
+    },
+    onDome: () => { soundFx.playDrip?.(); toast(`${L.hazard.emoji} It’s not safe out there yet! Finish ${L.npc.name}’s mission to get your ${L.gear?.name || 'gear'}.`, '🛡️'); },
+    onTick: ({ riding: r, moving, dt }) => {
+      const a = actRef.current; const s = a?.q.steps[a.i]; if (!a || s?.k !== 'ride' || !r || !moving) return;
+      a.rode += dt; if (a.rode >= s.secs) { a.rode = -999; advance(); }
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
+
+  const openNear = () => {
+    const n = nearRef.current; if (!n) return;
+    if (n.startsWith('home:')) { navigate(`/my-lab/#${n.slice(5)}`); return; }
+    if (!free && n !== 'npc') { toast('Finish the survival mission first!', '🔒'); return; }
+    setPanel(n as BuildingId); soundFx.playPop?.(1.1);
+  };
+  const nearName = near ? (near.startsWith('home:') ? `🏡 ${homes.find((h) => `home:${h.id}` === near)?.name}` : near === 'npc' ? `💬 ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name}`; })()) : '';
+  const npcBusy = !free || L.quests.some((q) => !sp.quests.includes(q.id));
+
+  return (
+    <div className="absolute inset-0 select-none">
+      <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
+        <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
+          riding={riding && ownsVehicle ? L.vehicle : null} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
+          npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null} />
+      </Suspense>
+
+      {/* top left: where you are, coins, mission tracker */}
+      <div className="hud absolute left-3 sm:left-5 top-20 sm:top-24 z-20 flex flex-col gap-1.5 max-w-[min(70vw,330px)]">
+        <RankChip onClick={openMissionLog} />
+        <div className="bg-black/45 backdrop-blur rounded-2xl px-3 py-1.5 text-white">
+          <div className="font-display text-lg leading-tight">{body.emoji} {L.town} · {body.name.replace('The ', '')}</div>
+          <div className="text-[11px] text-white/80">🪙 {wallet(p)} · 🪶 Gravity {L.gravity}× Earth{L.gravity < 0.5 ? ' (jump!)' : L.gravity > 1.5 ? ' (heavy!)' : ''}</div>
+        </div>
+        {act && step && (
+          <div className="card-solid text-grape px-3 py-2 text-sm">
+            <div className="text-[11px] font-semibold text-candy">{act.survival ? '🛡️ Survival mission' : '📋 Mission'} · {act.q.title}</div>
+            <div className="font-semibold leading-snug">{stepText(step)}</div>
+            {step.k === 'collect' && <div className="mt-1 text-xs">{step.emoji.repeat(act.got.size)}<span className="opacity-30">{step.emoji.repeat(step.n - act.got.size)}</span> {act.got.size}/{step.n}</div>}
+            {step.k === 'ride' && !ownsVehicle && <button className="btn btn-sun btn-sm mt-1" onClick={() => { setBorrowed(true); setRiding(true); }}>{L.vehicle.emoji} Borrow the {L.vehicle.name}</button>}
+            {step.k === 'ride' && ownsVehicle && !riding && <button className="btn btn-sun btn-sm mt-1" onClick={() => setRiding(true)}>{L.vehicle.emoji} Hop on</button>}
+            {step.k === 'quiz' && !quiz && <button className="btn btn-sun btn-sm mt-1" onClick={() => setQuiz({ wrong: [], right: false })}>❓ Answer</button>}
+          </div>
+        )}
+        {!act && !free && <button className="btn btn-sun btn-sm self-start" onClick={() => setPanel('npc')}>🛡️ Talk to {L.npc.name}</button>}
+      </div>
+
+      <div className="hud absolute right-3 sm:right-5 top-20 sm:top-24 z-20 flex flex-col lg:flex-row gap-2 items-end">
+        <button className="btn btn-sun btn-sm" onClick={onTakeOff}>🚀 Take off</button>
+        <button className="btn btn-white btn-sm" onClick={openMissionLog}>📡 Missions</button>
+        <button className="btn btn-white btn-sm" onClick={() => setPanel('bag')}>🎒 {bagCount(sp)}/{bagSize(sp)}</button>
+        <button className="btn btn-white btn-sm" onClick={() => setPanel('pets')}>🐾 Pets</button>
+      </div>
+
+      {/* go inside */}
+      {near && !panel && (
+        <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20">
+          <button className="btn btn-sun btn-lg animate-pulse" onClick={openNear}>{nearName} · Go in {touch ? '' : '(E)'}</button>
+        </div>
+      )}
+
+      {touch && <Joystick input={input} className="hud left-4 bottom-5" />}
+      <div className="hud absolute right-3 sm:right-6 bottom-5 z-20 flex gap-2 items-end">
+        {ownsVehicle && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => setRiding(!riding)}><span className="block text-2xl">{L.vehicle.emoji}</span>{riding ? 'Hop off' : 'Ride'}</button>}
+        <HoldButton label="Jump" emoji="⤴️" color="bg-sky" onHold={(on) => { if (on) input.current.jump = true; }} />
+      </div>
+      {!touch && <div className="hud absolute left-4 bottom-4 z-10 text-xs text-white/70 pointer-events-none">⬆️⬇️⬅️➡️ / WASD walk · Space jump · E go in</div>}
+
+      {/* ---------- windows ---------- */}
+      {panel === 'npc' && <GuidePanel body={body} free={free} act={act} onStart={start} onClose={() => setPanel(null)} onChallenge={onChallenge} onMission={onMission} />}
+      {panel === 'recycle' && <RecyclePanel onClose={() => setPanel(null)} />}
+      {panel === 'mechanic' && <MechanicPanel onClose={() => setPanel(null)} onHangar={onHangar} />}
+      {panel === 'shop' && <ShopPanel body={body} onClose={() => setPanel(null)} />}
+      {panel === 'realty' && <RealtyPanel body={body} onClose={() => setPanel(null)} />}
+      {panel === 'garage' && <GaragePanel body={body} onClose={() => setPanel(null)} onRide={() => { setRiding(true); setPanel(null); }} />}
+      {panel === 'bag' && <BackpackPanel onClose={() => setPanel(null)} />}
+      {panel === 'pets' && <PetsPanel onClose={() => setPanel(null)} />}
+      {quiz && step?.k === 'quiz' && <QuizPanel step={step} seed={act!.q.id} state={quiz} setState={setQuiz} onDone={() => { setQuiz(null); advance(); }} />}
+      {done && (
+        <Modal title="Mission complete! 🎉" kicker={done.q.title} onClose={() => setDone(null)}>
+          <p className="text-lg">{done.q.done}</p>
+          <div className="mt-3 rounded-2xl bg-[#fff6d6] p-3 font-semibold">🪙 +{done.q.coins} Science Coins</div>
+          {done.survival && L.gear && <div className="mt-2 rounded-2xl bg-[#e6fff6] p-3"><b>{L.gear.emoji} {L.gear.name}</b>: {L.gear.what}<div className="text-sm mt-1">The dome is open. Explore all of {body.name.replace('The ', '')}, and visit the shops!</div></div>}
+          <button className="btn btn-sun mt-4 w-full" onClick={() => setDone(null)}>Let’s go!</button>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------- the planet's guide
+const GuidePanel: React.FC<{ body: Body; free: boolean; act: Active | null; onStart: (q: Quest, survival: boolean) => void; onClose: () => void } & Pick<UniverseProps, 'onChallenge' | 'onMission'>> = ({ body, free, act, onStart, onClose, onChallenge, onMission }) => {
+  const L = body.land!; const sp = useSpace();
+  const team = TEAM[body.id];
+  return (
+    <Modal title={L.npc.name} kicker={`${L.npc.title} · ${L.town}`} onClose={onClose} wide>
+      <p className="text-lg">“{L.npc.hi}”</p>
+      {!free && L.survival && (
+        <div className="mt-3 rounded-2xl bg-[#fff0f6] p-4 ring-2 ring-candy/40">
+          <div className="text-xs font-semibold text-candy">🛡️ SURVIVAL MISSION · do this first to stay on {body.name.replace('The ', '')}</div>
+          <div className="font-display text-xl">{L.hazard.emoji} {L.hazard.name}</div>
+          <p className="text-sm">{L.hazard.what}</p>
+          <p className="mt-2"><b>{L.survival.title}:</b> {L.survival.intro}</p>
+          {act?.survival ? <div className="mt-2 text-sm font-semibold">✅ You’re on it! Check the mission box at the top.</div>
+            : <button className="btn btn-sun mt-3" onClick={() => onStart(L.survival!, true)}>🛡️ Start the mission · 🪙 {L.survival.coins} + {L.gear?.emoji} {L.gear?.name}</button>}
+        </div>
+      )}
+      {free && (
+        <>
+          <div className="mt-3 grid sm:grid-cols-2 gap-2">
+            {L.quests.map((q) => { const did = sp.quests.includes(q.id); return (
+              <div key={q.id} className={`rounded-2xl p-3 ${did ? 'bg-[#e6fff6]' : 'bg-[#f1ebff]'}`}>
+                <div className="font-display">{did ? '✅' : '📋'} {q.title}</div>
+                <p className="text-sm">{q.intro}</p>
+                {!did && (act?.q.id === q.id ? <div className="text-sm font-semibold mt-1">You’re on it!</div> : <button className="btn btn-sun btn-sm mt-2" disabled={!!act} onClick={() => onStart(q, false)}>Start · 🪙 {q.coins}</button>)}
+              </div>
+            ); })}
+            {team && <div className="rounded-2xl p-3 bg-[#fff6d6]"><div className="font-display">🛰️ Team mission: {team.name}</div><p className="text-sm">Do it with a robot crew or with friends online!</p><button className="btn btn-sun btn-sm mt-2" onClick={() => onMission(team.id)}>Start the team mission</button></div>}
+            {body.id === 'earth' && <div className="rounded-2xl p-3 bg-[#fff6d6]"><div className="font-display">🌧️ Raindrop Rescue</div><p className="text-sm">Learn the water cycle: catch the raindrops!</p><button className="btn btn-sun btn-sm mt-2" onClick={() => onChallenge('rain')}>Play</button></div>}
+            {body.id === 'ceres' && <div className="rounded-2xl p-3 bg-[#fff6d6]"><div className="font-display">☄️ Meteor Dodge</div><p className="text-sm">Fly through the asteroid belt!</p><button className="btn btn-sun btn-sm mt-2" onClick={() => onChallenge('meteor')}>Play</button></div>}
+          </div>
+          {body.id === 'earth' && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="btn btn-white btn-sm" onClick={() => navigate('/play/')}>🏝️ Science Island story</button>
+              <button className="btn btn-white btn-sm" onClick={() => navigate('/lab/')}>⚗️ Potion Lab</button>
+              <button className="btn btn-white btn-sm" onClick={() => navigate('/coloring/')}>🎨 Coloring Book</button>
+            </div>
+          )}
+          {!L.quests.length && !team && <p className="mt-3 text-sm">Thanks for visiting! Check out the Trading Post for souvenirs from {body.name.replace('The ', '')}.</p>}
+        </>
+      )}
+      {body.stats && <div className="mt-4 flex flex-wrap gap-1.5 text-xs">{Object.entries(body.stats).map(([k, v]) => <span key={k} className="bg-[#f1ebff] rounded-full px-2.5 py-1">{v}</span>)}</div>}
+      <ul className="mt-3 list-disc pl-5 text-sm space-y-1">{body.facts.map((f) => <li key={f}>{f}</li>)}</ul>
+    </Modal>
+  );
+};
+
+// ---------------------------------------------------------------- quiz (answers shuffled, wrong answers just get crossed out)
+const QuizPanel: React.FC<{ step: Extract<Step, { k: 'quiz' }>; seed: string; state: { wrong: number[]; right: boolean }; setState: (s: { wrong: number[]; right: boolean }) => void; onDone: () => void }> = ({ step, seed, state, setState, onDone }) => {
+  const order = useMemo(() => { const o = step.a.map((_, i) => i); let s = hash(seed + step.q); for (let i = o.length - 1; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [o[i], o[j]] = [o[j], o[i]]; } return o; }, [step, seed]);
+  return (
+    <Modal title={step.q} kicker="Science question" onClose={() => setState({ ...state })}>
+      <div className="grid gap-2">
+        {order.map((i) => {
+          const wrong = state.wrong.includes(i), right = state.right && i === step.right;
+          return <button key={i} disabled={wrong || state.right} className={`rounded-2xl px-4 py-3 text-left font-semibold text-lg transition ${right ? 'bg-[#3ee0b5] text-white' : wrong ? 'bg-[#eee] line-through opacity-50' : 'bg-[#f1ebff] hover:bg-sun'}`}
+            onClick={() => { if (i === step.right) { setState({ ...state, right: true }); soundFx.playFanfare?.(); say('right'); } else { setState({ ...state, wrong: [...state.wrong, i] }); soundFx.playDrip?.(); say('wrong', { polite: true }); } }}>{step.a[i]}</button>;
+        })}
+      </div>
+      {state.wrong.length > 0 && !state.right && <p className="mt-2 text-sm">Not quite! Try another one.</p>}
+      {state.right && <><div className="mt-3 rounded-2xl bg-[#e6fff6] p-3">✅ <b>Yes!</b> {step.fact}</div><button className="btn btn-sun mt-3 w-full" onClick={onDone}>Next</button></>}
+    </Modal>
+  );
+};
+
+// ---------------------------------------------------------------- buildings
+const Price: React.FC<{ n: number }> = ({ n }) => <span className="whitespace-nowrap">🪙 {n}</span>;
+const buyMsg = () => toast('Not enough Science Coins yet. Do missions, recycle junk and open your daily gift!', '🪙');
+
+const RecyclePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const sp = useSpace(); const n = bagCount(sp);
+  return (
+    <Modal title="♻️ Recycling Center" kicker="Turn space junk into Science Coins" onClose={onClose}>
+      <p>Space junk is old rockets and broken satellites. Bring it here and we’ll recycle it into new spacecraft parts!</p>
+      <div className="mt-3 rounded-2xl bg-[#f1ebff] p-3">🎒 You have <b>{n}</b> piece{n === 1 ? '' : 's'} in your backpack.</div>
+      <button className="btn btn-sun mt-3 w-full" disabled={!n} onClick={() => { const r = recycleAll(); if (r.pieces) { soundFx.playFanfare?.(); toast(`Recycled ${r.pieces} pieces for ${r.coins} Science Coins!`, '♻️'); } }}>♻️ Recycle everything</button>
+      <p className="mt-3 text-xs text-grape/70">Real fact: space agencies are testing nets, magnets and harpoons to clean up junk around Earth.</p>
+    </Modal>
+  );
+};
+
+const MechanicPanel: React.FC<{ onClose: () => void; onHangar: () => void }> = ({ onClose, onHangar }) => {
+  const p = useProgress(); const sp = useSpace();
+  const pay = (n: number, fn: () => void) => { if (wallet(p) < n) { fn(); toast('This one’s on the house!', '🔧'); return; } spend(n); fn(); soundFx.playChime?.(1); };
+  const nextB = BLASTER[sp.blaster + 1], nextBag = BACKPACK_PRICE[sp.bagLvl + 1];
+  return (
+    <Modal title="🔧 Rocket Mechanic" kicker="Fuel, repairs and upgrades" onClose={onClose}>
+      <div className="grid gap-2">
+        <Row label={`⛽ Fuel: ${Math.round(sp.fuel)}%`} bar={sp.fuel}>{sp.fuel < 100 ? <button className="btn btn-sun btn-sm" onClick={() => pay(FUEL_COST, refuel)}>Fill up · <Price n={FUEL_COST} /></button> : <span className="text-sm">Full!</span>}</Row>
+        <Row label={`🛡️ Rocket: ${Math.round(sp.hull)}%`} bar={sp.hull}>{sp.hull < 100 ? <button className="btn btn-sun btn-sm" onClick={() => pay(REPAIR_COST, repair)}>Fix it · <Price n={REPAIR_COST} /></button> : <span className="text-sm">Like new!</span>}</Row>
+        <Row label={`💥 ${BLASTER[sp.blaster].name}`}>{nextB ? <button className="btn btn-white btn-sm" onClick={() => { if (!spend(nextB.price)) return buyMsg(); setSpace((s) => ({ blaster: s.blaster + 1 })); soundFx.playFanfare?.(); }}>Get {nextB.name} · <Price n={nextB.price} /></button> : <span className="text-sm">Best blaster!</span>}</Row>
+        <Row label={`🎒 Backpack: ${BACKPACK[sp.bagLvl]} spaces`}>{nextBag !== undefined ? <button className="btn btn-white btn-sm" onClick={() => { if (!spend(nextBag)) return buyMsg(); setSpace((s) => ({ bagLvl: s.bagLvl + 1 })); soundFx.playFanfare?.(); }}>{BACKPACK[sp.bagLvl + 1]} spaces · <Price n={nextBag} /></button> : <span className="text-sm">Biggest!</span>}</Row>
+      </div>
+      <button className="btn btn-sky mt-3 w-full" onClick={() => { onClose(); onHangar(); }}>🚀 Rocket Hangar + Garage (paint, engines, new rockets)</button>
+      <p className="mt-3 text-xs text-grape/70">Real fact: rockets burn fuel to push hot gas out the back. The gas pushes back on the rocket and sends it forward!</p>
+    </Modal>
+  );
+};
+const Row: React.FC<{ label: string; bar?: number; children: React.ReactNode }> = ({ label, bar, children }) => (
+  <div className="rounded-2xl bg-[#f1ebff] p-3 flex items-center gap-3">
+    <div className="flex-1"><div className="font-semibold text-sm">{label}</div>{bar !== undefined && <div className="mt-1 h-2 rounded-full bg-white overflow-hidden"><div className="h-full bg-candy" style={{ width: `${bar}%` }} /></div>}</div>
+    {children}
+  </div>
+);
+
+const ShopPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onClose }) => {
+  const p = useProgress(); const sp = useSpace();
+  const [tab, setTab] = useState<'trinkets' | 'pets' | 'outfits'>('trinkets');
+  const items = trinketsOn(body.id);
+  const pets = PETS.filter((x) => x.price > 0 && (!x.where || x.where === body.id));
+  return (
+    <Modal title="🛍️ Trading Post" kicker={`Souvenirs from ${body.name.replace('The ', '')} · 🪙 ${wallet(p)}`} onClose={onClose} wide>
+      <div className="flex gap-2 flex-wrap">
+        {(['trinkets', 'pets', 'outfits'] as const).map((t) => <button key={t} className={`btn btn-sm ${tab === t ? 'btn-sun' : 'btn-white'}`} onClick={() => setTab(t)}>{t === 'trinkets' ? '🔭 Trinkets' : t === 'pets' ? '🐾 Pets' : '🎀 Pet outfits'}</button>)}
+      </div>
+      {tab === 'trinkets' && (
+        <>
+          <p className="mt-2 text-sm">Trinkets go into your storage. Put them in any of your labs, and they make research every day!</p>
+          {!items.length && <p className="mt-2">No trinkets here. Try another planet!</p>}
+          <div className="mt-2 grid sm:grid-cols-2 gap-2">
+            {items.map((it) => { const own = ownedCount(it.id); return (
+              <div key={it.id} className={`rounded-2xl p-3 ${it.rarity === 'legendary' ? 'bg-[#fff6d6] ring-2 ring-sun' : it.rarity === 'rare' ? 'bg-[#e8f7ff]' : 'bg-[#f1ebff]'}`}>
+                <div className="flex items-center gap-2"><span className="text-3xl">{it.emoji}</span><div className="flex-1"><div className="font-display leading-tight">{it.name}</div><div className="text-[11px] uppercase tracking-wide font-semibold text-candy">{it.rarity}{own ? ` · you have ${own}` : ''}</div></div></div>
+                <p className="text-xs mt-1">{it.fact}</p>
+                <button className="btn btn-sun btn-sm mt-2" onClick={() => { if (!spend(it.price)) return buyMsg(); addInv(it.id); soundFx.playFanfare?.(); toast(`${it.name} is in your lab storage!`, it.emoji); }}>Buy · <Price n={it.price} /></button>
+              </div>
+            ); })}
+          </div>
+        </>
+      )}
+      {tab === 'pets' && (
+        <div className="mt-2 grid sm:grid-cols-2 gap-2">
+          {!pets.length && <p>No pets for sale here.</p>}
+          {pets.map((x) => { const own = sp.pets.includes(x.id); return (
+            <div key={x.id} className="rounded-2xl p-3 bg-[#f1ebff]">
+              <div className="flex items-center gap-2"><span className="text-3xl">{x.emoji}</span><div className="font-display">{x.name}</div></div>
+              <p className="text-xs mt-1">{x.what}</p>
+              {own ? <div className="text-sm font-semibold mt-2">✅ Yours!</div> : <button className="btn btn-sun btn-sm mt-2" onClick={() => { if (!buyPet(x.id, x.price)) return buyMsg(); soundFx.playFanfare?.(); toast(`${x.name} joined your crew!`, x.emoji); }}>Adopt · <Price n={x.price} /></button>}
+            </div>
+          ); })}
+          <p className="text-xs sm:col-span-2">Some pets live only on certain planets. Explore to find them all!</p>
+        </div>
+      )}
+      {tab === 'outfits' && (
+        <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {OUTFITS.map((o) => { const own = sp.outfits.includes(o.id); return (
+            <div key={o.id} className="rounded-2xl p-3 bg-[#f1ebff] text-center">
+              <div className="text-3xl">{o.emoji}</div><div className="font-display text-sm">{o.name}</div>
+              {own ? <div className="text-xs font-semibold mt-1">✅ Yours (dress up in 🐾 Pets)</div> : <button className="btn btn-sun btn-sm mt-1" onClick={() => { if (!buyOutfit(o.id, o.price)) return buyMsg(); soundFx.playChime?.(1.2); }}>Buy · <Price n={o.price} /></button>}
+            </div>
+          ); })}
+        </div>
+      )}
+    </Modal>
+  );
+};
+
+const RealtyPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onClose }) => {
+  const p = useProgress();
+  const lots = PLOTS.filter((x) => x.planet === body.id);
+  return (
+    <Modal title="🏡 Real Estate" kicker={`Homes and labs on ${body.name.replace('The ', '')} · 🪙 ${wallet(p)}`} onClose={onClose} wide>
+      <p className="text-sm">Own a home on every world! Build a lab inside, fill it with trinkets, and invite your friends over.</p>
+      {!lots.length && <p className="mt-2">No homes for sale here yet. Try a bigger world!</p>}
+      <div className="mt-2 grid sm:grid-cols-2 gap-2">
+        {lots.map((x) => { const own = p.plots.includes(x.id); return (
+          <div key={x.id} className="rounded-2xl p-3 bg-[#f1ebff]">
+            <div className="flex items-center gap-2"><span className="text-3xl">{x.emoji}</span><div><div className="font-display leading-tight">{x.name}</div><div className="text-xs">Size {x.size} · +{x.bonus} research a day</div></div></div>
+            <p className="text-xs mt-1">{x.blurb}</p>
+            {own ? <button className="btn btn-sky btn-sm mt-2" onClick={() => navigate(`/my-lab/#${x.id}`)}>🏡 Go inside</button>
+              : <button className="btn btn-sun btn-sm mt-2" onClick={() => { if (!spend(x.price)) return buyMsg(); addOnce('plots', x.id); soundFx.playFanfare?.(); toast(`You own ${x.name}! It’s in town now.`, '🏡'); }}>Buy · <Price n={x.price} /></button>}
+          </div>
+        ); })}
+      </div>
+    </Modal>
+  );
+};
+
+const GaragePanel: React.FC<{ body: Body; onClose: () => void; onRide: () => void }> = ({ body, onClose, onRide }) => {
+  const sp = useSpace(); const v = body.land!.vehicle; const own = sp.vehicles.includes(v.id);
+  return (
+    <Modal title="🚙 Vehicle Garage" kicker={`Made for ${body.name.replace('The ', '')} only`} onClose={onClose}>
+      <div className="rounded-2xl bg-[#f1ebff] p-4 text-center">
+        <div className="text-6xl">{v.emoji}</div>
+        <div className="font-display text-2xl mt-1">{v.name}</div>
+        <p className="text-sm mt-1">{v.what}</p>
+        <div className="text-xs mt-1">Goes {v.speed}× faster than walking</div>
+        {own ? <button className="btn btn-sun mt-3" onClick={onRide}>Ride it!</button>
+          : <button className="btn btn-sun mt-3" onClick={() => { if (!buyVehicle(v.id, v.price)) return buyMsg(); soundFx.playFanfare?.(); toast(`The ${v.name} is yours!`, v.emoji); }}>Buy · <Price n={v.price} /></button>}
+      </div>
+      <p className="mt-3 text-xs text-grape/70">Every world needs its own ride. A Mars rover wouldn’t work in Jupiter’s clouds!</p>
+      <p className="mt-1 text-xs text-grape/70">You have {getSpace().vehicles.length} vehicle{getSpace().vehicles.length === 1 ? '' : 's'} across the galaxy.</p>
+    </Modal>
+  );
+};

@@ -1,0 +1,29 @@
+# Planet Violet on the ZimaBlade: the game server + a Cloudflare Tunnel.
+# The game port is never opened on your router. Kids reach it only through the tunnel.
+services:
+  violet:
+    build: .
+    image: planet-violet-server
+    container_name: planet-violet
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_FILE: /data/violet.db
+    volumes:
+      - ./data:/data
+    ports:
+      # The grown-up dashboard, for your home network only. NEVER forward this port on your router.
+      - "8788:8788"
+      # Uncomment to test the game from a computer on your home network (ws://zimablade.local:8787/ws)
+      # - "8787:8787"
+    mem_limit: 1g
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: planet-violet-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      - violet

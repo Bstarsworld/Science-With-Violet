@@ -1,4 +1,4 @@
-// The player's progress: their scientist, Science Stars, badges, story and lab discoveries.
+// The player's progress: their scientist, Science Coins, badges, story and lab discoveries.
 // Saved only on this device (localStorage). Nothing is sent anywhere.
 import { useSyncExternalStore } from 'react';
 import type { Slot } from '../data/rocketParts';
@@ -44,7 +44,7 @@ export type Progress = {
   photos: string[]; // Science Safari creatures photographed
   rocket: string; // the rocket picked in the hangar
   best: Record<string, number>; // best score in each challenge
-  spent: number; // Science Stars spent on lots and lab stuff (rank still counts every star earned)
+  spent: number; // Science Coins spent on lots and lab stuff (rank still counts every star earned)
   plots: string[]; // lots owned in Science Real Estate
   missions: string[]; // missions finished and claimed
   taken: string[]; // missions a scientist has given you
@@ -61,7 +61,7 @@ export const DEFAULT_LOOK: Look = {
 };
 
 const KEY = 'swv-progress-v1';
-const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {}, spent: 0, plots: [], missions: [], taken: [], parts: [], fit: {}, cups: [] };
+const BASE: Progress = { look: null, stars: 0, badges: [], found: [], quests: [], chapter: 0, reactions: [], unlocked: [], sound: true, photos: [], rocket: 'classic', best: {}, spent: 0, plots: ['earth-home'], missions: [], taken: [], parts: [], fit: {}, cups: [] };
 
 let state: Progress = BASE;
 let loaded = false;
@@ -74,6 +74,8 @@ function load() {
     const raw = window.localStorage.getItem(KEY);
     if (raw) state = { ...BASE, ...JSON.parse(raw) };
   } catch { /* private mode: play without saving */ }
+  // every scientist owns a free home lab on Earth
+  if (!state.plots.includes('earth-home')) state = { ...state, plots: ['earth-home', ...state.plots] };
 }
 
 function save() {
@@ -115,7 +117,7 @@ export function useProgress(): Progress {
   return useSyncExternalStore(subscribe, getProgress, () => BASE);
 }
 
-// ranks a scientist climbs as they earn Science Stars
+// ranks a scientist climbs as they earn Science Coins
 export const RANKS = [
   { at: 0, name: 'Curious Kid', emoji: '🐣' },
   { at: 10, name: 'Junior Scientist', emoji: '🔬' },

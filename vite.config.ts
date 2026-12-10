@@ -21,7 +21,7 @@ export default defineConfig(({ isSsrBuild }) => {
           codeSplitting: {
             groups: [
               { name: 'react', test: /node_modules[\/](react|react-dom|scheduler)[\/]/, priority: 2 },
-              { name: 'engine-3d', test: /node_modules[\/](three|three-stdlib|@react-three|postprocessing|maath|troika|camera-controls|meshline|stats-gl|zustand|its-fine|suspend-react|react-use-measure|@monogrid|@use-gesture|tunnel-rat|hls\.js|detect-gpu|n8ao)/ },
+              { name: 'engine-3d', test: /node_modules[\/](three|three-stdlib|@react-three[\/](fiber|drei)|maath|troika|camera-controls|meshline|stats-gl|zustand|its-fine|suspend-react|react-use-measure|@monogrid|@use-gesture|tunnel-rat|hls\.js|detect-gpu)/ },
             ],
           },
         },

@@ -2,9 +2,9 @@
 // The page runs the clock and hearts; these scenes move things and report catches and hits.
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { FastCanvas, Fx } from './FastCanvas';
+import {useFrame} from '@react-three/fiber';
 import { Environment, Lightformer, Stars, AdaptiveDpr } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { candy, glow } from './Toys';
 import { RocketModel } from './RocketModel';
 import { Scientist } from './Scientist';
@@ -129,7 +129,7 @@ export function MeteorDodge(props: Props & { spec: RocketSpec; mods?: Mods }) {
   const compact = typeof window !== 'undefined' && window.innerWidth / window.innerHeight < 0.9;
   const bound = compact ? { x: 1.45, y: 2.6 } : { x: 3.4, y: 2.1 };
   return (
-    <Canvas dpr={[1, 1.6]} camera={{ position: [0, 2.3, 7.4], fov: 55, near: 0.1, far: 200 }} gl={{ antialias: true }} onCreated={({ camera }) => camera.lookAt(0, -0.2, -8)}>
+    <FastCanvas loading="Flying into the meteors…" dpr={[1, 1.6]} camera={{ position: [0, 2.3, 7.4], fov: 55, near: 0.1, far: 200 }} gl={{ antialias: true }} onCreated={({ camera }) => camera.lookAt(0, -0.2, -8)}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={['#0f0830']} />
       <fog attach="fog" args={['#0f0830', 55, 95]} />
@@ -141,11 +141,8 @@ export function MeteorDodge(props: Props & { spec: RocketSpec; mods?: Mods }) {
         <mesh position={[0, 7.4, 0]} scale={[1, 0.35, 1]}><sphereGeometry args={[5.4, 32, 16]} /><meshStandardMaterial color="#ffffff" /></mesh>
       </group>
       <MeteorField {...props} BOUND={bound} />
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.9} luminanceThreshold={0.75} luminanceSmoothing={0.2} mipmapBlur />
-        <Vignette offset={0.3} darkness={0.6} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: 0.9, luminanceThreshold: 0.75, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.6 }} />
+    </FastCanvas>
   );
 }
 
@@ -268,16 +265,13 @@ const RainField: React.FC<Props & { look: Look; HALF: number }> = ({ input, runn
 export function RaindropRescue(props: Props & { look: Look }) {
   const compact = typeof window !== 'undefined' && window.innerWidth / window.innerHeight < 0.9;
   return (
-    <Canvas dpr={[1, 1.6]} camera={{ position: [0, 3.6, compact ? 15 : 11.5], fov: compact ? 56 : 48, near: 0.1, far: 120 }} gl={{ antialias: true }} onCreated={({ camera }) => camera.lookAt(0, 3.4, 0)}>
+    <FastCanvas loading="Filling the clouds…" dpr={[1, 1.6]} camera={{ position: [0, 3.6, compact ? 15 : 11.5], fov: compact ? 56 : 48, near: 0.1, far: 120 }} gl={{ antialias: true }} onCreated={({ camera }) => camera.lookAt(0, 3.4, 0)}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={['#7fb6ff']} />
       <fog attach="fog" args={['#a9ccff', 18, 40]} />
       <Lights />
       <RainField {...props} HALF={compact ? 3.1 : 5.2} />
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.6} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
-        <Vignette offset={0.35} darkness={0.4} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: 0.6, luminanceThreshold: 0.85, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.35, darkness: 0.4 }} />
+    </FastCanvas>
   );
 }

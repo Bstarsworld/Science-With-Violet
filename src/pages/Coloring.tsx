@@ -38,7 +38,7 @@ export default function Coloring() {
   const page = PAGES.find((x) => x.id === pageId)!;
   useEffect(() => {
     const filled = Object.keys(fills[pageId] || {}).length;
-    if (filled >= Math.ceil(page.shapes.filter((s) => !s.line).length * 0.8) && addOnce('badges', `color-${pageId}`)) { addStars(3); toast('Beautiful coloring! +3 Science Stars', '🎨'); }
+    if (filled >= Math.ceil(page.shapes.filter((s) => !s.line).length * 0.8) && addOnce('badges', `color-${pageId}`)) { addStars(3); toast('Beautiful coloring! +3 Science Coins', '🎨'); }
   }, [fills, pageId, page]);
   const pf = fills[pageId] || {};
   const save = (fn: (f: Fills) => Fills) => setFills((prev) => { const f = fn(prev); try { localStorage.setItem(KEY, JSON.stringify(f)); } catch { /* ignore */ } return f; });
@@ -125,7 +125,7 @@ export default function Coloring() {
         <p className="mt-3 text-white/80 text-lg">Color six science pages right in the browser: a rocket blasting off, an erupting volcano, a friendly stegosaurus, a bubbling potion lab, planets and moons, and a rainbow with rain clouds. Tap to fill, use Rainbow Magic for surprise colors, then save your picture to print or share. It works on phones, tablets and computers, with no sign-up.</p>
         <div className="mt-6 grid sm:grid-cols-2 gap-4">
           <div className="card p-5"><h3 className="font-display text-xl">🎨 Color and learn</h3><p className="mt-2 text-white/75">Each page connects to a Science with Violet experiment, like the <Link to="/experiments/diy-bottle-rocket/" className="text-sun underline">DIY Bottle Rocket</Link> and the <Link to="/experiments/rainbow-rain/" className="text-sun underline">Rainbow Rain</Link> experiment.</p></div>
-          <div className="card p-5"><h3 className="font-display text-xl">⭐ Earn Science Stars</h3><p className="mt-2 text-white/75">Color most of a page to earn 3 Science Stars. Stars unlock new planets and rockets in <Link to="/galaxy/" className="text-sun underline">Violet’s Galaxy</Link>.</p></div>
+          <div className="card p-5"><h3 className="font-display text-xl">⭐ Earn Science Coins</h3><p className="mt-2 text-white/75">Color most of a page to earn 3 Science Coins. Spend them on rockets, pets and homes in <Link to="/galaxy/" className="text-sun underline">Space Explorers</Link>.</p></div>
         </div>
       </section>
     </div>

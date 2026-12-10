@@ -1,9 +1,9 @@
 // The home page hero: Planet Violet, orbiting portal moons, floating science toys you can pop.
 import React, { Suspense, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { FastCanvas, Fx } from './FastCanvas';
+import {useFrame, useThree} from '@react-three/fiber';
 import { Environment, Lightformer, Sparkles, Float, ContactShadows, AdaptiveDpr } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { Scientist, VIOLET_LOOK } from './Scientist';
 import { TOYS, candy, glow, glass } from './Toys';
 import { soundFx } from '../utils/audio';
@@ -264,7 +264,7 @@ export default function HeroScene({ onGo, onViolet }: { onGo: (p: Portal) => voi
   };
   return (
     <div className="relative w-full h-full">
-    <Canvas shadows dpr={[1, 1.75]} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }} camera={{ position: [0, 1.6, 15], fov: compact ? 52 : 38 }}>
+    <FastCanvas seeThrough loading="Landing on Planet Violet…" shadows dpr={[1, 1.75]} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }} camera={{ position: [0, 1.6, 15], fov: compact ? 52 : 38 }}>
       <AdaptiveDpr pixelated />
       <CameraRig compact={compact} />
       <ambientLight intensity={0.25} />
@@ -288,11 +288,8 @@ export default function HeroScene({ onGo, onViolet }: { onGo: (p: Portal) => voi
         <Sparkles count={70} scale={[22, 12, 10]} size={3} speed={0.35} color="#fff1b8" />
         <ContactShadows position={[0, -4.2, 0]} opacity={0.35} scale={14} blur={2.8} far={5} color="#2a0d66" />
       </Suspense>
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.7} luminanceThreshold={0.85} luminanceSmoothing={0.2} mipmapBlur />
-        <Vignette eskil={false} offset={0.25} darkness={0.55} />
-      </EffectComposer>
-    </Canvas>
+      <Fx bloom={{ intensity: 0.7, luminanceThreshold: 0.85, luminanceSmoothing: 0.2 }} vignette={{ eskil: false, offset: 0.25, darkness: 0.55 }} />
+    </FastCanvas>
     <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
       {PORTALS.map((p, i) => (
         <div key={p.path} ref={(el) => { labels.current[i] = el; }} className="absolute left-0 top-0 text-center whitespace-nowrap transition-opacity duration-500" style={{ opacity: 0 }}>

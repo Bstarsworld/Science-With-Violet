@@ -1,0 +1,22 @@
+{
+  "name": "planet-violet-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kid-safe multiplayer server for sciencewithviolet.com (Science Island, friends' labs, rocket races).",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "dev": "DEV_ORIGINS=1 ADMIN_TOKEN=dev-admin-token-123456 DB_FILE=./data/dev.db node --disable-warning=ExperimentalWarning --watch src/main.ts",
+    "test": "node --disable-warning=ExperimentalWarning test/smoke.ts",
+    "loadtest": "node --disable-warning=ExperimentalWarning test/loadtest.ts",
+    "check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.1"
+  }
+}

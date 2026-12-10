@@ -61,10 +61,13 @@ export default function Home() {
           </button>
         </div>
         <div className="absolute inset-x-0 bottom-6 sm:bottom-8 flex justify-center gap-3 px-4">
-          <Link to="/galaxy/" onClick={() => soundFx.playFanfare?.()} className="btn btn-sun btn-lg">🚀 Start the adventure</Link>
+          <Link to="/galaxy/" onClick={() => soundFx.playFanfare?.()} className="btn btn-sun btn-lg">🚀 Play Space Explorers</Link>
           <button onClick={() => { soundFx.playPop(1.1); setVideo(featured); }} className="btn btn-lg hidden sm:inline-flex">▶ Watch Violet</button>
         </div>
       </section>
+
+      {/* THE GAME: gameplay trailer + a big Play Now */}
+      <SpaceExplorers />
 
       {/* NEW EPISODES */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-24">
@@ -91,7 +94,7 @@ export default function Home() {
               <h2 className="h-pop text-5xl sm:text-6xl mt-5">Science Island needs <span className="h-pop-sun h-pop">you!</span></h2>
               <p className="mt-5 text-lg sm:text-xl text-white/90 leading-relaxed">
                 A meteor shower knocked out the power in Violet&apos;s lab and scattered her science treasures across the island.
-                Create your own scientist, explore five zones, collect treasures, finish quests and earn Science Stars to climb from
+                Create your own scientist, explore five zones, collect treasures, finish quests and earn Science Coins to climb from
                 <b> Curious Kid</b> all the way to <b>Cosmic Genius</b>.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
@@ -218,4 +221,52 @@ const MiniVideo: React.FC<{ e: Experiment; onPlay: (e: Experiment) => void }> = 
       <div className="absolute left-3 right-3 bottom-3 font-display text-white text-base sm:text-lg leading-tight">{e.emoji} {e.title}</div>
     </button>
   </Tilt>
+);
+
+// ---------------- Space Explorers: the game, sold with real gameplay ----------------
+const SE_FEATURES: [string, string, string][] = [
+  ['🪐', 'Real planets', 'Land on Mars, the Moon, Titan, Europa and more'],
+  ['📡', '35 missions', 'Mission Control calls you on the radio'],
+  ['🎖️', '11 ranks', 'Space Cadet all the way to Space Legend'],
+  ['✨', 'Find the stars', 'Orion’s Belt, the North Star, the Big Dipper'],
+  ['🐾', 'Pets + homes', 'Pets with outfits, and a home on every world'],
+  ['🧑‍🚀', 'Play with friends', 'Fly together, race and team up on missions'],
+];
+const LazyLoop: React.FC<{ src: string; poster: string; className?: string }> = ({ src, poster, className = '' }) => {
+  const ref = React.useRef<HTMLVideoElement>(null); const [on, setOn] = useState(false);
+  useEffect(() => {
+    const v = ref.current; if (!v || typeof IntersectionObserver === 'undefined') { setOn(true); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setOn(true); v.play?.().catch(() => {}); } else v.pause?.(); }, { rootMargin: '200px' });
+    io.observe(v); return () => io.disconnect();
+  }, []);
+  return <video ref={ref} className={className} poster={poster} src={on ? src : undefined} muted loop playsInline autoPlay preload="none" aria-label="Space Explorers gameplay" />;
+};
+const SpaceExplorers: React.FC = () => (
+  <section className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-20 sm:pt-24">
+    <div className="text-center">
+      <div className="kicker">New! The Science with Violet game</div>
+      <h2 className="h-pop text-[2.3rem] sm:text-6xl leading-[0.95] mt-2">Become a <span className="rainbow-text" style={{ textShadow: 'none', filter: 'drop-shadow(0 6px 0 #4b22b3)' }}>Space Explorer</span> with Violet!</h2>
+      <p className="mt-4 text-lg sm:text-xl text-white/80 max-w-2xl mx-auto">Fly your own rocket across the real solar system. Take missions from Mission Control, land on alien worlds, earn coins and rank up from Space Cadet to Space Legend.</p>
+    </div>
+    <Link to="/galaxy/" onClick={() => soundFx.playFanfare?.()} className="group relative mt-8 block rounded-[32px] overflow-hidden border-4 border-white/15 shadow-[0_30px_80px_-25px_rgba(124,77,255,.9)]" aria-label="Play Space Explorers now">
+      <LazyLoop src="/video/space-explorers.mp4" poster="/video/space-explorers.jpg" className="w-full aspect-video object-cover bg-night" />
+      <div className="absolute inset-0 bg-gradient-to-t from-night/85 via-night/10 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="hidden sm:block text-left">
+          <div className="font-display text-3xl text-white drop-shadow">Your rocket is ready, Explorer.</div>
+          <div className="text-white/80 font-semibold">Free · no ads · no sign-up · works on iPad</div>
+        </div>
+        <span className="play-now btn btn-sun btn-lg !text-2xl sm:!text-3xl !px-10 sm:!px-14 !py-5 group-hover:scale-105 transition-transform">▶ PLAY NOW</span>
+      </div>
+    </Link>
+    <div className="mt-8 grid grid-cols-2 lg:grid-cols-6 gap-3">
+      {SE_FEATURES.map(([e, title, text]) => (
+        <div key={title} className="card p-4 text-center">
+          <div className="text-3xl">{e}</div>
+          <div className="font-display text-lg mt-1 leading-tight">{title}</div>
+          <div className="text-xs text-white/70 mt-1">{text}</div>
+        </div>
+      ))}
+    </div>
+  </section>
 );

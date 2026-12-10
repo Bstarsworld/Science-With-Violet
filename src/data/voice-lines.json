@@ -7,7 +7,7 @@
   {"id": "blastoff-1", "group": "Galaxy map", "where": "The rocket takes off", "mood": "Loud countdown", "line": "Three... two... one... BLAST OFF!"},
   {"id": "blastoff-2", "group": "Galaxy map", "where": "The rocket takes off", "mood": "Hold on tight!", "line": "Buckle up! Here we gooo!"},
   {"id": "landing", "group": "Galaxy map", "where": "The rocket lands on a planet", "mood": "Happy", "line": "We made it! Let's explore!"},
-  {"id": "locked", "group": "Galaxy map", "where": "Tapping a locked planet", "mood": "Encouraging", "line": "Ooh, that planet is still locked. Earn more Science Stars to fly there!"},
+  {"id": "locked", "group": "Galaxy map", "where": "Tapping a locked planet", "mood": "Encouraging", "line": "Ooh, that planet is still locked. Earn more Science Coins to fly there!"},
   {"id": "coming-soon", "group": "Galaxy map", "where": "Tapping the mystery planet", "mood": "Secretive", "line": "Shhh! I'm still building that world. Come back soon!"},
   {"id": "hangar-hi", "group": "Rocket Hangar", "where": "Opening the Rocket Hangar", "mood": "Proud", "line": "Welcome to my Rocket Hangar! Which rocket do you want to fly?"},
   {"id": "rocket-pick", "group": "Rocket Hangar", "where": "Picking a rocket", "mood": "Cheerful", "line": "Ooh, good choice!"},

@@ -60,7 +60,7 @@ export const ZONES: Zone[] = [
 export const itemId = (z: Zone, i: number) => `${z.id}-${i}`;
 export const TOTAL_ITEMS = ZONES.reduce((n, z) => n + z.items.length, 0);
 
-// costume pieces you unlock by earning Science Stars or finishing the story
+// costume pieces you unlock by earning Science Coins or finishing the story
 export type Unlock = { key: string; label: string; stars?: number; chapter?: number };
 export const LOCKS: Record<string, Unlock> = {
   'pet:dino': { key: 'pet:dino', label: 'Dino buddy', stars: 10 },
