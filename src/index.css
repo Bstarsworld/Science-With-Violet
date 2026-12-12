@@ -23,6 +23,9 @@ body {
   margin: 0; min-height: 100vh; color: #fff8ef; font-family: var(--font-sans);
   background: #140834; -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
+/* full-screen game mode: the page can't scroll, so a swipe can't pull you out of the game (iPad) */
+html.game-full, html.game-full body { overflow: hidden; overscroll-behavior: none; height: 100%; }
+html.game-full body { position: fixed; inset: 0; width: 100%; }
 ::selection { background: #ff5fa2; color: #fff; }
 img { -webkit-user-drag: none; }
 button, a { -webkit-tap-highlight-color: transparent; }

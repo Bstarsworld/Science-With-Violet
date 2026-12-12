@@ -10,7 +10,7 @@ import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
 import { toast, VioletFace } from '../ui';
 import { MissionsButton } from '../components/Missions';
-import { OnlineChip, TalkBar, autoConnect, openFriendLab, openOnline } from '../components/Online';
+import { TalkBar, autoConnect, openFriendLab, openOnline } from '../components/Online';
 import { useMmo, useFamily, getFamily, shareLab, unshareLab, goMyLab, leaveWorld, visitLab } from '../net/mmo';
 
 const LabBuilder = lazy(() => import('../three/LabBuilder'));
@@ -173,9 +173,11 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
 
 // ---------------- inside your lab ----------------
 type Tab = ItemCat | 'styles' | 'mine';
+const SHOP_TABS: ItemCat[] = ['science', 'furniture', 'bedroom', 'kitchen', 'garden', 'fun', 'decor', 'brand'];
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'science', label: '🔬 Science' }, { id: 'furniture', label: '🛋️ Furniture' }, { id: 'fun', label: '🕹️ Fun' },
-  { id: 'decor', label: '🖼️ Walls' }, { id: 'blocks', label: '🧱 Blocks' }, { id: 'styles', label: '🎨 Paint' }, { id: 'mine', label: '📦 My stuff' },
+  { id: 'science', label: '🔬 Science' }, { id: 'furniture', label: '🛋️ Living' }, { id: 'bedroom', label: '🛏️ Bedroom' }, { id: 'kitchen', label: '🍳 Kitchen' },
+  { id: 'garden', label: '🌷 Garden' }, { id: 'fun', label: '🕹️ Fun' }, { id: 'decor', label: '🖼️ Walls' },
+  ...(ITEMS.some((i) => i.sponsor) ? [{ id: 'brand' as Tab, label: '⭐ Brands' }] : []), { id: 'blocks', label: '🧱 Blocks' }, { id: 'styles', label: '🎨 Paint' }, { id: 'mine', label: '📦 My stuff' },
 ];
 
 const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: string) => void }> = ({ plot, onRealty, onSwitch }) => {
@@ -334,7 +336,6 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
             <button className="btn btn-white btn-sm" onClick={onRealty} title="Buy land">🏡<span className="hidden sm:inline"> Buy land</span></button>
             <MissionsButton />
             <ShareButton plotId={plot.id} lab={lab} />
-            <OnlineChip />
             <div className="flex bg-white/95 rounded-2xl p-1 shadow-[0_4px_0_rgba(0,0,0,.2)]">
               {(['build', 'explore'] as const).map((m) => (
                 <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); setFact(null); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🚶 Explore'}</button>
@@ -373,7 +374,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
                 {TABS.map((t) => <button key={t.id} onClick={() => { setTab(t.id); soundFx.playHover?.(); }} className={`shrink-0 rounded-xl px-3 py-1.5 text-sm font-display ${tab === t.id ? 'bg-violet text-white' : 'bg-[#f1ebff]'}`}>{t.label}</button>)}
               </div>
               <div className="flex gap-2 overflow-x-auto pt-1 pb-1 min-h-[96px]">
-                {(tab === 'science' || tab === 'furniture' || tab === 'fun' || tab === 'decor') && ITEMS.filter((i) => i.cat === tab && (!i.reward || (labs.inv[i.id] || 0) > 0)).map((i) => {
+                {SHOP_TABS.includes(tab as ItemCat) && ITEMS.filter((i) => i.cat === tab && (!i.reward || (labs.inv[i.id] || 0) > 0)).map((i) => {
                   const have = labs.inv[i.id] || 0;
                   return (
                     <button key={i.id} onClick={() => pick(i.id)} className={`shrink-0 w-[92px] rounded-2xl p-2 text-center transition ${hand === i.id ? 'bg-sun shadow-[0_4px_0_#c98a00]' : 'bg-[#f6f2ff] hover:bg-[#ece4ff]'}`}>
@@ -381,6 +382,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
                       <div className="text-[11px] font-display leading-tight mt-1 h-7 grid place-items-center">{i.name}</div>
                       <div className="text-[11px] font-semibold">{have ? `📦 ${have}` : i.reward ? '🏅 Reward' : `🪙 ${i.price}`}</div>
                       {i.research ? <div className="text-[10px] text-violet font-semibold">🔬 +{i.research}/day</div> : null}
+                      {i.sponsor ? <div className="text-[10px] text-grape/70 font-semibold">Sponsored · {i.sponsor}</div> : null}
                     </button>
                   );
                 })}
@@ -490,7 +492,6 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
         </div>
         <button className="btn btn-white btn-sm" onClick={onBack}>← My labs</button>
         {(v.plots?.length || 0) > 1 && <div className="flex flex-wrap gap-1.5">{v.plots!.map((pid) => { const pp = plotById(pid); return pp ? <button key={pid} className={`btn btn-sm ${pid === v.plot ? 'btn-sun' : 'btn-white'}`} onClick={() => visitLab(id, pid)}>{pp.emoji} {pp.name}</button> : null; })}</div>}
-        <OnlineChip />
       </div>
       <TalkBar className="absolute z-10 left-3 sm:left-5 bottom-24" />
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(92vw,520px)]">

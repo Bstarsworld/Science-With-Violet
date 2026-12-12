@@ -25,12 +25,14 @@ export type Space = {
   gdone: string[]; // finished Space Explorer missions
   sky: string[]; // constellations you've scanned
   rankSeen: number; // the highest rank we already celebrated (and gave the reward for)
+  seenRockets: string[]; // real rockets you read about in the dealership showrooms
+  parked: Record<string, [number, number, number]>; // where your vehicle is parked on each world
 };
 const KEY = 'swv-space-v1';
 const BASE: Space = {
   at: HOME, visited: [HOME], survived: [HOME], quests: [], gear: [], vehicles: ['e-bike'], pets: ['robo'], pet: 'robo',
   outfits: [], wear: {}, bag: {}, bagLvl: 0, blaster: 0, fuel: 100, hull: 100, daily: { last: null, n: 0 }, recycled: 0, facts: [],
-  gm: null, gdone: [], sky: [], rankSeen: 0,
+  gm: null, gdone: [], sky: [], rankSeen: 0, seenRockets: [], parked: {},
 };
 let state: Space = BASE, loaded = false;
 const subs = new Set<() => void>();
@@ -47,7 +49,7 @@ export function setSpace(fn: (s: Space) => Partial<Space>) {
 }
 export const useSpace = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getSpace, () => BASE);
 
-const once = <K extends 'visited' | 'survived' | 'quests' | 'gear' | 'vehicles' | 'outfits' | 'facts' | 'gdone' | 'sky'>(k: K, id: string) => {
+const once = <K extends 'visited' | 'survived' | 'quests' | 'gear' | 'vehicles' | 'outfits' | 'facts' | 'gdone' | 'sky' | 'seenRockets'>(k: K, id: string) => {
   if (getSpace()[k].includes(id)) return false;
   setSpace((s) => ({ [k]: [...s[k], id] } as Partial<Space>)); return true;
 };
@@ -57,6 +59,9 @@ export const markQuest = (id: string) => once('quests', id);
 export const learnFact = (f: string) => once('facts', f);
 export const markSky = (id: string) => once('sky', id);
 export const markMission = (id: string) => once('gdone', id);
+/** read about a real rocket in a showroom: the first time gives 2 coins */
+export const seeRocket = (id: string) => { const first = once('seenRockets', id); if (first) addStars(2); return first; };
+export const parkVehicle = (body: string, p: [number, number, number] | null) => setSpace((s) => { const parked = { ...s.parked }; if (p) parked[body] = p; else delete parked[body]; return { parked }; });
 
 // ---------- buying things (returns false if there aren't enough coins)
 export function buyVehicle(id: string, price: number) { if (getSpace().vehicles.includes(id)) return true; if (!spend(price)) return false; once('vehicles', id); return true; }

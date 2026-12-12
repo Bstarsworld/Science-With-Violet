@@ -21,12 +21,17 @@ import type { Mods } from '../data/rocketParts';
 import { PETS, type PetKind } from '../data/shop';
 import { DEFAULT_LOOK, type HairStyle } from '../store/progress';
 import { move as sendMove } from '../net/mmo';
+import { Interior, type RoomId, type InteriorEvents } from './Interior';
+import { Model } from './Furniture';
+import type { RealRocket } from '../data/realRockets';
+import type { LabItem } from '../data/labs';
 
 export const TR = 26; // town planet radius
 export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go before survival (angle)
 export type TownInput = { x: number; y: number; keys: Record<string, boolean>; jump: boolean };
 export type TownEvents = {
-  onNear: (b: BuildingId | `home:${string}` | null) => void;
+  onNear: (b: string | null) => void; // a building id, home:<plot>, lot:<plot>, friend:<id>, or car
+  onDoor: (b: RoomId) => void; // walked up to a shop's front door
   onSpot: (i: number) => void; // walked into a mission item
   onDome: () => void; // bumped the survival dome
   onTick: (t: { riding: boolean; moving: boolean; dt: number }) => void;
@@ -42,12 +47,24 @@ export const BUILDINGS: { id: BuildingId; name: string; emoji: string; az: numbe
   { id: 'mechanic', name: 'Rocket Mechanic', emoji: '🔧', az: 120, color: '#ffb23f', roof: '#ff7a3d' },
   { id: 'shop', name: 'Trading Post', emoji: '🛍️', az: 180, color: '#ff9ad0', roof: '#ff5fa2' },
   { id: 'realty', name: 'Real Estate', emoji: '🏡', az: 240, color: '#46c2ff', roof: '#1f5fd6' },
-  { id: 'garage', name: 'Vehicle Garage', emoji: '🚙', az: 300, color: '#b07cff', roof: '#7c4dff' },
+  { id: 'garage', name: 'Vehicle Dealership', emoji: '🚙', az: 300, color: '#b07cff', roof: '#7c4dff' },
 ];
 const BPOLAR = 19 * (Math.PI / 180);
 export const buildingPoint = (az: number) => townPoint(BPOLAR, (az * Math.PI) / 180);
 /** where each home you own on this world stands */
 export const homePoint = (k: number) => townPoint(40 * (Math.PI / 180), ((30 + k * 72) * Math.PI) / 180);
+/** the carport next to each home, where your vehicle waits for you */
+export const carportPoint = (k: number) => townPoint(40 * (Math.PI / 180), ((30 + k * 72 + 11.5) * Math.PI) / 180);
+/** friends' houses go next door to yours, down the same street */
+export const friendPoint = (base: number, j: number) => townPoint(40 * (Math.PI / 180), ((30 + base * 72 - 15 - j * 14) * Math.PI) / 180);
+/** each shop's front door (on the side that faces the landing pad), and the spot just outside it */
+export function doorPoint(az: number, out = 0): THREE.Vector3 {
+  const n = new THREE.Vector3(...buildingPoint(az)).normalize();
+  const t = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
+  return n.multiplyScalar(TR).addScaledVector(t, 2.45 + out).normalize();
+}
+export type Lot = { id: string; name: string; emoji: string; price: number; slot: number; own: boolean };
+export type FriendHouse = { id: number; nick: string; j: number };
 
 // ---------------------------------------------------------------- walking on a ball
 type Walker = { n: THREE.Vector3; f: THREE.Vector3; walk: React.MutableRefObject<number>; up: number; vy: number };
@@ -149,17 +166,34 @@ const Building: React.FC<{ id: BuildingId; name: string; emoji: string; color: s
     </group>
   );
 };
-const Home: React.FC<{ name: string; emoji: string }> = ({ name, emoji }) => {
-  const m = useMemo(() => ({ wall: candy('#fff4e0'), roof: candy('#ff5fa2'), door: candy('#7c4dff') }), []);
+const Home: React.FC<{ name: string; emoji: string; roof?: string; color?: string }> = ({ name, emoji, roof = '#ff5fa2', color = '#ffe680' }) => {
+  const m = useMemo(() => ({ wall: candy('#fff4e0'), roof: candy(roof), door: candy('#7c4dff') }), [roof]);
   return (
     <group>
       <mesh material={m.wall} position={[0, 1.1, 0]}><boxGeometry args={[3, 2.2, 2.6]} /></mesh>
       <mesh material={m.roof} position={[0, 2.8, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[2.4, 1.4, 4]} /></mesh>
       <mesh material={m.door} position={[0, 0.7, 1.32]}><boxGeometry args={[0.8, 1.4, 0.1]} /></mesh>
-      <Billboard position={[0, 4, 0]}><Label fontSize={0.4} color="#ffe680" outlineWidth={0.06} outlineColor="#1d0b4f">{`${emoji} ${name}`}</Label></Billboard>
+      <group position={[1.6, 0, 1.6]} scale={0.8}><Model id="flower-bed" /></group>
+      <group position={[-1.9, 0, 1.7]} scale={0.9}><Model id="tree-blossom" /></group>
+      <Billboard position={[0, 4, 0]}><Label fontSize={0.4} color={color} outlineWidth={0.06} outlineColor="#1d0b4f">{`${emoji} ${name}`}</Label></Billboard>
     </group>
   );
 };
+const Carport: React.FC = () => (
+  <group>
+    {[[-1.2, -1.1], [1.2, -1.1], [-1.2, 1.1], [1.2, 1.1]].map(([x, z], i) => <mesh key={i} position={[x, 1.1, z]}><cylinderGeometry args={[0.07, 0.07, 2.2, 8]} /><meshStandardMaterial color="#ffffff" /></mesh>)}
+    <mesh position={[0, 2.25, 0]}><boxGeometry args={[2.8, 0.14, 2.8]} /><meshStandardMaterial color="#7c4dff" /></mesh>
+    <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[2.6, 2.6]} /><meshStandardMaterial color="#d9d3e8" /></mesh>
+  </group>
+);
+const ForSale: React.FC<{ name: string; emoji: string; price: number }> = ({ name, emoji, price }) => (
+  <group>
+    <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[3.6, 3.2]} /><meshStandardMaterial color="#c8a77a" transparent opacity={0.65} /></mesh>
+    {[[-1.8, 0], [1.8, 0], [0, -1.6]].map(([x, z], i) => <mesh key={i} position={[x, 0.25, z]} rotation={[0, i === 2 ? 0 : Math.PI / 2, 0]}><boxGeometry args={[i === 2 ? 3.6 : 3.2, 0.08, 0.08]} /><meshStandardMaterial color="#ffffff" /></mesh>)}
+    <group position={[1.1, 0, 1.3]}><Model id="sign-sale" /></group>
+    <Billboard position={[0, 2.4, 0]}><Label fontSize={0.34} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${emoji} ${name} · 🪙 ${price}`}</Label></Billboard>
+  </group>
+);
 
 // ---------------------------------------------------------------- vehicles (one simple model per kind)
 export const VehicleModel: React.FC<{ v: Vehicle }> = ({ v }) => {
@@ -212,8 +246,11 @@ type Props = {
   riding: Vehicle | null; free: boolean; spots: Spot[]; got: Set<number>; homes: { id: string; name: string; emoji: string }[];
   npcLook: Look; npcBusy: boolean; input: React.MutableRefObject<TownInput>; ev: TownEvents; active: boolean; online: boolean; startAt?: BuildingId | null;
   bots?: number; filmCam?: string | null; // film mode: pretend kids, and a camera move instead of the chase camera
+  lots: Lot[]; friends: FriendHouse[]; parked: [number, number, number] | null; where: React.MutableRefObject<[number, number, number]>;
+  inside: RoomId | null; iev: InteriorEvents; ownsVehicle: boolean; rockets: RealRocket[]; seen: string[]; brands: LabItem[];
 };
-const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, free, spots, got, homes, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null }) => {
+const ROOM_AT: [number, number, number] = [0, 600, 0]; // the insides of the shops are built far above the town
+const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, free, spots, got, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null, lots, friends, parked, where, inside, iev, ownsVehicle, rockets, seen, brands }) => {
   const L = body.land!; const pal = L.palette;
   const { camera } = useThree();
   const me = useMemo<Walker>(() => { const n = new THREE.Vector3(...townPoint(6 * Math.PI / 180, Math.PI / 2)).normalize(); return { n, f: new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize(), walk: { current: 0 }, up: 0, vy: 0 }; }, []);
@@ -223,7 +260,23 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const camPos = useMemo(() => new THREE.Vector3(), []), want = useMemo(() => new THREE.Vector3(), []), look2 = useMemo(() => new THREE.Vector3(), []);
   const first = useRef(true); const near = useRef<string | null>(null); const lastDome = useRef(0);
   const grav = Math.max(0.15, L.gravity) * 9.8;
-  const homeSpots = useMemo(() => homes.map((h, k) => ({ ...h, p: new THREE.Vector3(...homePoint(k)) })), [homes]);
+  const homeSpots = useMemo(() => lots.map((h) => ({ ...h, p: new THREE.Vector3(...homePoint(h.slot)) })), [lots]);
+  const base = lots.find((l) => l.own)?.slot ?? 0;
+  const friendSpots = useMemo(() => friends.map((f) => ({ ...f, p: new THREE.Vector3(...friendPoint(base, f.j)) })), [friends, base]);
+  const doors = useMemo(() => BUILDINGS.filter((b) => b.id !== 'npc').map((b) => ({ id: b.id as RoomId, p: doorPoint(b.az) })), []);
+  const parkedV = useMemo(() => (parked ? new THREE.Vector3(...parked).normalize() : null), [parked]);
+  const insideRef = useRef(inside); insideRef.current = inside;
+  const lastDoor = useRef(-9);
+  // coming back out of a shop: stand just outside its door, facing the town square
+  const prevInside = useRef<RoomId | null>(null);
+  useEffect(() => {
+    const was = prevInside.current; prevInside.current = inside;
+    if (was && !inside) {
+      const b = BUILDINGS.find((x) => x.id === was)!; const n = doorPoint(b.az, 1.4);
+      me.n.copy(n); me.f.set(0, 1, 0).addScaledVector(n, -n.y).normalize(); me.up = 0; me.vy = 0;
+      buddy.n.copy(n); first.current = true;
+    }
+  }, [inside, me, buddy]);
   const bpts = useMemo(() => BUILDINGS.map((b) => ({ id: b.id, p: new THREE.Vector3(...buildingPoint(b.az)) })), []);
   const spotV = useMemo(() => spots.map((s) => new THREE.Vector3(...s.p)), [spots]);
   const gotRef = useRef(got); gotRef.current = got;
@@ -231,6 +284,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
 
   useFrame((st, dtRaw) => {
+    if (insideRef.current) return; // the shop's own camera and controls take over
     const dt = Math.min(dtRaw, 0.05), k = input.current.keys, now = st.clock.elapsedTime;
     let fwd = active ? input.current.y : 0, turn = active ? -input.current.x : 0;
     if (filmCam) {
@@ -258,13 +312,20 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     }
     // keep out of buildings
     for (const b of bpts) { if (b.id === 'npc') continue; tmp.a.copy(b.p).normalize(); const d = tmp.a.distanceTo(me.n) * TR; if (d < 2.3) me.n.addScaledVector(tmp.b.copy(me.n).sub(tmp.a).normalize(), (2.3 - d) / TR).normalize(); }
+    // walk up to a shop's door and you go in
+    if (active && fwd > 0.1 && now - lastDoor.current > 1.2) for (const d of doors) { if (d.p.distanceTo(me.n) * TR < 1.0) { lastDoor.current = now; ev.onDoor(d.id); break; } }
+    // your houses and your friends' houses are solid too
+    for (const h of [...homeSpots.filter((x) => x.own), ...friendSpots]) { tmp.a.copy(h.p).normalize(); const d = tmp.a.distanceTo(me.n) * TR; if (d < 2.1) me.n.addScaledVector(tmp.b.copy(me.n).sub(tmp.a).normalize(), (2.1 - d) / TR).normalize(); }
+    where.current = [me.n.x * TR, me.n.y * TR, me.n.z * TR];
     if (meG.current) place(meG.current, me);
     follow(buddy, me.n, speed * 1.1, dt, 1.6);
     if (petG.current) place(petG.current, buddy, 0.6 + Math.sin(now * 3) * 0.15);
     // what am I next to?
     let n: string | null = null;
     for (const b of bpts) { const door = b.id === 'npc' ? 3 : 4.2; if (tmp.a.copy(b.p).normalize().distanceTo(me.n) * TR < door) n = b.id; }
-    for (const h of homeSpots) if (tmp.a.copy(h.p).normalize().distanceTo(me.n) * TR < 3.6) n = `home:${h.id}`;
+    for (const h of homeSpots) if (tmp.a.copy(h.p).normalize().distanceTo(me.n) * TR < 3.6) n = h.own ? `home:${h.id}` : `lot:${h.id}`;
+    for (const f of friendSpots) if (tmp.a.copy(f.p).normalize().distanceTo(me.n) * TR < 3.4) n = `friend:${f.id}`;
+    if (!riding && parkedV && parkedV.distanceTo(me.n) * TR < 2.6) n = 'car';
     if (n !== near.current) { near.current = n; ev.onNear(n as Parameters<TownEvents['onNear']>[0]); }
     spotV.forEach((p, i) => { if (!gotRef.current.has(i) && tmp.a.copy(p).normalize().distanceTo(me.n) * TR < 1.6 + me.up * 0.3) ev.onSpot(i); });
     ev.onTick({ riding: !!riding, moving: Math.abs(fwd) > 0.1, dt });
@@ -284,7 +345,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     camP0.copy(me.n).multiplyScalar(TR + 1.2 + me.up);
     for (let i = 0; i < 6; i++) {
       camTmp.copy(want).normalize(); const h = want.length() - TR;
-      const hit = h < 5.4 && bpts.some((b) => b.id !== 'npc' && camTmp.distanceTo(camTmp2.copy(b.p).normalize()) * TR < 3.4);
+      const hit = h < 5.4 && (bpts.some((b) => b.id !== 'npc' && camTmp.distanceTo(camTmp2.copy(b.p).normalize()) * TR < 3.4) || homeSpots.some((x) => x.own && camTmp.distanceTo(camTmp2.copy(x.p).normalize()) * TR < 2.8));
       if (!hit) break; want.lerp(camP0, 0.3);
     }
     if (first.current) { camPos.copy(want); first.current = false; } else camPos.lerp(want, 1 - Math.exp(-dt * 5));
@@ -296,6 +357,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const pad = useMemo(() => glow('#ffd23f', 1.5), []);
   return (
     <>
+      {inside && <Interior kind={inside} look={look} pet={pet} petWear={petWear} input={input} active={active} vehicle={L.vehicle} ownsVehicle={ownsVehicle} spec={spec} mods={mods} rockets={rockets} seen={seen} brands={brands} ev={iev} origin={ROOM_AT} />}
+      <group visible={!inside}>
       <color attach="background" args={[pal.sky]} />
       <fog attach="fog" args={[pal.fog, 40, 130]} />
       <ambientLight intensity={0.6} />
@@ -316,7 +379,16 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
         {npcBusy && <mesh position={[0, 3.7, 0]} material={pad}><sphereGeometry args={[0.25, 12, 10]} /></mesh>}
       </OnGround>
       {BUILDINGS.filter((b) => b.id !== 'npc').map((b) => <OnGround key={b.id} p={buildingPoint(b.az)}><Building {...b} locked={!free} /></OnGround>)}
-      {homes.map((h, k) => <OnGround key={h.id} p={homePoint(k)}><Home name={h.name} emoji={h.emoji} /></OnGround>)}
+      {lots.map((h) => h.own
+        ? <React.Fragment key={h.id}><OnGround p={homePoint(h.slot)}><Home name={h.name} emoji={h.emoji} /></OnGround><OnGround p={carportPoint(h.slot)}><Carport /></OnGround></React.Fragment>
+        : <OnGround key={h.id} p={homePoint(h.slot)}><ForSale name={h.name} emoji={h.emoji} price={h.price} /></OnGround>)}
+      {friends.map((f) => <OnGround key={f.id} p={friendPoint(base, f.j)}><Home name={`${f.nick}’s house`} emoji="🤝" roof={['#46c2ff', '#7bdc5a', '#ffb23f', '#b07cff'][f.j % 4]} color="#bfe8ff" /></OnGround>)}
+      {!riding && parked && (
+        <OnGround p={parked} face={Math.PI / 2}>
+          <VehicleModel v={L.vehicle} />
+          <Billboard position={[0, 2.6, 0]}><Label fontSize={0.32} color="#ffd23f" outlineWidth={0.05} outlineColor="#1d0b4f">{`${L.vehicle.emoji} Your ${L.vehicle.name}`}</Label></Billboard>
+        </OnGround>
+      )}
       {/* mission items */}
       {spots.map((s, i) => !got.has(i) && (
         <OnGround key={i} p={s.p}>
@@ -338,6 +410,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       {bots > 0 && <FakeKids n={bots} vehicle={L.vehicle} />}
       {w && <Sparkles count={w.count} scale={[60, 40, 60]} position={[0, TR, 0]} size={w.size} speed={w.speed} color={w.color} />}
       {(L.weather === 'geysers' || L.weather === 'volcano') && <Geysers color={L.weather === 'volcano' ? '#ffb23f' : '#e8f7ff'} />}
+      </group>
       <Fx bloom={{ intensity: 0.7, luminanceThreshold: 0.8, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.5 }} />
     </>
   );

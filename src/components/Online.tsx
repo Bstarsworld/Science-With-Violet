@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, navigate } from '../router';
 import { soundFx } from '../utils/audio';
-import { toast } from '../ui';
+import { toast, setNavOnline } from '../ui';
 import {
   useMmo, useFamily, getFamily, setFamily, connect, disconnect, talk, addFriend, answerFriend, removeFriend, invite, block, report,
   rename, updateSettings, requestData, deleteEverything, randomPick, minutesLeft, dismissInvite, goWorld, visitLab, setRaceWith, setMissionWith,
@@ -36,6 +36,9 @@ export const OnlineChip: React.FC<{ className?: string }> = ({ className = '' })
     </button>
   );
 };
+
+// pinned in the header on every game screen
+setNavOnline(OnlineChip);
 
 // ---------------------------------------------------------------- phrases + emotes bar
 export const TalkBar: React.FC<{ className?: string }> = ({ className = '' }) => {

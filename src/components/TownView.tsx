@@ -3,10 +3,12 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../router';
 import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
-import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, bagCount, bagSize } from '../store/space';
+import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, bagCount, bagSize, seeRocket, parkVehicle } from '../store/space';
 import { addInv, ownedCount } from '../store/labs';
 import { type Body, type BuildingId, type Quest, type Step } from '../data/universe';
-import { PLOTS } from '../data/labs';
+import { PLOTS, plotById, itemById } from '../data/labs';
+import { SPONSOR_ITEMS } from '../data/sponsors';
+import { showroomFor, realRocketById } from '../data/realRockets';
 import { PETS, OUTFITS, BLASTER, BACKPACK, BACKPACK_PRICE, FUEL_COST, REPAIR_COST, trinketsOn } from '../data/shop';
 import { rocketById } from '../data/galaxy';
 import { modsFor } from '../data/rocketParts';
@@ -16,8 +18,10 @@ import { toast } from '../ui';
 import { Joystick, HoldButton } from './Joystick';
 import { Modal, BackpackPanel, PetsPanel, coarse, FILM, type UniverseProps } from './Universe';
 import { RankChip, openMissionLog } from './SpaceMissions';
-import { getFamily, enterPlanet, leaveWorld } from '../net/mmo';
-import { townPoint, BUILDINGS, type Spot, type TownEvents, type TownInput } from '../three/Town';
+import { getFamily, enterPlanet, leaveWorld, useMmo } from '../net/mmo';
+import { openFriendLab } from './Online';
+import { townPoint, BUILDINGS, homePoint, carportPoint, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse } from '../three/Town';
+import { roomName, type Hot, type InteriorEvents, type RoomId } from '../three/Interior';
 
 const TownScene = lazy(() => import('../three/Town'));
 
@@ -59,9 +63,27 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const ownsVehicle = sp.vehicles.includes(L.vehicle.id) || borrowed;
   const spec = rocketById(p.rocket), mods = modsFor(p.fit, p.paint, p.raceNo);
   const homes = PLOTS.filter((x) => x.planet === body.id && p.plots.includes(x.id)).map((x) => ({ id: x.id, name: x.name, emoji: x.emoji }));
+  // the neighborhood: every home on this world has its own lot (yours, or for sale), and friends live next door
+  const lots = useMemo<Lot[]>(() => PLOTS.filter((x) => x.planet === body.id).map((x, i) => ({ id: x.id, name: x.name, emoji: x.emoji, price: x.price, slot: i, own: p.plots.includes(x.id) })), [body.id, p.plots]);
+  const mmo = useMmo();
+  const friends = useMemo<FriendHouse[]>(() => (online ? mmo.friends.filter((f) => f.labs?.some((id) => plotById(id)?.planet === body.id)).slice(0, 3).map((f, j) => ({ id: f.id, nick: f.nick, j })) : []), [online, mmo.friends, body.id]);
+  // walk-in shops
+  const [inside, setInside] = useState<RoomId | null>(null);
+  const [hot, setHot] = useState<Hot | null>(null);
+  const [card, setCard] = useState<string | null>(null);
+  const rockets = useMemo(() => showroomFor(body.id), [body.id]);
+  const brands = useMemo(() => SPONSOR_ITEMS.filter((b) => itemById(b.id)), []);
+  // your vehicle waits where you left it (or in your carport, or outside the dealership)
+  const where = useRef<[number, number, number]>([0, TR, 0]);
+  const [borrowSpot, setBorrowSpot] = useState<[number, number, number] | null>(null);
+  const ownHere = sp.vehicles.includes(L.vehicle.id);
+  const homeSlot = lots.find((l) => l.own)?.slot;
+  const garageAz = BUILDINGS.find((b) => b.id === 'garage')!.az;
+  const parked: [number, number, number] | null = !ownsVehicle ? null : !ownHere ? borrowSpot
+    : sp.parked[body.id] || (homeSlot !== undefined ? carportPoint(homeSlot) : (() => { const v = doorPoint(garageAz, 2.6).multiplyScalar(TR); return [v.x, v.y, v.z] as [number, number, number]; })());
 
   useEffect(() => {
-    const dn = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); input.current.keys[k] = true; if (k === 'e' && nearRef.current) openNear(); };
+    const dn = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); input.current.keys[k] = true; if (k === 'e') { if (insideRef.current) useHot(); else if (nearRef.current) openNear(); } };
     const up = (e: KeyboardEvent) => { input.current.keys[e.key.toLowerCase()] = false; };
     window.addEventListener('keydown', dn); window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); };
@@ -90,8 +112,38 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   };
   const actRef = useRef(act); actRef.current = act;
   const nearRef = useRef(near); nearRef.current = near;
+  const hotRef = useRef(hot); hotRef.current = hot;
+  const insideRef = useRef(inside); insideRef.current = inside;
+  const freeRef = useRef(free); freeRef.current = free;
+  const ridingRef = useRef(riding); ridingRef.current = riding;
+  const lastLock = useRef(0);
+  const park = (spot: [number, number, number]) => { if (getSpace().vehicles.includes(L.vehicle.id)) parkVehicle(body.id, spot); else setBorrowSpot(spot); };
+  const enter = (b: RoomId) => {
+    if (!freeRef.current) { if (Date.now() - lastLock.current > 2500) { lastLock.current = Date.now(); toast('Finish the survival mission first!', '🔒'); } return; }
+    if (ridingRef.current) { park(where.current); setRiding(false); } // hop off at the door, like parking at the curb
+    setInside(b); setPanel(null); setHot(null); soundFx.playWhoosh?.();
+  };
+  const leave = (drive = false) => { setInside(null); setHot(null); setPanel(null); setCard(null); if (drive) setRiding(true); soundFx.playWhoosh?.(); };
+  const hopOff = () => {
+    // park in your carport if you're home, otherwise right where you are
+    const w = where.current; let spot: [number, number, number] = w;
+    for (const l of lots) if (l.own) { const h = homePoint(l.slot); if (Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]) < 7) { spot = carportPoint(l.slot); toast(`Parked in your carport at ${l.name}!`, L.vehicle.emoji); break; } }
+    park(spot); setRiding(false); soundFx.playPop?.(0.9);
+  };
+  const useHot = () => {
+    const h = hotRef.current; if (!h) return;
+    soundFx.playPop?.(1.1);
+    if (h.k === 'talk') { setPanel(h.panel); }
+    else if (h.k === 'rocket') { setCard(h.id); if (seeRocket(h.id)) toast('New rocket for your collection! +2 Science Coins', '🚀'); }
+    else if (h.k === 'ride') { if (h.own) leave(true); else setPanel('garage'); }
+    else if (h.k === 'hangar') onHangar();
+    else if (h.k === 'broken') toast('Space is rough on rockets! Tiny space rocks zoom faster than bullets, so rockets need tough shields.', '🔧');
+    else if (h.k === 'brand') setPanel('shop');
+  };
+  const iev = useMemo<InteriorEvents>(() => ({ onHot: (h) => setHot(h), onExit: () => leave() }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ev = useMemo<TownEvents>(() => ({
+    onDoor: (b) => enter(b),
     onNear: (b) => {
       setNear(b);
       const a = actRef.current; const s = a?.q.steps[a.i];
@@ -113,11 +165,21 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
 
   const openNear = () => {
     const n = nearRef.current; if (!n) return;
+    if (n === 'car') { setRiding(true); soundFx.playWhoosh?.(); return; }
     if (n.startsWith('home:')) { navigate(`/my-lab/#${n.slice(5)}`); return; }
-    if (!free && n !== 'npc') { toast('Finish the survival mission first!', '🔒'); return; }
-    setPanel(n as BuildingId); soundFx.playPop?.(1.1);
+    if (n.startsWith('friend:')) { openFriendLab(Number(n.slice(7))); return; }
+    if (n.startsWith('lot:')) { setPanel('realty'); soundFx.playPop?.(1.1); return; }
+    if (n === 'npc') { setPanel('npc'); soundFx.playPop?.(1.1); return; }
+    enter(n as RoomId);
   };
-  const nearName = near ? (near.startsWith('home:') ? `🏡 ${homes.find((h) => `home:${h.id}` === near)?.name}` : near === 'npc' ? `💬 ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name}`; })()) : '';
+  const nearName = !near ? '' : near === 'car' ? `${L.vehicle.emoji} Hop in your ${L.vehicle.name}`
+    : near.startsWith('home:') ? `🏡 ${homes.find((h) => `home:${h.id}` === near)?.name} · Go in`
+    : near.startsWith('friend:') ? `🤝 Visit ${friends.find((f) => `friend:${f.id}` === near)?.nick}’s house`
+    : near.startsWith('lot:') ? `🪧 ${lots.find((l) => `lot:${l.id}` === near)?.name} is for sale · Look`
+    : near === 'npc' ? `💬 Talk to ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name} · Go in`; })();
+  const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${L.vehicle.emoji} Hop in and drive it out!` : `${L.vehicle.emoji} ${L.vehicle.name} · Buy it`)
+    : hot.k === 'hangar' ? '🚀 Parts, paint + new rockets' : hot.k === 'broken' ? '🔧 What happened?' : `⭐ ${hot.name}`;
+  const cardRocket = card ? realRocketById(card) : null;
   const npcBusy = !free || L.quests.some((q) => !sp.quests.includes(q.id));
 
   return (
@@ -125,14 +187,17 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
         <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
           riding={riding && ownsVehicle ? L.vehicle : null} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
-          npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null} />
+          npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
+          lots={lots} friends={friends} parked={parked} where={where} inside={inside} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
       </Suspense>
 
       {/* top left: where you are, coins, mission tracker */}
       <div className="hud absolute left-3 sm:left-5 top-20 sm:top-24 z-20 flex flex-col gap-1.5 max-w-[min(70vw,330px)]">
         <RankChip onClick={openMissionLog} />
         <div className="bg-black/45 backdrop-blur rounded-2xl px-3 py-1.5 text-white">
-          <div className="font-display text-lg leading-tight">{body.emoji} {L.town} · {body.name.replace('The ', '')}</div>
+          {inside && <div className="font-display text-lg leading-tight">{roomName(inside)}</div>}
+          {inside === 'garage' && <div className="text-[11px] text-white/80">🚀 Real rockets seen: {sp.seenRockets.length}/18 · each world shows different ones!</div>}
+          {!inside && <div className="font-display text-lg leading-tight">{body.emoji} {L.town} · {body.name.replace('The ', '')}</div>}
           <div className="text-[11px] text-white/80">🪙 {wallet(p)} · 🪶 Gravity {L.gravity}× Earth{L.gravity < 0.5 ? ' (jump!)' : L.gravity > 1.5 ? ' (heavy!)' : ''}</div>
         </div>
         {act && step && (
@@ -149,25 +214,30 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       </div>
 
       <div className="hud absolute right-3 sm:right-5 top-20 sm:top-24 z-20 flex flex-col lg:flex-row gap-2 items-end">
-        <button className="btn btn-sun btn-sm" onClick={onTakeOff}>🚀 Take off</button>
+        {inside ? <button className="btn btn-sun btn-sm" onClick={() => leave()}>🚪 Leave</button> : <button className="btn btn-sun btn-sm" onClick={onTakeOff}>🚀 Take off</button>}
         <button className="btn btn-white btn-sm" onClick={openMissionLog}>📡 Missions</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('bag')}>🎒 {bagCount(sp)}/{bagSize(sp)}</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('pets')}>🐾 Pets</button>
       </div>
 
       {/* go inside */}
-      {near && !panel && (
+      {!inside && near && !panel && (
         <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20">
-          <button className="btn btn-sun btn-lg animate-pulse" onClick={openNear}>{nearName} · Go in {touch ? '' : '(E)'}</button>
+          <button className="btn btn-sun btn-lg animate-pulse whitespace-nowrap" onClick={openNear}>{nearName} {touch ? '' : '(E)'}</button>
+        </div>
+      )}
+      {inside && hot && !panel && !card && (
+        <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20">
+          <button className="btn btn-sun btn-lg animate-pulse whitespace-nowrap" onClick={useHot}>{hotName} {touch ? '' : '(E)'}</button>
         </div>
       )}
 
       {touch && <Joystick input={input} className="hud left-4 bottom-5" />}
       <div className="hud absolute right-3 sm:right-6 bottom-5 z-20 flex gap-2 items-end">
-        {ownsVehicle && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => setRiding(!riding)}><span className="block text-2xl">{L.vehicle.emoji}</span>{riding ? 'Hop off' : 'Ride'}</button>}
-        <HoldButton label="Jump" emoji="⤴️" color="bg-sky" onHold={(on) => { if (on) input.current.jump = true; }} />
+        {!inside && ownsVehicle && (riding || near === 'car') && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => (riding ? hopOff() : setRiding(true))}><span className="block text-2xl">{L.vehicle.emoji}</span>{riding ? 'Hop off' : 'Hop in'}</button>}
+        {!inside && <HoldButton label="Jump" emoji="⤴️" color="bg-sky" onHold={(on) => { if (on) input.current.jump = true; }} />}
       </div>
-      {!touch && <div className="hud absolute left-4 bottom-4 z-10 text-xs text-white/70 pointer-events-none">⬆️⬇️⬅️➡️ / WASD walk · Space jump · E go in</div>}
+      {!touch && <div className="hud absolute left-4 bottom-4 z-10 text-xs text-white/70 pointer-events-none">{inside ? '⬆️⬇️⬅️➡️ / WASD walk · E talk · walk out the door to leave' : '⬆️⬇️⬅️➡️ / WASD walk · Space jump · walk into a door to go in'}</div>}
 
       {/* ---------- windows ---------- */}
       {panel === 'npc' && <GuidePanel body={body} free={free} act={act} onStart={start} onClose={() => setPanel(null)} onChallenge={onChallenge} onMission={onMission} />}
@@ -175,7 +245,16 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {panel === 'mechanic' && <MechanicPanel onClose={() => setPanel(null)} onHangar={onHangar} />}
       {panel === 'shop' && <ShopPanel body={body} onClose={() => setPanel(null)} />}
       {panel === 'realty' && <RealtyPanel body={body} onClose={() => setPanel(null)} />}
-      {panel === 'garage' && <GaragePanel body={body} onClose={() => setPanel(null)} onRide={() => { setRiding(true); setPanel(null); }} />}
+      {panel === 'garage' && <GaragePanel body={body} inside={inside === 'garage'} onClose={() => setPanel(null)} onRide={() => (inside ? leave(true) : (setRiding(true), setPanel(null)))} />}
+      {cardRocket && (
+        <Modal title={`${cardRocket.flag} ${cardRocket.name}`} kicker={`${cardRocket.country} · first flew ${cardRocket.year} · ${cardRocket.height} meters tall`} onClose={() => setCard(null)}>
+          <p className="text-lg font-semibold">{cardRocket.big}</p>
+          <ul className="mt-3 list-disc pl-5 space-y-1.5">{cardRocket.facts.map((f) => <li key={f}>{f}</li>)}</ul>
+          <div className="mt-3 rounded-2xl bg-[#f1ebff] p-3 text-sm">📏 That’s about {Math.max(1, Math.round(cardRocket.height / 3))} stories tall. A school bus is about 12 meters long, so this rocket is as tall as {Math.max(1, Math.round(cardRocket.height / 12))} school bus{Math.round(cardRocket.height / 12) === 1 ? '' : 'es'} standing on end!</div>
+          <div className="mt-2 text-xs text-grape/70">🚀 You’ve seen {sp.seenRockets.length} of 18 real rockets. Visit dealerships on other worlds to find the rest!</div>
+          <button className="btn btn-sun mt-4 w-full" onClick={() => setCard(null)}>Cool!</button>
+        </Modal>
+      )}
       {panel === 'bag' && <BackpackPanel onClose={() => setPanel(null)} />}
       {panel === 'pets' && <PetsPanel onClose={() => setPanel(null)} />}
       {quiz && step?.k === 'quiz' && <QuizPanel step={step} seed={act!.q.id} state={quiz} setState={setQuiz} onDone={() => { setQuiz(null); advance(); }} />}
@@ -298,14 +377,25 @@ const Row: React.FC<{ label: string; bar?: number; children: React.ReactNode }> 
 
 const ShopPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onClose }) => {
   const p = useProgress(); const sp = useSpace();
-  const [tab, setTab] = useState<'trinkets' | 'pets' | 'outfits'>('trinkets');
+  const [tab, setTab] = useState<'trinkets' | 'pets' | 'outfits' | 'brands'>(SPONSOR_ITEMS.length ? 'brands' : 'trinkets');
   const items = trinketsOn(body.id);
   const pets = PETS.filter((x) => x.price > 0 && (!x.where || x.where === body.id));
   return (
     <Modal title="🛍️ Trading Post" kicker={`Souvenirs from ${body.name.replace('The ', '')} · 🪙 ${wallet(p)}`} onClose={onClose} wide>
       <div className="flex gap-2 flex-wrap">
-        {(['trinkets', 'pets', 'outfits'] as const).map((t) => <button key={t} className={`btn btn-sm ${tab === t ? 'btn-sun' : 'btn-white'}`} onClick={() => setTab(t)}>{t === 'trinkets' ? '🔭 Trinkets' : t === 'pets' ? '🐾 Pets' : '🎀 Pet outfits'}</button>)}
+        {([...(SPONSOR_ITEMS.length ? ['brands'] as const : []), 'trinkets', 'pets', 'outfits'] as const).map((t) => <button key={t} className={`btn btn-sm ${tab === t ? 'btn-sun' : 'btn-white'}`} onClick={() => setTab(t)}>{t === 'brands' ? '⭐ Brands' : t === 'trinkets' ? '🔭 Trinkets' : t === 'pets' ? '🐾 Pets' : '🎀 Pet outfits'}</button>)}
       </div>
+      {tab === 'brands' && (
+        <div className="mt-2 grid sm:grid-cols-2 gap-2">
+          {SPONSOR_ITEMS.map((it) => { const own = ownedCount(it.id); return (
+            <div key={it.id} className="rounded-2xl p-3 bg-[#f1ebff]">
+              <div className="flex items-center gap-2"><span className="text-3xl">{it.emoji}</span><div className="flex-1"><div className="font-display leading-tight">{it.name}</div><div className="text-[11px] font-semibold text-grape/60">Sponsored · {it.sponsor}{own ? ` · you have ${own}` : ''}</div></div></div>
+              <button className="btn btn-sun btn-sm mt-2" onClick={() => { if (!spend(it.price)) return buyMsg(); addInv(it.id); soundFx.playFanfare?.(); toast(`${it.name} is in your home storage!`, it.emoji); }}>Get it · <Price n={it.price} /></button>
+            </div>
+          ); })}
+          <p className="text-xs sm:col-span-2 text-grape/60">Sponsored items cost Science Coins only, never real money.</p>
+        </div>
+      )}
       {tab === 'trinkets' && (
         <>
           <p className="mt-2 text-sm">Trinkets go into your storage. Put them in any of your labs, and they make research every day!</p>
@@ -369,20 +459,20 @@ const RealtyPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onCl
   );
 };
 
-const GaragePanel: React.FC<{ body: Body; onClose: () => void; onRide: () => void }> = ({ body, onClose, onRide }) => {
+const GaragePanel: React.FC<{ body: Body; inside?: boolean; onClose: () => void; onRide: () => void }> = ({ body, inside, onClose, onRide }) => {
   const sp = useSpace(); const v = body.land!.vehicle; const own = sp.vehicles.includes(v.id);
   return (
-    <Modal title="🚙 Vehicle Garage" kicker={`Made for ${body.name.replace('The ', '')} only`} onClose={onClose}>
+    <Modal title="🚙 Vehicle Dealership" kicker={`Made for ${body.name.replace('The ', '')} only`} onClose={onClose}>
       <div className="rounded-2xl bg-[#f1ebff] p-4 text-center">
         <div className="text-6xl">{v.emoji}</div>
         <div className="font-display text-2xl mt-1">{v.name}</div>
         <p className="text-sm mt-1">{v.what}</p>
         <div className="text-xs mt-1">Goes {v.speed}× faster than walking</div>
-        {own ? <button className="btn btn-sun mt-3" onClick={onRide}>Ride it!</button>
+        {own ? <button className="btn btn-sun mt-3" onClick={onRide}>{inside ? '🚗 Drive it out!' : 'Ride it!'}</button>
           : <button className="btn btn-sun mt-3" onClick={() => { if (!buyVehicle(v.id, v.price)) return buyMsg(); soundFx.playFanfare?.(); toast(`The ${v.name} is yours!`, v.emoji); }}>Buy · <Price n={v.price} /></button>}
       </div>
       <p className="mt-3 text-xs text-grape/70">Every world needs its own ride. A Mars rover wouldn’t work in Jupiter’s clouds!</p>
-      <p className="mt-1 text-xs text-grape/70">You have {getSpace().vehicles.length} vehicle{getSpace().vehicles.length === 1 ? '' : 's'} across the galaxy.</p>
+      <p className="mt-1 text-xs text-grape/70">You have {getSpace().vehicles.length} vehicle{getSpace().vehicles.length === 1 ? '' : 's'} across the galaxy. Hop off near your home and it parks in your carport, ready for next time.</p>
     </Modal>
   );
 };

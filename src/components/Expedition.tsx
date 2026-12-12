@@ -11,7 +11,7 @@ import { toast } from '../ui';
 import {
   useMmo, goMission, missionGet, missionHome, leaveMission, setMissionWith, EXPEDITIONS, missionSpots, type MissionId,
 } from '../net/mmo';
-import { OnlineChip, TalkBar, autoConnect, openOnline, wantsOnline } from './Online';
+import { TalkBar, autoConnect, openOnline, wantsOnline } from './Online';
 import type { ExpEvents, ExpInput, ExpTick, CrewBot } from '../three/Expedition';
 
 const ExpeditionScene = lazy(() => import('../three/Expedition'));
@@ -111,7 +111,6 @@ export const Expedition: React.FC<{ id: MissionId | null; withId?: number | null
       )}
 
       <div className="absolute right-3 sm:right-6 top-20 sm:top-24 flex gap-2 z-30">
-        {mode === 'online' && <OnlineChip />}
         <button className="btn btn-white btn-sm" onClick={exit}>🚀 Back to space</button>
       </div>
 

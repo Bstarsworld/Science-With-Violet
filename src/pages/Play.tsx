@@ -14,7 +14,7 @@ import { say } from '../utils/voice';
 import { NPCS, npcById, npcStatus, currentFor } from '../data/missions';
 import { useLabs } from '../store/labs';
 import { openNpc, MissionsButton, NpcFace } from '../components/Missions';
-import { OnlineChip, TalkBar, autoConnect } from '../components/Online';
+import { TalkBar, autoConnect } from '../components/Online';
 import { useMmo, enterWorld, leaveWorld, setLook as sendLook } from '../net/mmo';
 
 const IslandGame = lazy(() => import('../three/Island'));
@@ -339,7 +339,6 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
         <Link to="/galaxy/" className="btn btn-sky btn-sm" title="Space Explorers">🚀 <span className="hidden sm:inline">Space</span></Link>
         <button className="btn btn-sun btn-sm" onClick={() => { setJournal(true); soundFx.playWhoosh?.(); }} title="Field Journal">📔 <span className="hidden sm:inline">Journal</span></button>
         <MissionsButton />
-        <OnlineChip />
         <button className="btn btn-white btn-sm" onClick={onEdit} title="My scientist">🧑‍🔬 <span className="hidden sm:inline">My scientist</span></button>
       </div>
 

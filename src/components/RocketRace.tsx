@@ -11,7 +11,7 @@ import { say } from '../utils/voice';
 import { toast, VioletFace } from '../ui';
 import type { RaceInput, RaceTick, RaceResult, RacerDef, RaceEvents } from '../three/Race';
 import { useMmo, useFamily, joinRace, leaveRace, startRaceNow, raceState, raceFinish, invite, setRaceWith, getMmo, onTalk, switchTeam, setRaceMode, PHRASES, EMOTES, TEAMS, teamScore } from '../net/mmo';
-import { OnlineChip, TalkBar, autoConnect, openOnline } from './Online';
+import { TalkBar, autoConnect, openOnline } from './Online';
 
 const RaceScene = lazy(() => import('../three/Race'));
 type Phase = 'intro' | 'count' | 'play' | 'end';
@@ -404,7 +404,6 @@ const OnlineRace: React.FC<{ team: boolean; onBack: () => void; onExit: () => vo
         </Suspense>
       )}
       <div className="absolute right-3 sm:right-6 top-20 sm:top-24 flex gap-2 z-30">
-        <OnlineChip />
         <button className="btn btn-white btn-sm" onClick={() => { soundFx.playWhoosh?.(); onExit(); }}>🚀 Back to space</button>
       </div>
 

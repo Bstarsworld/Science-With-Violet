@@ -1,5 +1,6 @@
 import type { LabState } from '../store/labs';
 import { TRINKETS } from './shop';
+import { SPONSOR_ITEMS } from './sponsors';
 
 // Science Real Estate: homes and labs for sale on the real planets and moons, and everything you can put in them.
 // Every scientist gets a free home lab on Earth. Kids spend Science Coins they earned. Spending never lowers their rank.
@@ -38,7 +39,7 @@ export const PLOTS: Plot[] = [
 ];
 export const plotById = (id: string) => PLOTS.find((p) => p.id === id);
 
-export type ItemCat = 'science' | 'furniture' | 'fun' | 'decor' | 'blocks' | 'trinket';
+export type ItemCat = 'science' | 'furniture' | 'bedroom' | 'kitchen' | 'garden' | 'fun' | 'decor' | 'blocks' | 'trinket' | 'brand';
 export type LabItem = {
   id: string; name: string; emoji: string; cat: ItemCat; price: number;
   w: number; d: number; // footprint in floor squares
@@ -48,6 +49,7 @@ export type LabItem = {
   stack?: boolean; // a block: you can build on top of it
   fact?: string; // what Violet says when you tap it
   reward?: string; // only given by a mission, never sold
+  sponsor?: string; // a real brand's item (always shown with a Sponsored tag)
   surface?: number; // a table: small things can sit on top at this height
 };
 
@@ -91,6 +93,68 @@ export const ITEMS: LabItem[] = [
   { id: 'window', name: 'Window', emoji: '🪟', cat: 'decor', price: 5, w: 1, d: 1, wall: true },
   { id: 'neon', name: 'Neon LAB Sign', emoji: '✨', cat: 'decor', price: 8, w: 2, d: 1, wall: true },
   { id: 'trophies', name: 'Trophy Shelf', emoji: '🏆', cat: 'decor', price: 10, w: 2, d: 1, wall: true },
+  // the chunky collection: cozy furniture and lots of little things
+  { id: 'sofa-cloud', name: 'Cloud Sofa', emoji: '🛋️', cat: 'furniture', price: 12, w: 2, d: 1 },
+  { id: 'armchair', name: 'Puffy Armchair', emoji: '💺', cat: 'furniture', price: 6, w: 1, d: 1 },
+  { id: 'coffee-table', name: 'Coffee Table', emoji: '☕', cat: 'furniture', price: 5, w: 2, d: 1, surface: 0.42 },
+  { id: 'side-table', name: 'Side Table + Lamp', emoji: '🔆', cat: 'furniture', price: 3, w: 1, d: 1 },
+  { id: 'shelf-cube', name: 'Cube Shelf', emoji: '🗄️', cat: 'furniture', price: 9, w: 2, d: 1 },
+  { id: 'floor-cushions', name: 'Floor Cushions', emoji: '🟣', cat: 'furniture', price: 3, w: 1, d: 1 },
+  { id: 'rug-rect', name: 'Stripy Rug', emoji: '🟥', cat: 'furniture', price: 3, w: 2, d: 2, flat: true },
+  { id: 'rug-star', name: 'Star Rug', emoji: '⭐', cat: 'furniture', price: 4, w: 2, d: 2, flat: true },
+  { id: 'lamp-mushroom', name: 'Mushroom Lamp', emoji: '🍄', cat: 'furniture', price: 5, w: 1, d: 1, fact: 'Some real mushrooms glow in the dark! It is called bioluminescence.' },
+  { id: 'plant-monstera', name: 'Big Leafy Plant', emoji: '🌿', cat: 'furniture', price: 6, w: 1, d: 1, fact: 'Big leaves catch lots of sunlight. Leaves are a plant’s solar panels!' },
+  { id: 'tv-stand', name: 'TV + Stand', emoji: '📺', cat: 'furniture', price: 14, w: 2, d: 1 },
+  { id: 'bed-single', name: 'Cozy Bed', emoji: '🛏️', cat: 'bedroom', price: 10, w: 2, d: 1, fact: 'Kids need about 9 to 12 hours of sleep. Your body grows while you sleep!' },
+  { id: 'bed-bunk', name: 'Bunk Bed', emoji: '🪜', cat: 'bedroom', price: 16, w: 2, d: 1 },
+  { id: 'dresser', name: 'Dresser', emoji: '🗃️', cat: 'bedroom', price: 6, w: 1, d: 1 },
+  { id: 'wardrobe', name: 'Wardrobe', emoji: '🚪', cat: 'bedroom', price: 9, w: 1, d: 1 },
+  { id: 'nightstand', name: 'Nightstand', emoji: '🛎️', cat: 'bedroom', price: 4, w: 1, d: 1 },
+  { id: 'toy-chest', name: 'Toy Chest', emoji: '🧰', cat: 'bedroom', price: 5, w: 1, d: 1 },
+  { id: 'teddy', name: 'Giant Teddy', emoji: '🧸', cat: 'bedroom', price: 6, w: 1, d: 1 },
+  { id: 'mirror', name: 'Standing Mirror', emoji: '🪞', cat: 'bedroom', price: 5, w: 1, d: 1, fact: 'A mirror bounces light straight back. That is called reflection!' },
+  { id: 'fridge', name: 'Fridge', emoji: '🧊', cat: 'kitchen', price: 10, w: 1, d: 1, fact: 'Cold slows down the tiny germs that make food go bad.' },
+  { id: 'stove', name: 'Stove', emoji: '🍳', cat: 'kitchen', price: 9, w: 1, d: 1, fact: 'Cooking is chemistry! Heat changes food, like turning batter into cake.' },
+  { id: 'counter', name: 'Kitchen Counter', emoji: '🧂', cat: 'kitchen', price: 6, w: 1, d: 1 },
+  { id: 'sink', name: 'Sink', emoji: '🚰', cat: 'kitchen', price: 7, w: 1, d: 1 },
+  { id: 'dining-table', name: 'Dining Table', emoji: '🍽️', cat: 'kitchen', price: 8, w: 2, d: 1 },
+  { id: 'chair', name: 'Chair', emoji: '🪑', cat: 'kitchen', price: 2, w: 1, d: 1 },
+  { id: 'fruit-bowl', name: 'Fruit Bowl', emoji: '🍎', cat: 'kitchen', price: 2, w: 1, d: 1, fact: 'Fruits are how plants carry their seeds to new places.' },
+  { id: 'cake', name: 'Birthday Cake', emoji: '🎂', cat: 'kitchen', price: 5, w: 1, d: 1, fact: 'Baking soda makes gas bubbles that puff a cake up while it bakes.' },
+  { id: 'blender', name: 'Smoothie Blender', emoji: '🥤', cat: 'kitchen', price: 4, w: 1, d: 1 },
+  { id: 'vending', name: 'Snack Machine', emoji: '🍫', cat: 'kitchen', price: 12, w: 1, d: 1 },
+  { id: 'gumball', name: 'Gumball Machine', emoji: '🍬', cat: 'kitchen', price: 6, w: 1, d: 1 },
+  { id: 'water-cooler', name: 'Water Cooler', emoji: '💧', cat: 'kitchen', price: 4, w: 1, d: 1, fact: 'Your body is about 60% water. Drink up!' },
+  { id: 'slide', name: 'Slide', emoji: '🛝', cat: 'fun', price: 14, w: 2, d: 1, fact: 'Friction slows you down. A smooth slide has less friction, so you go faster!' },
+  { id: 'rocking-rocket', name: 'Rocking Rocket', emoji: '🚀', cat: 'fun', price: 8, w: 1, d: 1 },
+  { id: 'drum-kit', name: 'Drum Kit', emoji: '🥁', cat: 'fun', price: 12, w: 2, d: 1, fact: 'Sound is a wiggle in the air. Hit a drum and it shakes the air into your ears!' },
+  { id: 'piano', name: 'Piano', emoji: '🎹', cat: 'fun', price: 15, w: 2, d: 1, fact: 'Each piano key hits a string. Short strings make high notes, long ones make low notes.' },
+  { id: 'guitar', name: 'Guitar', emoji: '🎸', cat: 'fun', price: 6, w: 1, d: 1 },
+  { id: 'hoop', name: 'Basketball Hoop', emoji: '🏀', cat: 'fun', price: 8, w: 1, d: 1, fact: 'A basketball bounces because the air inside gets squished and pushes back.' },
+  { id: 'skate-ramp', name: 'Skate Ramp', emoji: '🛹', cat: 'fun', price: 10, w: 2, d: 1 },
+  { id: 'jelly-tank', name: 'Jellyfish Tank', emoji: '🪼', cat: 'science', price: 18, w: 2, d: 1, research: 1, fact: 'Jellyfish have no brain, no heart and no bones, and they have lived on Earth for over 500 million years!' },
+  { id: 'toolchest', name: 'Tool Chest', emoji: '🧰', cat: 'science', price: 8, w: 1, d: 1, fact: 'A wrench is a lever: a longer handle makes turning a bolt easier.' },
+  { id: 'workbench', name: 'Workbench', emoji: '🔨', cat: 'science', price: 10, w: 2, d: 1, research: 1 },
+  { id: 'flower-bed', name: 'Flower Bed', emoji: '🌷', cat: 'garden', price: 4, w: 2, d: 1, fact: 'Bees carry pollen from flower to flower. That helps plants make seeds!' },
+  { id: 'tree-blossom', name: 'Blossom Tree', emoji: '🌸', cat: 'garden', price: 7, w: 1, d: 1 },
+  { id: 'veggie-patch', name: 'Veggie Patch', emoji: '🥕', cat: 'garden', price: 6, w: 2, d: 1, research: 1, fact: 'Carrots are roots! The part we eat grows under the ground.' },
+  { id: 'cactus', name: 'Cactus', emoji: '🌵', cat: 'garden', price: 2, w: 1, d: 1, fact: 'A cactus stores water inside its thick stem, so it can live in the desert.' },
+  { id: 'birdbath', name: 'Bird Bath', emoji: '🐦', cat: 'garden', price: 4, w: 1, d: 1 },
+  { id: 'hammock', name: 'Hammock', emoji: '🏝️', cat: 'garden', price: 8, w: 2, d: 1 },
+  { id: 'pond', name: 'Frog Pond', emoji: '🐸', cat: 'garden', price: 9, w: 2, d: 2, fact: 'Frogs start life as tadpoles that live underwater and breathe with gills.' },
+  { id: 'bench', name: 'Park Bench', emoji: '🪵', cat: 'garden', price: 4, w: 2, d: 1 },
+  { id: 'flamingo', name: 'Lawn Flamingo', emoji: '🦩', cat: 'garden', price: 2, w: 1, d: 1, fact: 'Real flamingos are pink because of the shrimp and algae they eat.' },
+  { id: 'balloons', name: 'Balloons', emoji: '🎈', cat: 'fun', price: 2, w: 1, d: 1, fact: 'Helium is lighter than air, so helium balloons float up.' },
+  { id: 'cone', name: 'Traffic Cone', emoji: '🚧', cat: 'fun', price: 1, w: 1, d: 1 },
+  { id: 'clock', name: 'Wall Clock', emoji: '🕐', cat: 'decor', price: 3, w: 1, d: 1, wall: true, fact: 'One day is how long Earth takes to spin around once.' },
+  { id: 'shelf-wall', name: 'Wall Shelf', emoji: '📗', cat: 'decor', price: 4, w: 2, d: 1, wall: true },
+  { id: 'hanging-plant', name: 'Hanging Plant', emoji: '🪴', cat: 'decor', price: 4, w: 1, d: 1, wall: true },
+  { id: 'frame-cat', name: 'Cat Painting', emoji: '🐱', cat: 'decor', price: 3, w: 1, d: 1, wall: true },
+  { id: 'frame-ocean', name: 'Ocean Painting', emoji: '⛵', cat: 'decor', price: 4, w: 2, d: 1, wall: true },
+  { id: 'curtains', name: 'Window + Curtains', emoji: '🪟', cat: 'decor', price: 6, w: 2, d: 1, wall: true },
+  { id: 'tv-wall', name: 'Big Wall TV', emoji: '📺', cat: 'decor', price: 16, w: 2, d: 1, wall: true },
+  { id: 'party-lights', name: 'Party Lights', emoji: '🎉', cat: 'decor', price: 4, w: 2, d: 1, wall: true },
+  { id: 'poster-rockets', name: 'Rockets Poster', emoji: '🚀', cat: 'decor', price: 3, w: 1, d: 1, wall: true, fact: 'Rockets have been built and launched by countries all over the world.' },
   // mission rewards (can't be bought)
   { id: 'golden-microscope', name: 'Golden Microscope', emoji: '🏅', cat: 'science', price: 0, w: 1, d: 1, research: 3, reward: 'Dr. Quark', fact: 'Only the best lab scientists get one of these!' },
   { id: 'meteorite', name: 'Real Meteorite', emoji: '☄️', cat: 'science', price: 0, w: 1, d: 1, research: 3, reward: 'Captain Nova', fact: 'Meteorites are space rocks that made it all the way to the ground.' },
@@ -101,6 +165,8 @@ export const ITEMS: LabItem[] = [
   { id: 'trophy-galaxy', name: 'Grand Prix Trophy', emoji: '🥇', cat: 'fun', price: 0, w: 1, d: 1, research: 2, reward: 'Rocket Race', fact: 'Galaxy Grand Prix champion! The fastest pilot in the galaxy.' },
   // trinkets from every planet (bought at each planet's Trading Post)
   ...TRINKETS,
+  // real brands' items (Sponsored), empty until there is a real sponsor
+  ...SPONSOR_ITEMS,
 ];
 export const itemById = (id: string) => ITEMS.find((i) => i.id === id);
 
