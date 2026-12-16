@@ -2,6 +2,7 @@
 // craters on the Moon and Mercury, rust and Olympus Mons on Mars, sulfur and lava lakes on Io, red cracks on Europa,
 // methane lakes under orange haze on Titan, Pluto's icy heart, cloud cities over Jupiter and Saturn, and so on.
 // The ground's height is shared with the town (terrainHeight) so you walk on it, not through it.
+import { ArenaBuilding, ParkLand, Lander } from './Attractions';
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -42,7 +43,7 @@ const KEEP = [ // the town: shops (polar 19) and homes (polar 40) stay on flat g
 function buildWorld(id: string): World {
   const s = SURF[id] || SURF.moon; const r = rng(hash(id) + 99); const N = makeNoise(hash(id));
   const solids = s.marks.filter((m) => m.solid).map((m) => ({ n: markDir(m), r: m.solid! }));
-  const flats = s.marks.filter((m) => ['lake', 'saltspot', 'lavalake', 'pebbles', 'apollo', 'philae', 'huygens', 'rover'].includes(m.kind)).map((m) => ({ c: markDir(m), r: (m.kind === 'lake' ? 7 : 4.5) * m.size }));
+  const flats = s.marks.filter((m) => ['lake', 'saltspot', 'lavalake', 'pebbles', 'apollo', 'philae', 'huygens', 'rover', 'arena', 'park', 'lander'].includes(m.kind)).map((m) => ({ c: markDir(m), r: (m.kind === 'lake' ? 7 : m.kind === 'arena' || m.kind === 'park' ? 10 : 4.5) * m.size }));
   const busy = [...s.marks.map((m) => ({ n: markDir(m), r: (m.kind === 'rim' ? 9 * m.size : m.solid || 3) + 3 }))];
   const tangent = (c: THREE.Vector3) => { const t1 = new THREE.Vector3().crossVectors(c, Math.abs(c.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize(); return [t1, new THREE.Vector3().crossVectors(c, t1).normalize()]; };
   const craters: Crater[] = s.marks.filter((m) => m.kind === 'rim').map((m) => { const c = markDir(m); const [t1, t2] = tangent(c); return { c, r: (7 * m.size) / TR, d: 2 * m.size, t1, t2, rays: false, rim: 1.1 }; }); // big named craters you can walk into
@@ -445,13 +446,16 @@ const Landmark: React.FC<{ m: Mark; i: number }> = ({ m, i }) => {
     case 'philae': return <At n={n} spin={1.2}><Philae />{label}</At>;
     case 'huygens': return <At n={n} spin={2}><Huygens />{label}</At>;
     case 'rover': return <At n={n} spin={0.8}><Rover />{label}</At>;
+    case 'arena': return <At n={n}><ArenaBuilding s={s} />{label}</At>;
+    case 'park': return <At n={n} spin={0.3}><ParkLand s={s} />{label}</At>;
+    case 'lander': return <At n={n} spin={i * 0.9}>{m.shape === 'rover' ? <Rover /> : <Lander shape={m.shape || 'legs'} color={m.color} />}{label}</At>;
     default: return null;
   }
 };
 /** how tall a landmark is (for its name tag) */
 function markTop(m: Mark) {
   const s = m.size;
-  return ({ rim: 2.4, mountain: 9, shield: 3.6, mesa: 3.4, icecone: 6.2, cliff: 5, plume: 11, geyser: 10, devil: 6.4, blocks: 1.6, apollo: 2.2, philae: 1.2, huygens: 0.8, rover: 2, lake: 0.5, saltspot: 1, lavalake: 0.8, scarp: 2 } as Record<string, number>)[m.kind] * (['apollo', 'philae', 'huygens', 'rover'].includes(m.kind) ? 1 : s) || 2;
+  return ({ rim: 2.4, mountain: 9, shield: 3.6, mesa: 3.4, icecone: 6.2, cliff: 5, plume: 11, geyser: 10, devil: 6.4, blocks: 1.6, apollo: 2.2, philae: 1.2, huygens: 0.8, rover: 2, arena: 8.4, park: 7, lander: 2.4, lake: 0.5, saltspot: 1, lavalake: 0.8, scarp: 2 } as Record<string, number>)[m.kind] * (['apollo', 'philae', 'huygens', 'rover', 'lander'].includes(m.kind) ? 1 : s) || 2;
 }
 /** the other half of Comet 67P looming over the horizon, like the duck's head */
 const Lobe: React.FC<{ n: THREE.Vector3 }> = ({ n }) => {

@@ -25,7 +25,7 @@ export type Look = {
   eyes?: string; // eye color
   glasses?: 'none' | 'round' | 'square';
   freckles?: boolean;
-  top?: 'labcoat' | 'hoodie' | 'tee';
+  top?: 'labcoat' | 'hoodie' | 'tee' | 'spacesuit' | 'flightsuit' | 'jacket' | 'dress';
   pants?: string;
   shoes?: string;
   hatColor?: string;

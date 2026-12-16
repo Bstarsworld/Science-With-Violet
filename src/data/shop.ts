@@ -89,14 +89,40 @@ export const TRINKETS = [
 export const trinketsOn = (planet: string) => TRINKETS.filter((x) => x.planet === planet);
 
 // ------------------------------------------------------------------ space junk you scoop up while flying (recycle it for coins)
-export const JUNK = [
-  { id: 'bolt', name: 'Lost Bolt', emoji: '🔩', fact: 'Astronauts have lost tools on spacewalks, like a tool bag in 2008!' },
-  { id: 'panel', name: 'Broken Solar Panel', emoji: '🔲', fact: 'Old satellites stop working but keep going around Earth for years.' },
-  { id: 'stage', name: 'Old Rocket Part', emoji: '🧯', fact: 'Some rocket parts are left in orbit after they push a satellite up.' },
-  { id: 'paint', name: 'Paint Chip', emoji: '🎨', fact: 'Even a tiny paint chip going 28,000 km/h can dent a spacecraft window!' },
-  { id: 'antenna', name: 'Bent Antenna', emoji: '📡', fact: 'Space agencies are testing nets, magnets and harpoons to clean up space junk.' },
-] as const;
-export type JunkId = (typeof JUNK)[number]['id'];
+// Every piece is a real kind of junk, and many are real, famous pieces (facts checked against NASA, ESA and Britannica).
+// kind: what sort of junk it is. into: what the Recycling Center turns it into. rare: shows up less often.
+export type JunkKind = 'Dead satellite' | 'Rocket part' | 'Lost by an astronaut' | 'Tiny bits' | 'Crash pieces';
+export const JUNK: readonly { id: string; name: string; emoji: string; kind: JunkKind; year?: string; fact: string; into: string; coins: number; rare?: boolean }[] = [
+  { id: 'bolt', name: 'Lost Bolt', emoji: '🔩', kind: 'Rocket part', fact: 'Bolts, springs and clamps that hold rocket parts together fly off when the parts separate. They stay in orbit for years.', into: 'new bolts for a space station', coins: 2 },
+  { id: 'panel', name: 'Broken Solar Panel', emoji: '🔲', kind: 'Dead satellite', fact: 'Solar panels turn sunlight into electricity for satellites. When a satellite breaks, its panels keep going around Earth with it.', into: 'fresh solar cells', coins: 3 },
+  { id: 'stage', name: 'Old Rocket Stage', emoji: '🧯', kind: 'Rocket part', fact: 'After the upper part of a rocket pushes a satellite into orbit, it is often left up there, empty. Some are as big as a school bus!', into: 'metal for a new rocket', coins: 4 },
+  { id: 'paint', name: 'Paint Fleck', emoji: '🎨', kind: 'Tiny bits', fact: 'In 1983 a paint fleck smaller than a grain of salt chipped a Space Shuttle window. Space Shuttle windows had to be replaced many times because of tiny hits like that.', into: 'recycled paint', coins: 1 },
+  { id: 'antenna', name: 'Bent Antenna', emoji: '📡', kind: 'Dead satellite', fact: 'Antennas send messages between satellites and Earth. Broken ones can snap off and become junk.', into: 'wire for a radio telescope', coins: 2 },
+  { id: 'vanguard', name: 'Vanguard 1', emoji: '🛰️', kind: 'Dead satellite', year: '1958', fact: 'Vanguard 1 was launched in 1958 and is the oldest human-made object still going around Earth. It stopped talking in 1964 but it is still up there!', into: 'a museum display (it’s famous!)', coins: 15, rare: true },
+  { id: 'glove', name: 'Ed White’s Glove', emoji: '🧤', kind: 'Lost by an astronaut', year: '1965', fact: 'On the first American spacewalk in 1965, a spare glove floated out of the Gemini 4 capsule. It went around Earth for about a month before burning up in the air.', into: 'a lesson: always tie your gear down!', coins: 10, rare: true },
+  { id: 'camera', name: 'Michael Collins’s Camera', emoji: '📷', kind: 'Lost by an astronaut', year: '1966', fact: 'During a spacewalk on Gemini 10 in 1966, astronaut Michael Collins lost his camera. Three years later he flew to the Moon on Apollo 11!', into: 'parts for a new space camera', coins: 10, rare: true },
+  { id: 'spatula', name: 'Space Spatula', emoji: '🥄', kind: 'Lost by an astronaut', year: '2006', fact: 'In 2006 astronaut Piers Sellers was using a spatula to spread repair goo on the Space Shuttle when it floated away. Yes, a real spatula!', into: 'a spatula for the space station kitchen', coins: 8, rare: true },
+  { id: 'toolbag', name: 'Lost Tool Bag', emoji: '👜', kind: 'Lost by an astronaut', year: '2008', fact: 'In 2008 a tool bag slipped away during a spacewalk at the space station. It was so shiny that people on Earth could see it with binoculars! Another tool bag floated off in 2023.', into: 'new tools for spacewalks', coins: 8, rare: true },
+  { id: 'fengyun', name: 'Fengyun-1C Piece', emoji: '💥', kind: 'Crash pieces', year: '2007', fact: 'In 2007 a weather satellite called Fengyun-1C was blown up on purpose in a missile test. It broke into more than 3,000 tracked pieces, the worst junk cloud ever made.', into: 'aluminum for new satellites', coins: 3 },
+  { id: 'iridium', name: 'Iridium 33 Piece', emoji: '💫', kind: 'Crash pieces', year: '2009', fact: 'In 2009 two satellites, Iridium 33 and Kosmos 2251, crashed into each other. It was the first time two whole satellites crashed by accident, and it made about 2,000 pieces of junk.', into: 'metal for new satellites', coins: 3 },
+  { id: 'envisat', name: 'Envisat Chip', emoji: '🌍', kind: 'Dead satellite', year: '2012', fact: 'Envisat was a giant satellite as heavy as a big truck that watched Earth’s weather and oceans. It stopped working in 2012 and will stay in orbit for about 150 years!', into: 'parts for a new Earth-watching satellite', coins: 5 },
+  { id: 'needles', name: 'West Ford Needles', emoji: '🪡', kind: 'Tiny bits', year: '1963', fact: 'In 1963 scientists put about 480 million tiny copper needles in orbit to test bouncing radio signals off them. A few clumps of needles are still up there!', into: 'copper wire', coins: 2 },
+  { id: 'droplet', name: 'Frozen Coolant Drop', emoji: '💧', kind: 'Tiny bits', fact: 'Some old Soviet satellites leaked drops of liquid metal coolant called NaK. The drops froze into little metal balls that still go around Earth.', into: 'nothing! It’s too dangerous, so it is stored safely', coins: 2 },
+  { id: 'slag', name: 'Rocket Motor Slag', emoji: '🪨', kind: 'Rocket part', fact: 'Solid rocket motors spit out tiny bits of burned aluminum called slag. There are lots of these specks around Earth.', into: 'aluminum powder', coins: 1 },
+  { id: 'shield', name: 'Floating Thermal Shield', emoji: '🧣', kind: 'Lost by an astronaut', year: '2017', fact: 'In 2017 a cloth shield that keeps parts of the space station warm floated away during a spacewalk. The astronauts made a new one out of spare parts!', into: 'new space blankets', coins: 6, rare: true },
+  { id: 'cubesat', name: 'Dead CubeSat', emoji: '🧊', kind: 'Dead satellite', fact: 'CubeSats are tiny satellites about the size of a loaf of bread. Students and schools build them! Low ones fall back and burn up after a few years.', into: 'a new CubeSat for a school', coins: 3 },
+];
+export type JunkId = string;
+export const junkById = (id: string) => JUNK.find((j) => j.id === id);
+/** which piece you scooped: rare famous pieces show up about 1 in 6 times */
+export function pickJunk(i: number) { const r = ((i * 2654435761) >>> 0) % 1000 / 1000; const pool = JUNK.filter((j) => (r < 0.17) === !!j.rare); return pool[(Math.floor(r * 7919) + i) % pool.length]; }
+export const JUNK_FACTS = {
+  tracked: 'Radar on Earth tracks more than 40,000 pieces of space junk. Scientists think there are over a million pieces bigger than a marble, and many millions of tiny ones.',
+  speed: 'Junk near Earth zooms at about 28,000 km/h, ten times faster than a bullet.',
+  kessler: 'In 1978 a NASA scientist named Donald Kessler warned that crashes could make more junk, which makes more crashes. It’s called the Kessler syndrome.',
+  cleanup: 'In 2018 a test satellite called RemoveDEBRIS caught pretend junk with a net and a harpoon. In 2024 a Japanese spacecraft flew right up to an old rocket stage to get ready to clean it up.',
+  fall: 'Most junk slowly falls and burns up in the air like a shooting star. Up high it can stay for hundreds of years.',
+};
 export const ROCK = { id: 'rock', name: 'Space Rock', emoji: '🪨', fact: 'Asteroids are rocky leftovers from when the planets formed, about 4.6 billion years ago.' };
 export const JUNK_COINS = 2, ROCK_COINS = 1;
 
@@ -113,3 +139,15 @@ export const BLASTER = [
   { name: 'Twin Blaster', price: 50, rate: 0.3, power: 1 },
   { name: 'Mega Blaster', price: 150, rate: 0.2, power: 2 },
 ];
+
+// ------------------------------------------------------------------ ship systems: upgrades the Rocket Mechanic installs (they change how the rocket flies in space)
+export type ShipUpId = 'magnet' | 'shield' | 'tank' | 'sail' | 'thrust';
+export const SHIP_UPS: { id: ShipUpId; name: string; emoji: string; prices: number[]; what: (lvl: number) => string; fact: string }[] = [
+  { id: 'magnet', name: 'Junk Magnet', emoji: '🧲', prices: [40, 100, 200], what: (l) => `Scoops junk from ${[1, 1.6, 2.2, 2.8][l]}× farther away`, fact: 'Engineers are testing magnets, nets and harpoons to grab junk. In 2018 a test satellite called RemoveDEBRIS caught pretend junk with a net!' },
+  { id: 'shield', name: 'Whipple Shield', emoji: '🛡️', prices: [50, 120, 220], what: (l) => `Space rocks do ${[100, 78, 56, 34][l]}% damage`, fact: 'The space station is covered in Whipple shields: thin layers with gaps between them. A speeding bit of junk smashes on the first layer and spreads out before it reaches the next. Astronomer Fred Whipple came up with it in the 1940s.' },
+  { id: 'tank', name: 'Bigger Fuel Tank', emoji: '🛢️', prices: [35, 90, 180], what: (l) => `Uses ${[100, 80, 60, 40][l]}% as much fuel`, fact: 'Most of a rocket is fuel tank. The Saturn V that went to the Moon was about 85% fuel by weight when it launched!' },
+  { id: 'sail', name: 'Solar Sail', emoji: '⛵', prices: [60, 140, 260], what: (l) => (l ? `Sunlight refills ${l * 3}% fuel a minute` : 'Sunlight slowly refills your fuel'), fact: 'Sunlight gives a tiny push. In 2010 Japan’s IKAROS spacecraft opened a sail thinner than a hair and sailed between the planets on sunlight!' },
+  { id: 'thrust', name: 'Gravity Assist Computer', emoji: '🪐', prices: [70, 160, 300], what: (l) => `Top speed +${l * 10}%`, fact: 'Spacecraft steal speed from planets by flying close by. Voyager 2 used Jupiter, Saturn, Uranus and Neptune to fling itself across the solar system.' },
+];
+/** how strong an upgrade is right now (0 = not bought) */
+export const upLvl = (ups: Partial<Record<string, number>> | undefined, id: ShipUpId) => Math.min(3, ups?.[id] || 0);

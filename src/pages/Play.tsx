@@ -154,12 +154,14 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
               <Swatches list={HAIRS} value={look.tips} field="tips" none="None" />
             </>)}
             {tab === 'outfit' && (<>
-              <Choices list={['labcoat', 'hoodie', 'tee'] as const} value={look.top || 'labcoat'} field="top" names={{ labcoat: '🥼 Lab coat', hoodie: '🧥 Hoodie', tee: '👕 T-shirt' }} />
-              {(look.top || 'labcoat') === 'labcoat' && (<><Label>Lab coat</Label><Swatches list={COATS} value={look.coat} field="coat" /></>)}
-              <Label>{(look.top || 'labcoat') === 'labcoat' ? 'Shirt' : (look.top === 'hoodie' ? 'Hoodie' : 'T-shirt')}</Label>
-              <Swatches list={SHIRTS} value={look.shirt} field="shirt" />
-              <Label>Pants</Label><Swatches list={PANTS} value={look.pants || PANTS[0]} field="pants" />
-              <Label>Sneakers</Label><Swatches list={SHOES} value={look.shoes || SHOES[0]} field="shoes" />
+              <Choices list={['labcoat', 'hoodie', 'tee', 'jacket', 'dress', 'flightsuit', 'spacesuit'] as const} value={look.top || 'labcoat'} field="top" names={{ labcoat: '🥼 Lab coat', hoodie: '🧥 Hoodie', tee: '👕 T-shirt', jacket: '🧥 Pilot jacket', dress: '👗 Dress', flightsuit: '🧑‍✈️ Flight suit', spacesuit: '👩‍🚀 Spacesuit' }} />
+              {look.top === 'spacesuit' && <p className="text-xs text-grape/70">Real spacewalk suits are white so they reflect the hot sunlight. On some missions, one astronaut’s suit gets colored stripes so everyone can tell who’s who!</p>}
+              {look.top === 'flightsuit' && <p className="text-xs text-grape/70">Astronauts wear flight suits when they fly jets to train. NASA’s are blue, and the launch suits on the Space Shuttle were bright orange so rescuers could spot them in the ocean.</p>}
+              {['labcoat', 'jacket', 'spacesuit', 'flightsuit', 'dress'].includes(look.top || 'labcoat') && (<><Label>{look.top === 'spacesuit' ? 'Suit stripes' : look.top === 'jacket' ? 'Jacket' : look.top === 'flightsuit' ? 'Patches' : look.top === 'dress' ? 'Belt' : 'Lab coat'}</Label><Swatches list={COATS} value={look.coat} field="coat" /></>)}
+              {look.top !== 'spacesuit' && (<><Label>{(look.top || 'labcoat') === 'labcoat' || look.top === 'jacket' ? 'Shirt' : look.top === 'hoodie' ? 'Hoodie' : look.top === 'flightsuit' ? 'Flight suit' : look.top === 'dress' ? 'Dress' : 'T-shirt'}</Label>
+              <Swatches list={SHIRTS} value={look.shirt} field="shirt" /></>)}
+              {look.top !== 'spacesuit' && look.top !== 'flightsuit' && (<><Label>Pants</Label><Swatches list={PANTS} value={look.pants || PANTS[0]} field="pants" /></>)}
+              {look.top !== 'spacesuit' && (<><Label>Sneakers</Label><Swatches list={SHOES} value={look.shoes || SHOES[0]} field="shoes" /></>)}
               <div className="pt-1"><Toggle field="logo" label="Science print" /></div>
             </>)}
             {tab === 'goggles' && <Choices list={GOGGLES} value={look.goggles} field="goggles" names={{ none: 'None', round: 'Round', lab: 'Lab', star: 'Star ⭐' }} />}

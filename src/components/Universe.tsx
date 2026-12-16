@@ -3,10 +3,10 @@
 // (backpack, pets, daily gift). Landing hands off to the planet towns in TownView.
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useProgress, wallet, rankOf } from '../store/progress';
-import { useSpace, getSpace, setSpace, stash, bump, useFuel, travelTo, learnFact, bagCount, bagSize, dailyReady, dailyNext, claimDaily, pickPet, wearOutfit } from '../store/space';
+import { useSpace, getSpace, setSpace, stash, bump, useFuel, useFuelRaw, travelTo, learnFact, bagCount, bagSize, dailyReady, dailyNext, claimDaily, pickPet, wearOutfit } from '../store/space';
 import { BODIES, SATS, ZONES, bodyById, mapPos, N_JUNK, type Body } from '../data/universe';
 import { HALLEY, halleyAt, halleyNow, halleyPath } from '../data/halley';
-import { JUNK, ROCK, PETS, OUTFITS, BLASTER, petById } from '../data/shop';
+import { JUNK, pickJunk, ROCK, PETS, OUTFITS, BLASTER, petById } from '../data/shop';
 import { rocketById } from '../data/galaxy';
 import { modsFor } from '../data/rocketParts';
 import { soundFx } from '../utils/audio';
@@ -77,7 +77,7 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
     return () => { window.removeEventListener('keydown', dn); window.removeEventListener('keyup', up); };
   }, []);
   // save fuel use a couple of times a second (not every frame)
-  useEffect(() => { const t = setInterval(() => { if (fuelUsed.current > 0.2) { useFuel(fuelUsed.current); fuelUsed.current = 0; } }, 500); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => { if (fuelUsed.current > 0.2) { useFuel(fuelUsed.current); fuelUsed.current = 0; } const sail = Math.min(3, getSpace().ups?.sail || 0); if (sail && getSpace().fuel < 100) useFuelRaw(-sail * 0.025); }, 500); return () => clearInterval(t); }, []);
   useEffect(() => { if (noFuel) toast('Out of fuel! Your rocket is crawling. Land anywhere and visit the Rocket Mechanic.', '⛽'); }, [noFuel]);
   useEffect(() => { if (sp.hull <= 0) { toast('Your rocket got too banged up! A tow ship pulled you to Earth. The mechanic fixed it for free.', '🛠️'); setSpace(() => ({ hull: 60 })); setWarp({ to: 'earth', n: Date.now() }); } }, [sp.hull]);
 
@@ -104,10 +104,11 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
     onSat: (id) => { setSat(id); if (id) { const s = SATS.find((x) => x.id === id)!; learnFact(s.fact); soundFx.playChime?.(1.2); missionEvent({ k: 'fly', id }); } },
     onZone: (id) => { setZone(id); if (id) { const z = ZONES.find((x) => x.id === id)!; learnFact(z.fact); } },
     onJunk: (i) => {
-      const j = JUNK[i % JUNK.length];
+      const j = pickJunk(i), isNew = !getSpace().junkLog.includes(j.id);
       if (!stash(j.id)) { if (performance.now() - fullAt.current > 6000) { fullAt.current = performance.now(); toast('Your backpack is full! Recycle it at any Recycling Center.', '🎒'); } return false; }
-      soundFx.playCollect?.(); missionEvent({ k: 'junk' });
-      if (learnFact(j.fact)) toast(`${j.emoji} ${j.name}! ${j.fact}`, '♻️');
+      soundFx.playCollect?.(); missionEvent({ k: 'junk' }); learnFact(j.fact);
+      if (isNew) { if (j.rare) soundFx.playFanfare?.(); toast(`${isNew ? 'NEW! ' : ''}${j.emoji} ${j.name}${j.year ? ` (${j.year})` : ''}: ${j.fact}`, j.rare ? '⭐' : '♻️'); }
+      else toast(`${j.emoji} ${j.name} · ${j.kind}`, '♻️');
       return true;
     },
     onRock: () => { soundFx.playPop?.(0.8); missionEvent({ k: 'blast' }); if (!stash('rock')) return; if (learnFact(ROCK.fact)) toast(`${ROCK.emoji} Space rock! ${ROCK.fact}`, '💥'); },

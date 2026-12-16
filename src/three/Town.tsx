@@ -35,7 +35,7 @@ export type TownEvents = {
   onSpot: (i: number) => void; // walked into a mission item
   onDome: () => void; // bumped the survival dome
   onTick: (t: { riding: boolean; moving: boolean; dt: number }) => void;
-  onMark?: (m: { name: string; fact: string }) => void; // walked up to a real landmark (a volcano, a lander, a lake…)
+  onMark?: (m: { name: string; fact: string; kind: string } | null) => void; // walked up to a real landmark (a volcano, a lander, a lake…), or away from it (null)
 };
 export type Spot = { p: [number, number, number]; emoji: string };
 
@@ -178,6 +178,24 @@ const ForSale: React.FC<{ name: string; emoji: string; price: number }> = ({ nam
 );
 
 // ---------------------------------------------------------------- vehicles (one simple model per kind)
+/** flying rides float above the ground and bob, with a soft shadow underneath (jetpacks fly high!) */
+const HOVER: Partial<Record<Vehicle['model'], number>> = { jetpack: 1.8, drone: 1.3, glider: 0.9, board: 0.5, blimp: 0.7 };
+export const Hover: React.FC<{ v: Vehicle | null | undefined; seed?: number; children: React.ReactNode }> = ({ v, seed = 0, children }) => {
+  const g = useRef<THREE.Group>(null), sh = useRef<THREE.Mesh>(null), fl = useRef<THREE.Mesh>(null);
+  const h = (v && HOVER[v.model]) || 0;
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime + seed, y = h ? h + Math.sin(t * 2.6) * h * 0.09 : 0;
+    if (g.current) { g.current.position.y = y; g.current.rotation.z = h ? Math.sin(t * 1.7) * 0.05 : 0; g.current.rotation.x = h ? Math.sin(t * 1.3) * 0.04 : 0; }
+    if (sh.current) { const k = 1 - Math.min(0.5, y / 5); sh.current.scale.setScalar(k); ((sh.current.material as THREE.MeshBasicMaterial).opacity = 0.3 * k); }
+    if (fl.current) fl.current.scale.set(1, 0.8 + Math.sin(t * 31) * 0.25 + Math.sin(t * 17) * 0.15, 1);
+  });
+  return (<>
+    {h > 0 && <mesh ref={sh} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}><circleGeometry args={[0.7, 20]} /><meshBasicMaterial color="#000000" transparent opacity={0.3} depthWrite={false} /></mesh>}
+    <group ref={g}>{children}
+      {v?.model === 'jetpack' && <mesh ref={fl} position={[0, 0.1, -0.45]}><coneGeometry args={[0.22, 1.1, 10]} /><meshBasicMaterial color="#ffd36a" transparent opacity={0.75} toneMapped={false} /></mesh>}
+    </group>
+  </>);
+};
 export const VehicleModel: React.FC<{ v: Vehicle }> = ({ v }) => {
   const m = useMemo(() => ({ a: candy('#ffffff'), b: candy('#ff5fa2'), c: candy('#46c2ff'), d: candy('#3a2a4a'), y: candy('#ffd23f') }), []);
   const spin = useRef<THREE.Group>(null);
@@ -259,7 +277,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const spotV = useMemo(() => spots.map((s) => new THREE.Vector3(...s.p)), [spots]);
   const gotRef = useRef(got); gotRef.current = got;
   useEffect(() => { happy.current++; }, [got.size]);
-  const marks = useMemo(() => terrainMarks().map((m) => ({ m: { name: m.name!, fact: m.fact! }, n: markDir(m), r: (m.solid || 0) + 3.2 })), [body.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const marks = useMemo(() => terrainMarks().map((m) => ({ m: { name: m.name!, fact: m.fact!, kind: m.kind as string }, n: markDir(m), r: (m.solid || 0) + 3.2 })), [body.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearMark = useRef<string | null>(null);
   const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
 
@@ -301,7 +319,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     // walked up to a real landmark? tell the kid about it
     let mk: (typeof marks)[number] | null = null;
     for (const x of marks) if (x.n.distanceTo(me.n) * TR < x.r) mk = x;
-    if ((mk?.m.name || null) !== nearMark.current) { nearMark.current = mk?.m.name || null; if (mk) ev.onMark?.(mk.m); }
+    if ((mk?.m.name || null) !== nearMark.current) { nearMark.current = mk?.m.name || null; ev.onMark?.(mk ? mk.m : null); }
     where.current = [me.n.x * TR, me.n.y * TR, me.n.z * TR];
     if (meG.current) place(meG.current, me);
     follow(buddy, me.n, speed * 1.1, dt, 1.6);
@@ -385,9 +403,11 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       {!free && <mesh><sphereGeometry args={[TR + 0.05, 48, 16, 0, Math.PI * 2, 0, DOME]} /><meshBasicMaterial color={pal.accent} transparent opacity={0.12} side={THREE.DoubleSide} depthWrite={false} /></mesh>}
       {!free && <mesh position={[0, Math.cos(DOME) * TR, 0]} rotation={[-Math.PI / 2, 0, 0]}><torusGeometry args={[Math.sin(DOME) * TR, 0.08, 8, 96]} /><meshBasicMaterial color={pal.accent} toneMapped={false} /></mesh>}
       <group ref={meG}>
+        <Hover v={riding}>
         {riding && <VehicleModel v={riding} />}
         <group position={[0, riding && riding.model !== 'jetpack' ? (riding.model === 'blimp' ? 0.4 : 0.6) : 0, 0]}><Scientist look={{ ...look, pet: 'none' }} walk={riding ? undefined : me.walk} sit={!!riding && riding.model !== 'jetpack'} happy={happy} scale={0.7} /></group>
-        {L.helmet && <mesh position={[0, (riding ? 0.6 : 0) + 1.55, 0]}><sphereGeometry args={[0.62, 24, 16]} /><meshStandardMaterial color="#d9f4ff" transparent opacity={0.22} roughness={0.05} depthWrite={false} /></mesh>}
+        {L.helmet && look.top !== 'spacesuit' && <mesh position={[0, (riding ? 0.6 : 0) + 1.55, 0]}><sphereGeometry args={[0.62, 24, 16]} /><meshStandardMaterial color="#d9f4ff" transparent opacity={0.22} roughness={0.05} depthWrite={false} /></mesh>}
+        </Hover>
       </group>
       {pet && <group ref={petG}><group scale={0.6}><PetModel kind={pet} outfit={petWear} /></group></group>}
       {online && <IslandPlayers radius={TR} world="planet" />}
@@ -431,8 +451,10 @@ const FakeKids: React.FC<{ n: number; vehicle: Vehicle }> = ({ n, vehicle }) => 
   });
   return <>{kids.map((k, i) => (
     <group key={i} ref={(el) => { refs.current[i] = el; }}>
+      <Hover v={k.ride ? vehicle : null} seed={i * 1.3}>
       {k.ride && <VehicleModel v={vehicle} />}
       <group position={[0, k.ride && vehicle.model !== 'jetpack' ? 0.6 : 0, 0]}><Scientist look={k.look} walk={k.ride ? undefined : k.w.walk} sit={k.ride && vehicle.model !== 'jetpack'} scale={0.7} /></group>
+      </Hover>
       {k.pet && <group position={[0.9, 0.7, -0.5]} scale={0.38}><PetModel kind={k.pet} /></group>}
       <Billboard position={[0, k.ride ? 3.2 : 2.6, 0]}><Label fontSize={0.36} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{NAMES[i % NAMES.length]}</Label></Billboard>
     </group>

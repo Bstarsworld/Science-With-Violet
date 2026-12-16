@@ -1,6 +1,7 @@
 // Free flight through Violet's Milky Way: the real Sun, planets and moons (squeezed so trips take seconds),
 // the ISS and satellites, space junk around Earth to scoop up, the asteroid belt to blast through,
 // and a guide that points to where you're going. Flat like a map, so it's easy to steer with one thumb.
+import { getSpace } from '../store/space';
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -312,7 +313,8 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
     }
     if (paused) { thrust = 0; turn = 0; }
     const boosting = (k.shift || input.current.boost) && thrust > 0 && !noFuel;
-    const top = noFuel ? 9 : boosting ? 46 : 24;
+    const ups = getSpace().ups || {}, fast = 1 + 0.1 * Math.min(3, ups.thrust || 0), grab = 1.8 * [1, 1.6, 2.2, 2.8][Math.min(3, ups.magnet || 0)];
+    const top = noFuel ? 9 : (boosting ? 46 : 24) * fast;
     st.v += (thrust * top - st.v) * Math.min(1, dt * (thrust ? 1.4 : 2.2));
     st.h += turn * 2.1 * dt;
     if (thrust > 0) ev.onFuel(dt * (boosting ? 0.55 : 0.14));
@@ -346,7 +348,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
     // ---- scoop junk, bump asteroids
     for (let i = 0; i < N_JUNK; i++) {
       if (!n.junkOn[i]) { if (now - deadAt.junk[i] > 50) { n.junkOn[i] = 1; showJunk(i); } continue; }
-      if (Math.abs(field.junk[i * 2] - st.x) < 1.8 && Math.abs(field.junk[i * 2 + 1] - st.z) < 1.8) {
+      if (Math.abs(field.junk[i * 2] - st.x) < grab && Math.abs(field.junk[i * 2 + 1] - st.z) < grab) {
         if (ev.onJunk(i)) { n.junkOn[i] = 0; deadAt.junk[i] = now; hide(junkMesh.current, i); }
       }
     }

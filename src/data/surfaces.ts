@@ -9,8 +9,8 @@ export type Pattern =
 export type MarkKind =
   | 'mountain' | 'shield' | 'mesa' | 'plume' | 'lavalake' | 'apollo' | 'philae' | 'huygens' | 'rover'
   | 'devil' | 'balloon' | 'blocks' | 'icecone' | 'scarp' | 'lobe' | 'geyser' | 'lake' | 'storm' | 'saltspot'
-  | 'cliff' | 'tree' | 'pebbles' | 'rim';
-export type Mark = { kind: MarkKind; polar: number; az: number; size: number; color?: string; color2?: string; name?: string; fact?: string; solid?: number };
+  | 'cliff' | 'tree' | 'pebbles' | 'rim' | 'arena' | 'park' | 'lander';
+export type Mark = { kind: MarkKind; polar: number; az: number; size: number; color?: string; color2?: string; name?: string; fact?: string; solid?: number; shape?: 'legs' | 'panels' | 'sphere' | 'capsule' | 'orbiter' | 'rover' | 'vega' };
 export type SkyThing = { id?: string; color?: string; color2?: string; name?: string; size: number; az: number; el: number; rings?: boolean };
 export type SurfaceSpec = {
   pattern: Pattern;
@@ -42,6 +42,7 @@ export const SURF: Record<string, SurfaceSpec> = {
     rocks: { n: 70, colors: ROCK, size: [0.25, 0.9] },
     sky: { top: '#000000', horizon: '#0a0806', sun: 2.6, stars: true },
     marks: [
+      { kind: 'lander', polar: 50, az: 120, size: 1, shape: 'orbiter', name: 'MESSENGER', fact: 'MESSENGER was the first spacecraft to orbit Mercury. When it ran out of fuel in 2015, it crashed into Mercury and made a brand-new crater about 16 meters wide.', solid: 1.6 },
       { kind: 'scarp', polar: 64, az: 200, size: 1, name: 'Discovery Rupes', fact: 'This long cliff is a scarp. Mercury shrank as its inside cooled, and the ground wrinkled up like the skin of a drying apple!', solid: 0 },
       { kind: 'rim', polar: 70, az: 40, size: 1, color: '#6e6a66', name: 'A crater rim', fact: 'Space rocks hit Mercury so hard they pushed up rings of mountains around the craters.' },
     ],
@@ -57,6 +58,7 @@ export const SURF: Record<string, SurfaceSpec> = {
     pattern: 'clouds', ground: ['#f3dfa4', '#d9a95a', '#fff4d6'], accent: '#c98b3a', rough: 0, shine: 0.2,
     sky: { top: '#d98a2e', horizon: '#f7d58a', sun: 0, hazy: true, stars: false, fog: ['#f0c87a', 30, 110], extras: ['clouds'] },
     marks: [
+      { kind: 'lander', polar: 36, az: 220, size: 1, shape: 'vega', name: 'Vega balloon', fact: 'In 1985 the Soviet Vega 1 and Vega 2 spacecraft dropped balloons into Venus’s clouds, about 54 km up. Each one floated and sent data for about 2 days: the first balloons on another planet!', solid: 1.6 },
       { kind: 'balloon', polar: 30, az: 150, size: 1, color: '#fff2c8', name: 'A lift balloon', fact: 'Breathable air is lighter than Venus air, so a balloon full of it floats here. That’s how a cloud city could stay up!' },
       { kind: 'balloon', polar: 30, az: 330, size: 1.2, color: '#ffe0a8' },
       { kind: 'balloon', polar: 31, az: 90, size: 0.9, color: '#fff6e0' },
@@ -74,6 +76,8 @@ export const SURF: Record<string, SurfaceSpec> = {
     pattern: 'grass', ground: ['#6fd06a', '#3fae5a', '#a8e27a'], accent: '#2f8de0', rough: 0.3, shine: 0.1,
     sky: { top: '#3f9cff', horizon: '#c9ecff', sun: 1, stars: false, extras: ['clouds'] },
     marks: [
+      { kind: 'lander', polar: 44, az: 140, size: 1, shape: 'capsule', name: 'OSIRIS-REx capsule', fact: 'On September 24, 2023, NASA’s OSIRIS-REx dropped this capsule into the Utah desert. Inside were about 120 grams of rocks and dust from asteroid Bennu!', solid: 1.6 },
+      { kind: 'lander', polar: 50, az: 300, size: 1, shape: 'capsule', name: 'Hayabusa2 capsule', fact: 'In December 2020, Japan’s Hayabusa2 dropped this capsule in the Australian desert. Inside were about 5 grams of dust and pebbles from asteroid Ryugu!', solid: 1.6 },
       { kind: 'mountain', polar: 68, az: 30, size: 1.2, color: '#7a8a9a', color2: '#ffffff', name: 'Snowy mountains', fact: 'Mountains form when huge pieces of Earth’s crust, called plates, push into each other.', solid: 6 },
       { kind: 'mountain', polar: 72, az: 75, size: 0.9, color: '#8a98a6', color2: '#ffffff', solid: 5 },
       { kind: 'lake', polar: 64, az: 210, size: 1.3, color: '#2f8de0', solid: 7.2, name: 'The sea', fact: 'Oceans cover about 71% of Earth. Earth is the only planet we know with liquid water on its surface.' },
@@ -91,6 +95,10 @@ export const SURF: Record<string, SurfaceSpec> = {
     rocks: { n: 60, colors: ['#9a9893', '#7c7a76', '#b8b5b0'], size: [0.2, 0.8] },
     sky: { top: '#000000', horizon: '#05050a', sun: 1, stars: true, bodies: [{ id: 'earth', size: 13, az: 70, el: 32 }] },
     marks: [
+      { kind: 'lander', polar: 40, az: 300, size: 1, shape: 'sphere', color: '#c9ced6', name: 'Luna 9', fact: 'On February 3, 1966, the Soviet Luna 9 became the first spacecraft to land gently on the Moon and send back pictures from the ground.', solid: 1.6 },
+      { kind: 'lander', polar: 46, az: 200, size: 1, shape: 'rover', name: 'Lunokhod 1', fact: 'Lunokhod 1 landed in November 1970 and became the first robot rover to drive on another world. People on Earth steered it for about 10 km!', solid: 1.6 },
+      { kind: 'lander', polar: 38, az: 20, size: 1, shape: 'legs', name: 'Surveyor 3', fact: 'Surveyor 3 landed in 1967. Two years later, Apollo 12 astronauts walked over to it and brought its camera back to Earth. That camera is now in a museum!', solid: 1.6 },
+      { kind: 'arena', polar: 54, az: 70, size: 1, name: 'BattleBot Arena', fact: 'Welcome to the Tranquility BattleBot Arena! Build a robot and battle your friends. Moon gravity is only about 1/6 of Earth’s, so flipped robots float!', solid: 6.2 },
       { kind: 'apollo', polar: 27, az: 150, size: 1, name: 'Apollo 11 landing site', fact: 'On July 20, 1969, Neil Armstrong and Buzz Aldrin landed here in the Eagle. The bottom half of their lander is still standing on the Moon!', solid: 1.8 },
       { kind: 'rim', polar: 66, az: 230, size: 1, color: '#7a7773', name: 'A crater wall', fact: 'The Moon has no wind or rain, so craters and even footprints can last for millions of years.' },
     ],
@@ -120,6 +128,11 @@ export const SURF: Record<string, SurfaceSpec> = {
     sky: { top: '#c99a6e', horizon: '#e8c39a', sun: 0.65, stars: false, fog: ['#d9a77e', 40, 130],
       bodies: [{ color: '#7d6a5a', color2: '#5a4a3e', name: 'Phobos', size: 1.6, az: 120, el: 40 }, { color: '#9a8a7a', color2: '#6a5c50', name: 'Deimos', size: 0.7, az: 40, el: 55 }] },
     marks: [
+      { kind: 'lander', polar: 40, az: 150, size: 1, shape: 'legs', name: 'Viking 1', fact: 'On July 20, 1976, NASA’s Viking 1 became the first spacecraft to land safely on Mars and do its job. It kept working for more than 6 years!', solid: 1.6 },
+      { kind: 'lander', polar: 36, az: 280, size: 1, shape: 'rover', name: 'Sojourner', fact: 'Sojourner rolled off the Mars Pathfinder lander on July 4, 1997. It was the first rover ever on Mars, and it was about as big as a microwave oven!', solid: 1.6 },
+      { kind: 'lander', polar: 56, az: 10, size: 1, shape: 'rover', name: 'Opportunity', fact: 'Opportunity landed in 2004 to explore for 90 days, but it kept going for almost 15 years and drove more than 45 km, longer than a marathon!', solid: 1.6 },
+      { kind: 'lander', polar: 30, az: 20, size: 1, shape: 'panels', color: '#d8d2c2', name: 'Phoenix', fact: 'In 2008 the Phoenix lander touched down near Mars’s north pole. It dug into the dirt and found real water ice hiding just underneath!', solid: 1.6 },
+      { kind: 'lander', polar: 48, az: 300, size: 1, shape: 'panels', color: '#d8d2c2', name: 'InSight', fact: 'InSight landed in 2018 with a super-sensitive seismometer. It felt more than 1,300 marsquakes before its mission ended in 2022.', solid: 1.6 },
       { kind: 'shield', polar: 70, az: 120, size: 1.3, color: '#a8553a', name: 'Olympus Mons', fact: 'Olympus Mons is the biggest volcano in the solar system, about 2.5 times as tall as Mount Everest and as wide as the state of Arizona!', solid: 11 },
       { kind: 'mesa', polar: 64, az: 230, size: 1, color: '#b05a36', name: 'A mesa', fact: 'Long ago, water and wind carved Mars’s rock into flat-topped hills called mesas.', solid: 4 },
       { kind: 'mesa', polar: 68, az: 260, size: 0.8, color: '#a24f30', solid: 3.5 },
@@ -156,6 +169,7 @@ export const SURF: Record<string, SurfaceSpec> = {
     rocks: { n: 45, colors: ['#5e5b58', '#4a4846', '#77736f'], size: [0.2, 0.8] },
     sky: { top: '#000000', horizon: '#050507', sun: 0.36, stars: true },
     marks: [
+      { kind: 'park', polar: 56, az: 40, size: 1, name: 'Starland Park', fact: 'Welcome to Starland, the theme park in the asteroid belt! Ceres has very weak gravity (about 3% of Earth’s), so every ride here is extra floaty.', solid: 6.5 },
       { kind: 'saltspot', polar: 50, az: 138, size: 1, name: 'Occator crater’s bright spots', fact: 'These bright spots are salt! Salty water came up from inside Ceres, and when it dried out, the salt was left behind.' },
       { kind: 'icecone', polar: 68, az: 300, size: 1, color: '#9a9690', name: 'Ahuna Mons', fact: 'Ahuna Mons is an ice volcano about 4 km tall. Instead of lava, it oozed out muddy, salty ice.', solid: 6 },
     ],
@@ -375,3 +389,7 @@ export const SURF: Record<string, SurfaceSpec> = {
     ],
   },
 };
+
+/** every real probe and lander you can find in the towns (for the Probe Logbook) */
+export const PROBE_KINDS = ['lander', 'apollo', 'philae', 'huygens'];
+export const PROBE_SITES = Object.entries(SURF).flatMap(([world, sp]) => sp.marks.filter((m) => PROBE_KINDS.includes(m.kind) && m.name).map((m) => ({ world, name: m.name!, fact: m.fact || '', capsule: m.shape === 'capsule' })));

@@ -49,6 +49,7 @@ export const PARTS: Part[] = [
   { id: 'e-twin', slot: 'engine', name: 'Twin Turbo', emoji: '🔥', price: 35, stats: { speed: 16, accel: 16 }, look: { engines: 2, flameSize: 1.1 }, fact: 'Two engines push twice as much gas, so the rocket speeds up faster.' },
   { id: 'e-ion', slot: 'engine', name: 'Ion Drive', emoji: '🔵', price: 70, stats: { speed: 24, accel: 12 }, look: { flame: '#5fd0ff', flameSize: 1.25 }, fact: 'Real ion engines shoot out tiny charged particles. The push is gentle, but it never stops. NASA’s Dawn spacecraft used one!' },
   { id: 'e-plasma', slot: 'engine', name: 'Plasma Triple', emoji: '🟣', price: 120, stats: { speed: 34, accel: 22 }, look: { engines: 3, flame: '#ff5fff', flameSize: 1.3 }, needs: { earned: 80 }, fact: 'Plasma is the fourth state of matter: gas so hot its atoms come apart. Lightning and the Sun are made of plasma!' },
+  { id: 'e-nerva', slot: 'engine', name: 'Nuclear Thermal', emoji: '⚛️', price: 160, stats: { speed: 40, accel: 20 }, look: { flame: '#7af0ff', flameSize: 1.45 }, needs: { earned: 100 }, fact: 'In the 1960s NASA tested NERVA, a rocket engine heated by a nuclear reactor, on the ground in Nevada. It could go about twice as far on the same fuel!' },
   { id: 'e-star', slot: 'engine', name: 'Star Core', emoji: '🌟', price: 200, stats: { speed: 46, accel: 30 }, look: { engines: 3, flame: '#fff27a', flameSize: 1.55 }, needs: { cup: 'star' }, fact: 'Stars make light by squeezing tiny atoms together. That is called fusion, and it powers the Sun.' },
 
   // boosters: the turbo tank
@@ -56,6 +57,7 @@ export const PARTS: Part[] = [
   { id: 'b-soda', slot: 'booster', name: 'Soda Pop Boosters', emoji: '🥤', price: 12, stats: { boost: 12 }, look: { boosters: 2 }, fact: 'Shake a soda and the gas wants out! Boosters store extra push for when you need it.' },
   { id: 'b-twin', slot: 'booster', name: 'Twin Rocket Pods', emoji: '🚀', price: 40, stats: { boost: 24, accel: 6 }, look: { boosters: 2, boosterGlow: '#46c2ff' }, fact: 'The Space Shuttle had two big side boosters that dropped off after two minutes.' },
   { id: 'b-quad', slot: 'booster', name: 'Quad Boosters', emoji: '✳️', price: 80, stats: { boost: 36, accel: 10 }, look: { boosters: 4, boosterGlow: '#3ee0b5' }, fact: 'Big rockets use lots of boosters together. SpaceX’s Falcon Heavy straps three rocket cores side by side!' },
+  { id: 'b-srb', slot: 'booster', name: 'Giant Solid Boosters', emoji: '🧨', price: 110, stats: { boost: 42, accel: 12 }, look: { boosters: 2, boosterGlow: '#ffb23f' }, fact: 'NASA’s SLS Moon rocket has two solid boosters, each taller than a 15-story building. Once they light, they can’t be turned off!' },
   { id: 'b-hyper', slot: 'booster', name: 'Hyper Nitro Pods', emoji: '💥', price: 150, stats: { boost: 50, accel: 14 }, look: { boosters: 4, boosterGlow: '#ff5fa2' }, needs: { earned: 120 }, fact: 'More fuel means a longer burn. Engineers balance fuel with weight, because fuel is heavy!' },
 
   // fins: steering

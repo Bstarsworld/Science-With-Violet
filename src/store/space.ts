@@ -3,7 +3,7 @@
 // Science Coins live in the progress store (stars = coins earned, spent = coins spent).
 import { useSyncExternalStore } from 'react';
 import { addStars, spend } from './progress';
-import { DAILY, BACKPACK, JUNK_COINS, ROCK_COINS, type PetKind } from '../data/shop';
+import { DAILY, BACKPACK, JUNK_COINS, ROCK_COINS, junkById, type PetKind } from '../data/shop';
 import { HOME } from '../data/universe';
 
 export type Space = {
@@ -27,12 +27,15 @@ export type Space = {
   rankSeen: number; // the highest rank we already celebrated (and gave the reward for)
   seenRockets: string[]; // real rockets you read about in the dealership showrooms
   parked: Record<string, [number, number, number]>; // where your vehicle is parked on each world
+  junkLog: string[]; // kinds of space junk you have found (the Junk Logbook)
+  probes: string[]; // real probes and landers you have found (the Probe Logbook)
+  ups: Record<string, number>; // ship system upgrades (Rocket Mechanic)
 };
 const KEY = 'swv-space-v1';
 const BASE: Space = {
   at: HOME, visited: [HOME], survived: [HOME], quests: [], gear: [], vehicles: ['e-bike'], pets: ['robo'], pet: 'robo',
   outfits: [], wear: {}, bag: {}, bagLvl: 0, blaster: 0, fuel: 100, hull: 100, daily: { last: null, n: 0 }, recycled: 0, facts: [],
-  gm: null, gdone: [], sky: [], rankSeen: 0, seenRockets: [], parked: {},
+  gm: null, gdone: [], sky: [], rankSeen: 0, seenRockets: [], parked: {}, junkLog: [], probes: [], ups: {},
 };
 let state: Space = BASE, loaded = false;
 const subs = new Set<() => void>();
@@ -49,13 +52,14 @@ export function setSpace(fn: (s: Space) => Partial<Space>) {
 }
 export const useSpace = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getSpace, () => BASE);
 
-const once = <K extends 'visited' | 'survived' | 'quests' | 'gear' | 'vehicles' | 'outfits' | 'facts' | 'gdone' | 'sky' | 'seenRockets'>(k: K, id: string) => {
+const once = <K extends 'visited' | 'survived' | 'quests' | 'gear' | 'vehicles' | 'outfits' | 'facts' | 'gdone' | 'sky' | 'seenRockets' | 'junkLog' | 'probes'>(k: K, id: string) => {
   if (getSpace()[k].includes(id)) return false;
   setSpace((s) => ({ [k]: [...s[k], id] } as Partial<Space>)); return true;
 };
 export const markVisited = (id: string) => once('visited', id);
 export const markSurvived = (id: string, gear?: string) => { once('survived', id); if (gear) once('gear', gear); };
 export const markQuest = (id: string) => once('quests', id);
+export const logProbe = (name: string) => once('probes', name);
 export const learnFact = (f: string) => once('facts', f);
 export const markSky = (id: string) => once('sky', id);
 export const markMission = (id: string) => once('gdone', id);
@@ -76,12 +80,13 @@ export const bagSize = (s: Space) => BACKPACK[Math.min(s.bagLvl, BACKPACK.length
 /** put something in the backpack; false when it's full */
 export function stash(id: string, n = 1): boolean {
   const s = getSpace(); if (bagCount(s) + n > bagSize(s)) return false;
+  if (id !== 'rock') once('junkLog', id);
   setSpace((q) => ({ bag: { ...q.bag, [id]: (q.bag[id] || 0) + n } })); return true;
 }
 /** the Recycling Center: everything in the backpack turns into coins */
 export function recycleAll(): { pieces: number; coins: number } {
   const s = getSpace(); let pieces = 0, coins = 0;
-  for (const [id, n] of Object.entries(s.bag)) { pieces += n; coins += n * (id === 'rock' ? ROCK_COINS : JUNK_COINS); }
+  for (const [id, n] of Object.entries(s.bag)) { pieces += n; coins += n * (id === 'rock' ? ROCK_COINS : junkById(id)?.coins ?? JUNK_COINS); }
   if (!pieces) return { pieces: 0, coins: 0 };
   setSpace((q) => ({ bag: {}, recycled: q.recycled + pieces }));
   addStars(coins);
@@ -89,8 +94,9 @@ export function recycleAll(): { pieces: number; coins: number } {
 }
 
 // ---------- rocket
-export const useFuel = (n: number) => setSpace((s) => ({ fuel: Math.max(0, Math.min(100, s.fuel - n)) }));
-export const bump = (n: number) => setSpace((s) => ({ hull: Math.max(0, Math.min(100, s.hull - n)) }));
+export const useFuel = (n: number) => setSpace((s) => ({ fuel: Math.max(0, Math.min(100, s.fuel - n * (1 - 0.2 * Math.min(3, s.ups?.tank || 0)))) }));
+export const bump = (n: number) => setSpace((s) => ({ hull: Math.max(0, Math.min(100, s.hull - n * (1 - 0.22 * Math.min(3, s.ups?.shield || 0)))) }));
+export const useFuelRaw = (n: number) => setSpace((s) => ({ fuel: Math.max(0, Math.min(100, s.fuel - n)) }));
 export const refuel = () => setSpace(() => ({ fuel: 100 }));
 export const repair = () => setSpace(() => ({ hull: 100 }));
 export const travelTo = (id: string) => { setSpace(() => ({ at: id })); markVisited(id); };

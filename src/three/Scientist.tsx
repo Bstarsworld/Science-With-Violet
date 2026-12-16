@@ -49,6 +49,11 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
     band: soft('#2a1166', 0.6),
     hat: soft(look.hat === 'crown' ? '#ffd23f' : look.hat === 'helmet' ? '#ffffff' : look.hatColor || (look.hat === 'cap' ? '#46c2ff' : look.hat === 'durag' ? '#22183a' : look.hat === 'hijab' ? '#b07cff' : '#ff5fa2'), look.hat === 'durag' ? 0.25 : 0.35, { clearcoat: look.hat === 'crown' ? 1 : look.hat === 'durag' ? 0.8 : 0.3, metalness: look.hat === 'crown' ? 0.6 : 0, side: look.hat === 'hijab' ? THREE.DoubleSide : THREE.FrontSide }),
     button: soft('#c9b3ff', 0.3, { clearcoat: 1 }),
+    suit: soft('#f4f3ee', 0.75),
+    suitGrey: soft('#9aa3ad', 0.6),
+    stripe: soft(look.coat && look.coat.toLowerCase() !== '#ffffff' ? look.coat : '#e8453c', 0.6),
+    gold: new THREE.MeshPhysicalMaterial({ color: '#ffcf5a', metalness: 0.9, roughness: 0.15, transparent: true, opacity: 0.35, depthWrite: false }),
+    bubble: new THREE.MeshPhysicalMaterial({ color: '#dff6ff', roughness: 0.02, transparent: true, opacity: 0.18, clearcoat: 1, depthWrite: false }),
   }), [look]);
 
   const root = useRef<THREE.Group>(null);
@@ -95,7 +100,9 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
   const boy = look.build === 'boy';
   const top = look.top || 'labcoat';
   const coatLong = useMemo(() => boy ? new THREE.CylinderGeometry(0.43, 0.5, 0.95, 28, 1, false) : new THREE.CylinderGeometry(0.4, 0.58, 0.95, 28, 1, false), [boy]);
-  const torso = top === 'labcoat' ? m.coat : m.shirt;
+  const suitUp = top === 'spacesuit', oneP = suitUp || top === 'flightsuit';
+  const torso = top === 'labcoat' ? m.coat : top === 'jacket' ? m.coat : suitUp ? m.suit : m.shirt;
+  const legMat = suitUp ? m.suit : top === 'flightsuit' ? m.shirt : m.pants;
 
   return (
     <group ref={root} {...group}>
@@ -103,8 +110,9 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
         {/* legs */}
         {[-1, 1].map((sx) => (
           <group key={sx} ref={sx < 0 ? legL : legR} position={[sx * 0.2, 0.62, 0]}>
-            <mesh material={m.pants} position={[0, -0.27, 0]} castShadow><capsuleGeometry args={[0.13, 0.32, 6, 14]} /></mesh>
-            <mesh material={m.shoe} position={[0, -0.56, 0.07]} scale={[1, 0.7, 1.35]} castShadow><sphereGeometry args={[0.17, 20, 16]} /></mesh>
+            <mesh material={legMat} position={[0, -0.27, 0]} castShadow><capsuleGeometry args={[suitUp ? 0.16 : 0.13, 0.32, 6, 14]} /></mesh>
+            {suitUp && <mesh material={m.stripe} position={[0, -0.18, 0]}><cylinderGeometry args={[0.165, 0.165, 0.05, 16]} /></mesh>}
+            <mesh material={suitUp ? m.suit : m.shoe} position={[0, -0.56, 0.07]} scale={[1, 0.7, 1.35]} castShadow><sphereGeometry args={[0.17, 20, 16]} /></mesh>
             <mesh material={m.sole} position={[0, -0.63, 0.07]} scale={[1.02, 0.25, 1.38]}><sphereGeometry args={[0.17, 20, 10]} /></mesh>
           </group>
         ))}
@@ -124,6 +132,31 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
           <mesh material={m.shirt} position={[0, 0.82, 0.45]} rotation={[0.18, 0, 0]} scale={[1, 0.6, 0.2]}><boxGeometry args={[0.46, 0.26, 0.12]} /></mesh>
           {look.logo && <CoatLogo />}
         </>)}
+        {top === 'spacesuit' && (<>
+          {/* a spacewalk suit: life-support backpack, chest controls, neck ring and a clear bubble helmet */}
+          <mesh material={m.suit} position={[0, 1.1, -0.48]}><boxGeometry args={[0.78, 0.9, 0.32]} /></mesh>
+          <mesh material={m.suitGrey} position={[0, 1.42, -0.5]}><boxGeometry args={[0.62, 0.12, 0.3]} /></mesh>
+          <mesh material={m.suitGrey} position={[0, 1.0, 0.47]} rotation={[0.18, 0, 0]}><boxGeometry args={[0.36, 0.2, 0.12]} /></mesh>
+          {[[-0.1, '#ff5f5f'], [0, '#ffd23f'], [0.1, '#3ee0b5']].map(([x, c]) => <mesh key={x as number} position={[x as number, 1.02, 0.54]} rotation={[0.18, 0, 0]}><sphereGeometry args={[0.03, 8, 6]} /><meshBasicMaterial color={c as string} toneMapped={false} /></mesh>)}
+          <mesh material={m.suitGrey} position={[0, 1.52, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.34, 0.06, 10, 28]} /></mesh>
+          <mesh material={m.stripe} position={[0.3, 1.25, 0.36]} rotation={[0.2, 0.5, 0]}><boxGeometry args={[0.16, 0.1, 0.02]} /></mesh>
+        </>)}
+        {top === 'flightsuit' && (<>
+          <mesh material={m.white} position={[0, 1.1, 0.475]} rotation={[0.16, 0, 0]}><boxGeometry args={[0.03, 0.62, 0.02]} /></mesh>
+          {[-1, 1].map((sx) => <mesh key={'p' + sx} material={m.coat} position={[sx * 0.24, 1.25, 0.4]} rotation={[0.2, sx * 0.45, 0]}><circleGeometry args={[0.08, 18]} /></mesh>)}
+          {look.logo && <CoatLogo />}
+        </>)}
+        {top === 'jacket' && (<>
+          <mesh material={m.shirt} position={[0, 1.08, 0.43]} rotation={[0.15, 0, 0]} scale={[1, 1, 0.3]}><boxGeometry args={[0.32, 0.7, 0.12]} /></mesh>
+          <mesh material={m.shirt} position={[0, 0.56, 0]}><cylinderGeometry args={[0.47, 0.5, 0.08, 24]} /></mesh>
+          <mesh material={m.shirt} position={[0, 1.5, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.3, 0.06, 8, 24]} /></mesh>
+          <mesh material={m.stripe} position={[-0.27, 1.2, 0.38]} rotation={[0.2, -0.5, 0]}><circleGeometry args={[0.08, 6]} /></mesh>
+        </>)}
+        {top === 'dress' && (<>
+          <mesh material={m.shirt} position={[0, 0.66, 0]}><cylinderGeometry args={[0.46, 0.68, 0.42, 28, 1, true]} /></mesh>
+          <mesh material={m.coat} position={[0, 0.88, 0]}><cylinderGeometry args={[0.47, 0.47, 0.06, 28]} /></mesh>
+          {look.logo && <CoatLogo />}
+        </>)}
         {top === 'tee' && (<>
           <mesh material={m.skin} position={[0, 1.47, 0.22]} rotation={[0.35, 0, 0]} scale={[1, 0.5, 0.45]}><sphereGeometry args={[0.16, 16, 12]} /></mesh>
           {look.logo && <CoatLogo />}
@@ -133,8 +166,11 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
           <group key={sx} ref={sx < 0 ? armL : armR} position={[sx * 0.46, 1.38, 0]}>
             {top === 'tee'
               ? (<><mesh material={m.shirt} position={[sx * 0.03, -0.12, 0]} castShadow><capsuleGeometry args={[0.135, 0.1, 6, 14]} /></mesh><mesh material={m.skin} position={[sx * 0.045, -0.33, 0]}><capsuleGeometry args={[0.1, 0.3, 6, 14]} /></mesh></>)
-              : <mesh material={top === 'hoodie' ? m.shirt : m.coat} position={[sx * 0.04, -0.27, 0]} castShadow><capsuleGeometry args={[0.12, 0.36, 6, 14]} /></mesh>}
-            <mesh material={m.skin} position={[sx * 0.05, -0.56, 0]}><sphereGeometry args={[0.12, 16, 14]} /></mesh>
+              : top === 'dress'
+              ? <mesh material={m.skin} position={[sx * 0.04, -0.27, 0]} castShadow><capsuleGeometry args={[0.1, 0.36, 6, 14]} /></mesh>
+              : <mesh material={top === 'hoodie' || top === 'flightsuit' ? m.shirt : suitUp ? m.suit : m.coat} position={[sx * 0.04, -0.27, 0]} castShadow><capsuleGeometry args={[suitUp ? 0.15 : 0.12, 0.36, 6, 14]} /></mesh>}
+            {suitUp && <mesh material={m.stripe} position={[sx * 0.04, -0.15, 0]}><cylinderGeometry args={[0.155, 0.155, 0.05, 16]} /></mesh>}
+            <mesh material={suitUp ? m.suitGrey : m.skin} position={[sx * 0.05, -0.56, 0]}><sphereGeometry args={[suitUp ? 0.14 : 0.12, 16, 14]} /></mesh>
           </group>
         ))}
         {/* head */}
@@ -218,6 +254,11 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
             <mesh material={m.hat} position={[0, -0.2, 0]}><cylinderGeometry args={[0.66, 0.92, 0.1, 32]} /></mesh>
           </group>)}
           {look.hat === 'crown' && (<group position={[0, 0.5, 0]}><mesh material={m.hat}><cylinderGeometry args={[0.34, 0.34, 0.18, 6, 1, true]} /></mesh>{[0, 1, 2, 3, 4, 5].map((k) => <mesh key={k} material={m.hat} position={[Math.cos(k * 1.047) * 0.34, 0.16, Math.sin(k * 1.047) * 0.34]}><coneGeometry args={[0.07, 0.18, 4]} /></mesh>)}</group>)}
+          {suitUp && (<group position={[0, 0.06, 0.02]}>
+            <mesh material={m.bubble}><sphereGeometry args={[0.98, 32, 24]} /></mesh>
+            <mesh material={m.gold} position={[0, 0.3, 0.12]} rotation={[-0.5, 0, 0]}><sphereGeometry args={[0.99, 28, 12, -1.2, 2.4, 0.55, 0.55]} /></mesh>
+            {[-1, 1].map((sx) => <mesh key={sx} material={m.suitGrey} position={[sx * 0.72, 0.42, 0.45]}><cylinderGeometry args={[0.07, 0.07, 0.12, 10]} /></mesh>)}
+          </group>)}
         </group>
       </group>
       {look.pet !== 'none' && <Pet kind={look.pet} />}

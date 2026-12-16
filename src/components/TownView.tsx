@@ -3,14 +3,14 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../router';
 import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
-import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, bagCount, bagSize, seeRocket, parkVehicle, learnFact } from '../store/space';
-import { SURF } from '../data/surfaces';
+import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, logProbe, bagCount, bagSize, seeRocket, parkVehicle, learnFact } from '../store/space';
+import { SURF, PROBE_KINDS, PROBE_SITES } from '../data/surfaces';
 import { addInv, ownedCount } from '../store/labs';
 import { type Body, type BuildingId, type Quest, type Step } from '../data/universe';
 import { PLOTS, plotById, itemById } from '../data/labs';
 import { SPONSOR_ITEMS } from '../data/sponsors';
 import { showroomFor, realRocketById } from '../data/realRockets';
-import { PETS, OUTFITS, BLASTER, BACKPACK, BACKPACK_PRICE, FUEL_COST, REPAIR_COST, trinketsOn } from '../data/shop';
+import { PETS, OUTFITS, BLASTER, BACKPACK, BACKPACK_PRICE, FUEL_COST, REPAIR_COST, trinketsOn, JUNK, JUNK_FACTS, ROCK, junkById, SHIP_UPS, upLvl } from '../data/shop';
 import { rocketById } from '../data/galaxy';
 import { modsFor } from '../data/rocketParts';
 import { soundFx } from '../utils/audio';
@@ -23,6 +23,8 @@ import { getFamily, enterPlanet, leaveWorld, useMmo } from '../net/mmo';
 import { openFriendLab } from './Online';
 import { townPoint, BUILDINGS, homePoint, carportPoint, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse } from '../three/Town';
 import { roomName, type Hot, type InteriorEvents, type RoomId } from '../three/Interior';
+const ArenaView = lazy(() => import('./ArenaView').then((m) => ({ default: m.ArenaView })));
+const ParkView = lazy(() => import('./ParkView').then((m) => ({ default: m.ParkView })));
 
 const TownScene = lazy(() => import('../three/Town'));
 
@@ -55,12 +57,15 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const online = !FILM && !!getFamily();
   useEffect(() => { if (!online) return; enterPlanet(body.id); return () => leaveWorld(); }, [online, body.id]);
   const [near, setNear] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home' | 'ground'>(null);
+  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home' | 'ground'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
   const markAt = useRef<Record<string, number>>({});
+  const [attr, setAttr] = useState<'arena' | 'park' | null>(null); // standing at the BattleBot Arena or Starland Park
+  const [inAttr, setInAttr] = useState<'arena' | 'park' | null>(null);
+  const [probeLog, setProbeLog] = useState(false);
   const [act, setAct] = useState<Active | null>(null);
   const [quiz, setQuiz] = useState<{ wrong: number[]; right: boolean } | null>(null);
   const [done, setDone] = useState<{ q: Quest; survival: boolean } | null>(null);
-  const [riding, setRiding] = useState(!!FILM?.ride);
+  const [riding, setRiding] = useState(!!FILM?.ride || (import.meta.env.DEV && new URLSearchParams(location.search).has('devride'))); // dev only: ?devride
   const [borrowed, setBorrowed] = useState(false);
   const [touch] = useState(coarse);
   const input = useRef<TownInput>({ x: 0, y: 0, keys: {}, jump: false });
@@ -161,6 +166,14 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     },
     onDome: () => { soundFx.playDrip?.(); toast(`${L.hazard.emoji} It’s not safe out there yet! Finish ${L.npc.name}’s mission to get your ${L.gear?.name || 'gear'}.`, '🛡️'); },
     onMark: (m) => {
+      setAttr(m && (m.kind === 'arena' || m.kind === 'park') ? m.kind : null);
+      if (!m) return;
+      if (PROBE_KINDS.includes(m.kind) && logProbe(m.name)) { // a real probe or lander: recover it (capsules) or scan it (landers stay where they are)
+        const site = PROBE_SITES.find((x) => x.name === m.name), n = getSpace().probes.length;
+        addStars(15); soundFx.playFanfare?.(); learnFact(m.fact);
+        toast(site?.capsule ? `📦 You recovered the ${m.name}! +15 Science Coins (${n}/${PROBE_SITES.length} in your Probe Logbook)` : `📡 You found and scanned ${m.name}! +15 Science Coins (${n}/${PROBE_SITES.length} in your Probe Logbook)`, '🛰️');
+        setTimeout(() => toast(`${m.name}! ${m.fact}`, '🔬'), 600); markAt.current[m.name] = Date.now(); return;
+      }
       const first = learnFact(m.fact), now = Date.now();
       if (!first && now - (markAt.current[m.name] || 0) < 45000) return; // don't repeat it every step
       markAt.current[m.name] = now; soundFx.playChime?.(1.3); toast(`${m.name}! ${m.fact}`, '🔬');
@@ -193,16 +206,24 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
 
   return (
     <div className="absolute inset-0 select-none">
-      <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
+      {inAttr === 'arena' && <Suspense fallback={null}><ArenaView onExit={() => setInAttr(null)} /></Suspense>}
+      {inAttr === 'park' && <Suspense fallback={null}><ParkView onExit={() => setInAttr(null)} /></Suspense>}
+      {!inAttr && <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
         <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
           riding={riding && ownsVehicle ? L.vehicle : null} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
           npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
           lots={lots} friends={friends} parked={parked} where={where} inside={inside} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
-      </Suspense>
+      </Suspense>}
+      {!inAttr && attr && !inside && !panel && (
+        <div className="hud absolute left-1/2 -translate-x-1/2 bottom-56 sm:bottom-44 z-30">
+          <button className="btn btn-sun btn-lg animate-pulse whitespace-nowrap" onClick={() => { soundFx.playWhoosh?.(); setInAttr(attr); }}>{attr === 'arena' ? '🤖 Enter the BattleBot Arena' : '🎢 Enter Starland Park'}</button>
+        </div>
+      )}
 
       {/* top left: where you are, coins, mission tracker */}
       <div className="hud absolute left-3 sm:left-5 top-20 sm:top-24 z-20 flex flex-col gap-1.5 max-w-[min(70vw,330px)]">
         <RankChip onClick={openMissionLog} />
+        <button className="self-start bg-black/45 backdrop-blur rounded-2xl px-3 py-1 text-white text-xs font-bold" onClick={() => setProbeLog(true)}>🛰️ Probe Logbook {sp.probes.length}/{PROBE_SITES.length}</button>
         <div className="bg-black/45 backdrop-blur rounded-2xl px-3 py-1.5 text-white">
           {inside && <div className="font-display text-lg leading-tight">{roomName(inside)}</div>}
           {inside === 'garage' && <div className="text-[11px] text-white/80">🚀 Real rockets seen: {sp.seenRockets.length}/18 · each world shows different ones!</div>}
@@ -276,6 +297,16 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         </Modal>); })()}
       {panel === 'bag' && <BackpackPanel onClose={() => setPanel(null)} />}
       {panel === 'pets' && <PetsPanel onClose={() => setPanel(null)} />}
+      {probeLog && (
+        <Modal title="🛰️ Probe Logbook" kicker={`Real probes and landers found: ${sp.probes.length} of ${PROBE_SITES.length}`} onClose={() => setProbeLog(false)} wide>
+          <p className="text-sm">Land on each world and walk up to its probe. 📦 Sample capsules get <b>recovered</b>, just like real recovery teams do. 📡 Landers get <b>scanned</b>: the real ones stay where they landed, as history sites.</p>
+          <div className="mt-3 grid sm:grid-cols-2 gap-2">{PROBE_SITES.map((x) => { const got = sp.probes.includes(x.name); return (
+            <div key={x.name} className={`rounded-2xl p-3 ${got ? 'bg-sun/20' : 'bg-grape/5'}`}>
+              <div className="flex items-center gap-2"><span className="text-xl">{got ? (x.capsule ? '📦' : '📡') : '❔'}</span><b className="flex-1">{got ? x.name : 'Not found yet'}</b><span className="text-xs">on {x.world === 'comet' ? 'the comet' : x.world === 'moon' ? 'the Moon' : x.world[0].toUpperCase() + x.world.slice(1)}</span></div>
+              {got && <p className="text-xs mt-1">{x.fact}</p>}
+            </div>); })}</div>
+        </Modal>
+      )}
       {quiz && step?.k === 'quiz' && <QuizPanel step={step} seed={act!.q.id} state={quiz} setState={setQuiz} onDone={() => { setQuiz(null); advance(); }} />}
       {done && (
         <Modal title="Mission complete! 🎉" kicker={done.q.title} onClose={() => setDone(null)}>
@@ -360,12 +391,46 @@ const buyMsg = () => toast('Not enough Science Coins yet. Do missions, recycle j
 
 const RecyclePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const sp = useSpace(); const n = bagCount(sp);
+  const [tab, setTab] = useState<'bag' | 'log' | 'facts'>('bag');
+  const [done, setDone] = useState<{ id: string; n: number }[] | null>(null);
+  const items = Object.entries(sp.bag).filter(([, k]) => k > 0);
+  const info = (id: string) => (id === 'rock' ? { ...ROCK, kind: 'Space rock', into: 'gravel for moon roads', coins: 1, year: undefined, rare: false } : junkById(id));
+  const go = () => { const list = items.map(([id, k]) => ({ id, n: k })); const r = recycleAll(); if (r.pieces) { soundFx.playFanfare?.(); setDone(list); toast(`Recycled ${r.pieces} pieces for ${r.coins} Science Coins!`, '♻️'); } };
   return (
-    <Modal title="♻️ Recycling Center" kicker="Turn space junk into Science Coins" onClose={onClose}>
-      <p>Space junk is old rockets and broken satellites. Bring it here and we’ll recycle it into new spacecraft parts!</p>
-      <div className="mt-3 rounded-2xl bg-[#f1ebff] p-3">🎒 You have <b>{n}</b> piece{n === 1 ? '' : 's'} in your backpack.</div>
-      <button className="btn btn-sun mt-3 w-full" disabled={!n} onClick={() => { const r = recycleAll(); if (r.pieces) { soundFx.playFanfare?.(); toast(`Recycled ${r.pieces} pieces for ${r.coins} Science Coins!`, '♻️'); } }}>♻️ Recycle everything</button>
-      <p className="mt-3 text-xs text-grape/70">Real fact: space agencies are testing nets, magnets and harpoons to clean up junk around Earth.</p>
+    <Modal title="♻️ Recycling Center" kicker="What is space junk, really?" onClose={onClose} wide>
+      <div className="flex gap-2 mb-3">{([['bag', `🎒 My junk (${n})`], ['log', `📖 Junk Logbook ${sp.junkLog.length}/${JUNK.length}`], ['facts', '🧠 Junk facts']] as const).map(([k, l]) => <button key={k} className={`btn btn-sm ${tab === k ? 'btn-sun' : 'btn-white'}`} onClick={() => { setTab(k); setDone(null); }}>{l}</button>)}</div>
+      {tab === 'bag' && !done && (<>
+        <p className="text-sm">Space junk is anything people sent to space that doesn’t work anymore: dead satellites, old rocket parts, crash pieces, even tools astronauts dropped! Here’s what you scooped up:</p>
+        {!items.length && <p className="mt-3 rounded-2xl bg-[#f1ebff] p-3">Your backpack is empty. Fly through the junk cloud around Earth to scoop some up!</p>}
+        <div className="mt-3 grid gap-2 max-h-[46vh] overflow-y-auto pr-1">{items.map(([id, k]) => { const x = info(id); if (!x) return null; return (
+          <div key={id} className={`rounded-2xl p-3 flex gap-3 items-start ${x.rare ? 'bg-[#fff2c2] ring-2 ring-sun' : 'bg-[#f1ebff]'}`}>
+            <div className="text-4xl">{x.emoji}</div>
+            <div className="flex-1 min-w-0"><div className="font-display leading-tight">{x.name} <span className="text-sm">× {k}</span>{x.rare && <span className="ml-1 text-xs font-bold text-[#b7791f]">⭐ FAMOUS</span>}</div>
+              <div className="text-xs font-bold text-grape/70">{x.kind}{x.year ? ` · ${x.year}` : ''}</div>
+              <p className="text-[13px] mt-1">{x.fact}</p>
+              <div className="text-xs mt-1">♻️ Becomes: <b>{x.into}</b> · 🪙 {x.coins} each</div></div>
+          </div>); })}</div>
+        <button className="btn btn-sun mt-3 w-full" disabled={!n} onClick={go}>♻️ Recycle everything</button>
+      </>)}
+      {tab === 'bag' && done && (
+        <div>
+          <p className="font-display text-lg">Into the machine it goes!</p>
+          <div className="mt-2 grid gap-2">{done.map(({ id, n: k }, q) => { const x = info(id); if (!x) return null; return (
+            <div key={id} className="recycle-row rounded-2xl bg-[#e9fff6] p-2 flex items-center gap-2 text-sm" style={{ animationDelay: `${q * 0.35}s` }}>
+              <span className="text-2xl recycle-in" style={{ animationDelay: `${q * 0.35}s` }}>{x.emoji}</span><span>{x.name} × {k}</span><span className="mx-1">➜ ⚙️ ➜</span><b className="flex-1">{x.into}</b><span>🪙 {x.coins * k}</span>
+            </div>); })}</div>
+          <button className="btn btn-white mt-3 w-full" onClick={() => setDone(null)}>Back</button>
+        </div>
+      )}
+      {tab === 'log' && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[52vh] overflow-y-auto pr-1">{JUNK.map((x) => { const got = sp.junkLog.includes(x.id); return (
+          <div key={x.id} className={`rounded-2xl p-2 text-center ${got ? (x.rare ? 'bg-[#fff2c2]' : 'bg-[#f1ebff]') : 'bg-[#eee] opacity-70'}`} title={got ? x.fact : 'Not found yet'}>
+            <div className="text-3xl">{got ? x.emoji : '❔'}</div>
+            <div className="font-display text-sm leading-tight mt-1">{got ? x.name : (x.rare ? '⭐ A famous piece' : 'Not found yet')}</div>
+            <div className="text-[11px]">{got ? `${x.kind}${x.year ? ` · ${x.year}` : ''}` : x.kind}</div>
+          </div>); })}</div>
+      )}
+      {tab === 'facts' && <ul className="grid gap-2 text-sm">{Object.values(JUNK_FACTS).map((f) => <li key={f} className="rounded-2xl bg-[#f1ebff] p-3">{f}</li>)}</ul>}
     </Modal>
   );
 };
@@ -382,6 +447,15 @@ const MechanicPanel: React.FC<{ onClose: () => void; onHangar: () => void }> = (
         <Row label={`💥 ${BLASTER[sp.blaster].name}`}>{nextB ? <button className="btn btn-white btn-sm" onClick={() => { if (!spend(nextB.price)) return buyMsg(); setSpace((s) => ({ blaster: s.blaster + 1 })); soundFx.playFanfare?.(); }}>Get {nextB.name} · <Price n={nextB.price} /></button> : <span className="text-sm">Best blaster!</span>}</Row>
         <Row label={`🎒 Backpack: ${BACKPACK[sp.bagLvl]} spaces`}>{nextBag !== undefined ? <button className="btn btn-white btn-sm" onClick={() => { if (!spend(nextBag)) return buyMsg(); setSpace((s) => ({ bagLvl: s.bagLvl + 1 })); soundFx.playFanfare?.(); }}>{BACKPACK[sp.bagLvl + 1]} spaces · <Price n={nextBag} /></button> : <span className="text-sm">Biggest!</span>}</Row>
       </div>
+      <div className="font-display mt-4 mb-1">🛠️ Ship systems</div>
+      <div className="grid gap-2">{SHIP_UPS.map((u) => { const l = upLvl(sp.ups, u.id), price = u.prices[l]; return (
+        <div key={u.id} className="rounded-2xl bg-[#f1ebff] p-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><div className="text-3xl">{u.emoji}</div>
+            <div className="flex-1 min-w-[150px]"><div className="font-semibold text-sm">{u.name} {'★'.repeat(l)}<span className="text-grape/30">{'★'.repeat(3 - l)}</span></div><div className="text-xs">{l ? <>Now: {u.what(l)}<br /></> : null}{price !== undefined ? `${l ? 'Next' : 'Get it'}: ${u.what(l + 1)}` : ''}</div></div>
+            {price !== undefined ? <button className="btn btn-white btn-sm" onClick={() => { if (!spend(price)) return buyMsg(); setSpace((s) => ({ ups: { ...s.ups, [u.id]: l + 1 } })); soundFx.playFanfare?.(); learnFact(u.fact); toast(`${u.emoji} ${u.name} installed! ${u.fact}`, '🛠️'); }}>{l ? 'Upgrade' : 'Install'} · <Price n={price} /></button> : <span className="text-sm">Maxed!</span>}
+          </div>
+          <p className="text-[12px] mt-1 text-grape/70">{u.fact}</p>
+        </div>); })}</div>
       <button className="btn btn-sky mt-3 w-full" onClick={() => { onClose(); onHangar(); }}>🚀 Rocket Hangar + Garage (paint, engines, new rockets)</button>
       <p className="mt-3 text-xs text-grape/70">Real fact: rockets burn fuel to push hot gas out the back. The gas pushes back on the rocket and sends it forward!</p>
     </Modal>
