@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Billboard, Sparkles, Stars } from '@react-three/drei';
+import { Billboard, Sparkles } from '@react-three/drei';
 import { FastCanvas, Fx } from './FastCanvas';
 import { Scientist } from './Scientist';
 import { RocketModel } from './RocketModel';
@@ -13,8 +13,8 @@ import { Label } from './Label';
 import { PetModel } from './Pets';
 import { candy, glow } from './Toys';
 import { IslandPlayers } from './OnlinePlayers';
-import { planetTexture } from './planetLook';
-import { bodyById, type Body, type BuildingId, type Vehicle } from '../data/universe';
+import { Terrain, TerrainSky, terrainHeight, setTerrainWorld, terrainSolids, terrainMarks, markDir, sunlight, airless } from './Terrain';
+import { type Body, type BuildingId, type Vehicle } from '../data/universe';
 import type { Look } from '../store/progress';
 import type { RocketSpec } from '../data/galaxy';
 import type { Mods } from '../data/rocketParts';
@@ -35,6 +35,7 @@ export type TownEvents = {
   onSpot: (i: number) => void; // walked into a mission item
   onDome: () => void; // bumped the survival dome
   onTick: (t: { riding: boolean; moving: boolean; dt: number }) => void;
+  onMark?: (m: { name: string; fact: string }) => void; // walked up to a real landmark (a volcano, a lander, a lake…)
 };
 export type Spot = { p: [number, number, number]; emoji: string };
 
@@ -84,7 +85,7 @@ function follow(w: Walker, target: THREE.Vector3, speed: number, dt: number, sto
 }
 function place(o: THREE.Object3D, w: Walker, lift = 0) {
   tmp.b.crossVectors(w.n, w.f).normalize(); tmp.m.makeBasis(tmp.b, w.n, w.f); o.quaternion.setFromRotationMatrix(tmp.m);
-  o.position.copy(w.n).multiplyScalar(TR + w.up + lift);
+  o.position.copy(w.n).multiplyScalar(TR + terrainHeight(w.n) + w.up + lift);
 }
 const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: number; children: React.ReactNode }> = ({ p, lift = 0, face = 0, children }) => {
   const t = useMemo(() => {
@@ -96,7 +97,7 @@ const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: nu
     let ang = Math.atan2(new THREE.Vector3().crossVectors(localZ, toTop).dot(n), localZ.dot(toTop));
     if (!Number.isFinite(ang)) ang = 0;
     q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, ang + face));
-    return { pos: n.multiplyScalar(TR + lift), q };
+    return { pos: n.multiplyScalar(TR + lift + terrainHeight(n)), q };
   }, [p, lift, face]);
   return <group position={t.pos} quaternion={t.q}>{children}</group>;
 };
@@ -104,29 +105,9 @@ const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: nu
 // ---------------------------------------------------------------- the ground
 const Ground: React.FC<{ b: Body }> = ({ b }) => {
   const L = b.land!; const pal = L.palette;
-  const geo = useMemo(() => {
-    const g = new THREE.IcosahedronGeometry(TR, 28); const pos = g.attributes.position as THREE.BufferAttribute;
-    const c1 = new THREE.Color(pal.ground), c2 = new THREE.Color(pal.ground2), water = new THREE.Color(b.id === 'titan' ? '#3a2a1a' : b.id === 'earth' ? '#2f8de0' : '#2a6ab0'), lava = new THREE.Color('#ff5f1f');
-    const col: number[] = []; const v = new THREE.Vector3(), c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).normalize();
-      const k = Math.sin(v.x * 4.1 + v.y * 2.3) * Math.sin(v.z * 3.7 - v.y * 1.9) * 0.5 + 0.5;
-      const k2 = Math.sin(v.x * 9 + v.z * 7) * Math.sin(v.y * 8 - v.x * 5) * 0.5 + 0.5;
-      const flat = v.y > Math.cos(32 * Math.PI / 180); // the town area stays flat and clean
-      let bump = L.surface === 'cloud' || L.surface === 'station' ? 0 : (k2 - 0.5) * 0.5;
-      c.copy(c1).lerp(c2, k > 0.6 ? 0.8 : k * 0.3);
-      if (!flat && (L.surface === 'ocean' || L.surface === 'earth') && k < 0.25) { c.copy(water); bump = -0.25; }
-      if (!flat && L.surface === 'lava' && k2 > 0.82) c.copy(lava);
-      if (L.surface === 'station') c.copy(c1).lerp(c2, (Math.abs(Math.sin(v.x * 30)) < 0.08 || Math.abs(Math.sin(v.z * 30)) < 0.08) ? 0.7 : 0);
-      if (flat) bump = 0;
-      v.multiplyScalar(TR + bump); pos.setXYZ(i, v.x, v.y, v.z); col.push(c.r, c.g, c.b);
-    }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
-  }, [b, L.surface, pal.ground, pal.ground2]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: L.surface === 'ice' || L.surface === 'ocean' ? 0.35 : L.surface === 'station' ? 0.4 : 0.85, metalness: L.surface === 'station' ? 0.4 : 0, flatShading: L.surface === 'rock' || L.surface === 'lava', emissive: L.surface === 'lava' ? '#3a0a00' : '#000000' }), [L.surface]);
   return (
     <>
-      <mesh geometry={geo} material={mat} />
+      <Terrain b={b} />
       {/* the town square: a big flat pad around the landing spot */}
       <OnGround p={[0, TR, 0]} lift={0.02}><mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[TR * Math.sin(BPOLAR) + 2.6, 48]} /><meshStandardMaterial color={L.surface === 'cloud' ? '#e8e4f4' : '#ffffff'} transparent opacity={L.surface === 'earth' ? 0.0 : 0.32} roughness={0.6} /></mesh></OnGround>
       {L.surface === 'cloud' && <CloudPuffs color={pal.ground} />}
@@ -137,7 +118,7 @@ const Ground: React.FC<{ b: Body }> = ({ b }) => {
 };
 const CloudPuffs: React.FC<{ color: string }> = ({ color }) => {
   const m = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 1, transparent: true, opacity: 0.9 }), [color]);
-  const puffs = useMemo(() => Array.from({ length: 40 }, (_, i) => ({ p: townPoint((40 + (i * 37) % 120) * Math.PI / 180, i * 2.4), s: 1.5 + (i % 4) * 0.7 })), []);
+  const puffs = useMemo(() => Array.from({ length: 40 }, (_, i) => ({ p: townPoint((52 + (i * 37) % 110) * Math.PI / 180, i * 2.4), s: 1.5 + (i % 4) * 0.7 })), []);
   return <>{puffs.map((q, i) => <OnGround key={i} p={q.p} lift={-0.6}><mesh material={m} scale={[q.s * 1.6, q.s * 0.7, q.s]}><sphereGeometry args={[1, 14, 10]} /></mesh></OnGround>)}</>;
 };
 const SolarWings: React.FC = () => {
@@ -146,7 +127,8 @@ const SolarWings: React.FC = () => {
 };
 const Trees: React.FC = () => {
   const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: ['#3ee0b5', '#7bdc5a', '#2f9e57'].map((c) => candy(c)) }), []);
-  const t = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ p: townPoint((38 + (i * 29) % 110) * Math.PI / 180, i * 1.9), c: i % 3, s: 0.8 + (i % 4) * 0.2 })), []);
+  const t = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ p: townPoint((38 + (i * 29) % 110) * Math.PI / 180, i * 1.9), c: i % 3, s: 0.8 + (i % 4) * 0.2 }))
+    .filter((q) => { const n = new THREE.Vector3(...q.p).normalize(); return terrainHeight(n) > -0.05 && !terrainSolids().some((x) => x.n.distanceTo(n) * TR < x.r + 1); }), []); // not in the sea or inside a mountain
   return <>{t.map((q, i) => <OnGround key={i} p={q.p}><group scale={q.s}><mesh material={m.trunk} position={[0, 0.6, 0]}><cylinderGeometry args={[0.15, 0.2, 1.2, 8]} /></mesh><mesh material={m.leaf[q.c]} position={[0, 1.6, 0]}><sphereGeometry args={[0.8, 14, 10]} /></mesh></group></OnGround>)}</>;
 };
 
@@ -224,21 +206,6 @@ const WEATHER: Record<string, { color: string; count: number; size: number; spee
   geysers: { color: '#e8f7ff', count: 80, size: 6, speed: 1 }, volcano: { color: '#ff7a2a', count: 90, size: 7, speed: 0.8 }, heat: { color: '#ffd23f', count: 70, size: 4, speed: 0.6 },
   storm: { color: '#ffe0c0', count: 120, size: 5, speed: 2 }, sparkle: { color: '#ffffff', count: 60, size: 3, speed: 0.3 },
 };
-const Geysers: React.FC<{ color: string }> = ({ color }) => {
-  const g = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => { g.current?.children.forEach((c, i) => { const t = (clock.elapsedTime * 0.5 + i * 0.37) % 1; c.scale.set(1, 0.3 + t * 1.4, 1); ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - t); }); });
-  const pts = useMemo(() => [70, 160, 250, 330].map((az, i) => townPoint((45 + i * 9) * Math.PI / 180, (az * Math.PI) / 180)), []);
-  return <group ref={g}>{pts.map((p, i) => <OnGround key={i} p={p}><mesh position={[0, 5, 0]}><cylinderGeometry args={[0.3, 1.2, 10, 12, 1, true]} /><meshBasicMaterial color={color} transparent opacity={0.4} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} /></mesh></OnGround>)}</group>;
-};
-
-/** the planet hanging in the sky (Earth from the Moon, Jupiter from Europa, Saturn from Titan…) */
-const SkyBody: React.FC<{ b: Body }> = ({ b }) => {
-  const parent = b.parent ? bodyById(b.parent) : b.kind === 'station' ? bodyById('earth') : null;
-  const show = parent && parent.kind !== 'star' ? parent : null;
-  const tex = useMemo(() => (show ? planetTexture(show) : null), [show]);
-  if (!show || !tex) return null;
-  return <mesh position={[60, 70, -90]}><sphereGeometry args={[b.kind === 'station' ? 60 : 24, 48, 32]} /><meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.35} /></mesh>;
-};
 
 // ---------------------------------------------------------------- you, your pet and the other scientists
 type Props = {
@@ -249,11 +216,22 @@ type Props = {
   lots: Lot[]; friends: FriendHouse[]; parked: [number, number, number] | null; where: React.MutableRefObject<[number, number, number]>;
   inside: RoomId | null; iev: InteriorEvents; ownsVehicle: boolean; rockets: RealRocket[]; seen: string[]; brands: LabItem[];
 };
+/** dev only: ?view=20 lifts the camera up high to look over the land */
+const DEV_VIEW = import.meta.env.DEV && typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('view') || 0) : 0;
 const ROOM_AT: [number, number, number] = [0, 600, 0]; // the insides of the shops are built far above the town
 const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, free, spots, got, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null, lots, friends, parked, where, inside, iev, ownsVehicle, rockets, seen, brands }) => {
   const L = body.land!; const pal = L.palette;
+  setTerrainWorld(body.id); // the ground's shape for this world (walking, buildings and landmarks all use it)
   const { camera } = useThree();
-  const me = useMemo<Walker>(() => { const n = new THREE.Vector3(...townPoint(6 * Math.PI / 180, Math.PI / 2)).normalize(); return { n, f: new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize(), walk: { current: 0 }, up: 0, vy: 0 }; }, []);
+  const me = useMemo<Walker>(() => {
+    // dev only: ?spawn=polar,az,turn starts you somewhere else on the planet (for checking landmarks)
+    const sp = import.meta.env.DEV ? new URLSearchParams(location.search).get('spawn')?.split(',').map(Number) : null;
+    const n = new THREE.Vector3(...townPoint(((sp?.[0] ?? 6) * Math.PI) / 180, ((sp?.[1] ?? 90) * Math.PI) / 180)).normalize();
+    const f = sp ? new THREE.Vector3(Math.cos((sp[0] * Math.PI) / 180) * Math.cos((sp[1] * Math.PI) / 180), -Math.sin((sp[0] * Math.PI) / 180), Math.cos((sp[0] * Math.PI) / 180) * Math.sin((sp[1] * Math.PI) / 180)).normalize() // facing away from the pad
+      : new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize();
+    if (sp?.[2]) f.applyAxisAngle(n, (sp[2] * Math.PI) / 180);
+    return { n, f, walk: { current: 0 }, up: 0, vy: 0 };
+  }, []);
   const buddy = useMemo<Walker>(() => ({ n: me.n.clone(), f: me.f.clone(), walk: { current: 0 }, up: 0, vy: 0 }), [me]);
   const meG = useRef<THREE.Group>(null), petG = useRef<THREE.Group>(null);
   const happy = useRef(0);
@@ -281,6 +259,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const spotV = useMemo(() => spots.map((s) => new THREE.Vector3(...s.p)), [spots]);
   const gotRef = useRef(got); gotRef.current = got;
   useEffect(() => { happy.current++; }, [got.size]);
+  const marks = useMemo(() => terrainMarks().map((m) => ({ m: { name: m.name!, fact: m.fact! }, n: markDir(m), r: (m.solid || 0) + 3.2 })), [body.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nearMark = useRef<string | null>(null);
   const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
 
   useFrame((st, dtRaw) => {
@@ -316,6 +296,12 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     if (active && fwd > 0.1 && now - lastDoor.current > 1.2) for (const d of doors) { if (d.p.distanceTo(me.n) * TR < 1.0) { lastDoor.current = now; ev.onDoor(d.id); break; } }
     // your houses and your friends' houses are solid too
     for (const h of [...homeSpots.filter((x) => x.own), ...friendSpots]) { tmp.a.copy(h.p).normalize(); const d = tmp.a.distanceTo(me.n) * TR; if (d < 2.1) me.n.addScaledVector(tmp.b.copy(me.n).sub(tmp.a).normalize(), (2.1 - d) / TR).normalize(); }
+    // mountains, volcanoes and landers are solid too
+    for (const s of terrainSolids()) { const d = s.n.distanceTo(me.n) * TR; if (d < s.r) me.n.addScaledVector(tmp.b.copy(me.n).sub(s.n).normalize(), (s.r - d) / TR).normalize(); }
+    // walked up to a real landmark? tell the kid about it
+    let mk: (typeof marks)[number] | null = null;
+    for (const x of marks) if (x.n.distanceTo(me.n) * TR < x.r) mk = x;
+    if ((mk?.m.name || null) !== nearMark.current) { nearMark.current = mk?.m.name || null; if (mk) ev.onMark?.(mk.m); }
     where.current = [me.n.x * TR, me.n.y * TR, me.n.z * TR];
     if (meG.current) place(meG.current, me);
     follow(buddy, me.n, speed * 1.1, dt, 1.6);
@@ -333,7 +319,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     // camera behind and above
     want.copy(me.n).multiplyScalar(TR + 6.5 + me.up * 0.5).addScaledVector(me.f, -9.5);
     look2.copy(me.n).multiplyScalar(TR + 1.4 + me.up).addScaledVector(me.f, 2);
-    if (filmCam) {
+    if (DEV_VIEW) { const base = TR + me.up; want.copy(me.n).multiplyScalar(base + DEV_VIEW).addScaledVector(me.f, -DEV_VIEW * 0.9); look2.copy(me.n).multiplyScalar(base).addScaledVector(me.f, DEV_VIEW * 0.5); }
+    else if (filmCam) {
       tmp.b.crossVectors(me.n, me.f).normalize(); const base = TR + me.up;
       if (filmCam === 'orbit') { const a = now * 0.3; want.copy(me.n).multiplyScalar(base + 4.2).addScaledVector(me.f, Math.cos(a) * 10).addScaledVector(tmp.b, Math.sin(a) * 10); look2.copy(me.n).multiplyScalar(base + 1.2); }
       else if (filmCam === 'front') { want.copy(me.n).multiplyScalar(base + 2.2).addScaledVector(me.f, 7.5).addScaledVector(tmp.b, 1.5); look2.copy(me.n).multiplyScalar(base + 1.3); }
@@ -359,13 +346,10 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     <>
       {inside && <Interior kind={inside} look={look} pet={pet} petWear={petWear} input={input} active={active} vehicle={L.vehicle} ownsVehicle={ownsVehicle} spec={spec} mods={mods} rockets={rockets} seen={seen} brands={brands} ev={iev} origin={ROOM_AT} />}
       <group visible={!inside}>
-      <color attach="background" args={[pal.sky]} />
-      <fog attach="fog" args={[pal.fog, 40, 130]} />
-      <ambientLight intensity={0.6} />
-      <hemisphereLight args={[pal.light, pal.ground2, 1.1]} />
-      <directionalLight position={[30, 60, 20]} intensity={2.1} color={pal.light} />
-      {!['earth', 'venus', 'titan', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(body.id) && <Stars radius={150} depth={50} count={1500} factor={5} fade speed={0.4} />}
-      <SkyBody b={body} />
+      <TerrainSky b={body} />
+      <ambientLight intensity={airless(body.id) ? 0.32 : 0.6} />
+      <hemisphereLight args={[pal.light, pal.ground2, airless(body.id) ? 0.6 : 1.1]} />
+      <directionalLight position={[30, 60, 20]} intensity={sunlight(body.id)} color={pal.light} />
       <Ground b={body} />
       {/* the landing pad and your rocket */}
       <OnGround p={[0, TR, 0]}>
@@ -409,7 +393,6 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       {online && <IslandPlayers radius={TR} world="planet" />}
       {bots > 0 && <FakeKids n={bots} vehicle={L.vehicle} />}
       {w && <Sparkles count={w.count} scale={[60, 40, 60]} position={[0, TR, 0]} size={w.size} speed={w.speed} color={w.color} />}
-      {(L.weather === 'geysers' || L.weather === 'volcano') && <Geysers color={L.weather === 'volcano' ? '#ffb23f' : '#e8f7ff'} />}
       </group>
       <Fx bloom={{ intensity: 0.7, luminanceThreshold: 0.8, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.5 }} />
     </>

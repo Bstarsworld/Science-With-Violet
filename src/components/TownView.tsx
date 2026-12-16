@@ -3,7 +3,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../router';
 import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
-import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, bagCount, bagSize, seeRocket, parkVehicle } from '../store/space';
+import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, bagCount, bagSize, seeRocket, parkVehicle, learnFact } from '../store/space';
+import { SURF } from '../data/surfaces';
 import { addInv, ownedCount } from '../store/labs';
 import { type Body, type BuildingId, type Quest, type Step } from '../data/universe';
 import { PLOTS, plotById, itemById } from '../data/labs';
@@ -27,7 +28,8 @@ const TownScene = lazy(() => import('../three/Town'));
 
 const TEAM: Record<string, { id: 'comet' | 'cloud' | 'rust'; name: string }> = { comet: { id: 'comet', name: 'Ice Core Drill' }, earth: { id: 'cloud', name: 'Weather Station Fix' }, mars: { id: 'rust', name: 'Rover Rescue' } };
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-function spotsFor(q: Quest, stepIdx: number, survival: boolean, n: number, emoji: string): Spot[] {
+function spotsFor(q: Quest, stepIdx: number, survival: boolean, n: number, emoji: string, world: string): Spot[] {
+  const solid = (SURF[world]?.marks || []).filter((m) => m.solid).map((m) => ({ p: townPoint((m.polar * Math.PI) / 180, (m.az * Math.PI) / 180), r: m.solid! + 2.5 }));
   let s = hash(q.id + stepIdx) % 100000 + 11; const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
   const out: Spot[] = [];
   for (let tries = 0; out.length < n && tries < 400; tries++) {
@@ -35,7 +37,8 @@ function spotsFor(q: Quest, stepIdx: number, survival: boolean, n: number, emoji
     const az = r() * Math.PI * 2, p = townPoint((polarDeg * Math.PI) / 180, az);
     // keep away from buildings and other items
     const tooClose = BUILDINGS.some((b) => { const bp = townPoint(19 * Math.PI / 180, (b.az * Math.PI) / 180); return Math.hypot(bp[0] - p[0], bp[1] - p[1], bp[2] - p[2]) < 4; })
-      || out.some((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1], o.p[2] - p[2]) < 3.5);
+      || out.some((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1], o.p[2] - p[2]) < 3.5)
+      || solid.some((m) => Math.hypot(m.p[0] - p[0], m.p[1] - p[1], m.p[2] - p[2]) < m.r); // not inside a mountain
     if (!tooClose) out.push({ p, emoji });
   }
   return out;
@@ -52,7 +55,8 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const online = !FILM && !!getFamily();
   useEffect(() => { if (!online) return; enterPlanet(body.id); return () => leaveWorld(); }, [online, body.id]);
   const [near, setNear] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home'>(null);
+  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home' | 'ground'>(null);
+  const markAt = useRef<Record<string, number>>({});
   const [act, setAct] = useState<Active | null>(null);
   const [quiz, setQuiz] = useState<{ wrong: number[]; right: boolean } | null>(null);
   const [done, setDone] = useState<{ q: Quest; survival: boolean } | null>(null);
@@ -93,7 +97,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   useEffect(() => { if (!free) { setPanel('npc'); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const step = act ? act.q.steps[act.i] : null;
-  const spots = useMemo(() => (act && step?.k === 'collect' ? spotsFor(act.q, act.i, act.survival, step.n, step.emoji) : []), [act?.q, act?.i]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spots = useMemo(() => (act && step?.k === 'collect' ? spotsFor(act.q, act.i, act.survival, step.n, step.emoji, body.id) : []), [act?.q, act?.i]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (q: Quest, survival: boolean) => { setAct({ q, i: 0, got: new Set(), rode: 0, survival }); setPanel(null); soundFx.playFanfare?.(); say('mission-new', { delay: 300 }); toast(stepText(q.steps[0]), '📋'); if (q.steps[0].k === 'quiz') setQuiz({ wrong: [], right: false }); };
   const advance = () => setAct((a) => {
@@ -156,6 +160,11 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       if (got.size >= s.n) { setAct({ ...a, got }); setTimeout(advance, 250); } else setAct({ ...a, got });
     },
     onDome: () => { soundFx.playDrip?.(); toast(`${L.hazard.emoji} It’s not safe out there yet! Finish ${L.npc.name}’s mission to get your ${L.gear?.name || 'gear'}.`, '🛡️'); },
+    onMark: (m) => {
+      const first = learnFact(m.fact), now = Date.now();
+      if (!first && now - (markAt.current[m.name] || 0) < 45000) return; // don't repeat it every step
+      markAt.current[m.name] = now; soundFx.playChime?.(1.3); toast(`${m.name}! ${m.fact}`, '🔬');
+    },
     onTick: ({ riding: r, moving, dt }) => {
       const a = actRef.current; const s = a?.q.steps[a.i]; if (!a || s?.k !== 'ride' || !r || !moving) return;
       a.rode += dt; if (a.rode >= s.secs) { a.rode = -999; advance(); }
@@ -218,6 +227,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         <button className="btn btn-white btn-sm" onClick={openMissionLog}>📡 Missions</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('bag')}>🎒 {bagCount(sp)}/{bagSize(sp)}</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('pets')}>🐾 Pets</button>
+        {!inside && SURF[body.id] && <button className="btn btn-white btn-sm" onClick={() => setPanel('ground')}>🔬 Ground</button>}
       </div>
 
       {/* go inside */}
@@ -255,6 +265,15 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
           <button className="btn btn-sun mt-4 w-full" onClick={() => setCard(null)}>Cool!</button>
         </Modal>
       )}
+      {panel === 'ground' && SURF[body.id] && (() => { const g = SURF[body.id]; const finds = g.marks.filter((m) => m.name && m.fact); return (
+        <Modal title={`🔬 ${g.title}`} kicker={`What ${body.name.replace('The ', '')} is really like`} onClose={() => setPanel(null)}>
+          <ul className="list-disc pl-5 space-y-1.5">{g.facts.map((f) => <li key={f}>{f}</li>)}</ul>
+          {finds.length > 0 && <>
+            <div className="mt-4 font-display text-lg">🧭 Things to find here</div>
+            <ul className="mt-1 space-y-1.5">{finds.map((m) => <li key={m.name} className="rounded-2xl bg-[#f1ebff] px-3 py-2 text-sm">{sp.facts.includes(m.fact!) ? '✅' : '❔'} <b>{m.name}</b>{sp.facts.includes(m.fact!) ? `: ${m.fact}` : ' · walk up to it to learn about it!'}</li>)}</ul>
+          </>}
+          <button className="btn btn-sun mt-4 w-full" onClick={() => setPanel(null)}>Let’s explore!</button>
+        </Modal>); })()}
       {panel === 'bag' && <BackpackPanel onClose={() => setPanel(null)} />}
       {panel === 'pets' && <PetsPanel onClose={() => setPanel(null)} />}
       {quiz && step?.k === 'quiz' && <QuizPanel step={step} seed={act!.q.id} state={quiz} setState={setQuiz} onDone={() => { setQuiz(null); advance(); }} />}

@@ -34,7 +34,7 @@ export const FILM: FilmCfg | null = (() => {
 
 export const Universe: React.FC<UniverseProps> = (props) => {
   const sp = useSpace();
-  const [landed, setLanded] = useState<string | null>(FILM?.land || null);
+  const [landed, setLanded] = useState<string | null>(FILM?.land || (import.meta.env.DEV ? new URLSearchParams(location.search).get('devland') : null) || null); // dev only: ?devland=mars
   const [gift, setGift] = useState(false);
   const [scan, setScan] = useState(0);
   useEffect(() => { if (!FILM && dailyReady(getSpace())) setTimeout(() => setGift(true), 1200); }, []);
