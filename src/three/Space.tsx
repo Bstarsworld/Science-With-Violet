@@ -11,7 +11,8 @@ import { Label } from './Label';
 import { FloatingPet } from './Pets';
 import { candy } from './Toys';
 import { planetTexture, ringTexture, glowTexture, milkyWayTexture } from './planetLook';
-import { BODIES, SATS, ZONES, bodyById, mapPos, arriveDist, type Body, type Sat } from '../data/universe';
+import { BODIES, SATS, ZONES, bodyById, mapPos, arriveDist, N_JUNK, N_ROCKS, type Body, type Sat } from '../data/universe';
+import { halleyAt, halleyNow, halleyPath } from '../data/halley';
 import { ROCKETS, type RocketSpec } from '../data/galaxy';
 import { SKY, type SkyThing } from '../data/sky';
 import type { Mods } from '../data/rocketParts';
@@ -19,7 +20,7 @@ import type { PetKind } from '../data/shop';
 
 export type SpaceInput = { x: number; y: number; keys: Record<string, boolean>; fire: boolean; boost: boolean };
 /** shared with the HUD every frame (the minimap reads it) */
-export type Nav = { x: number; z: number; h: number; speed: number; junk: Float32Array; junkOn: Uint8Array; rocks: Float32Array; rocksOn: Uint8Array };
+export type Nav = { x: number; z: number; h: number; speed: number; junk: Float32Array; junkOn: Uint8Array; rocks: Float32Array; rocksOn: Uint8Array; comet: [number, number] };
 export type SpaceEvents = {
   onNear: (id: string | null) => void; // close enough to land (or read about it)
   onSat: (id: string | null) => void;
@@ -27,6 +28,7 @@ export type SpaceEvents = {
   onJunk: (i: number) => boolean; // scooped some junk (return false if the backpack is full)
   onRock: () => void; // blasted an asteroid: a space rock for the backpack
   onHit: (what: 'rock' | 'sun') => void;
+  onComet: () => void; // flew close to Halley's Comet
   onFuel: (used: number) => void;
 };
 type Props = {
@@ -47,7 +49,7 @@ const SPOS = Object.fromEntries(SATS.map((s) => [s.id, mapPos({ orbit: s.orbit, 
 export const bodyPos = (id: string) => BPOS[id] || [0, 0];
 export const satPos = (id: string) => SPOS[id];
 
-export const N_JUNK = 120, N_ROCKS = 260;
+export { N_JUNK, N_ROCKS };
 function seeded(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 /** where the junk and asteroids start (the same every visit) */
 export function makeField() {
@@ -121,6 +123,35 @@ const CometTail: React.FC<{ b: Body }> = ({ b }) => {
     <group rotation={[0, away, 0]}>
       {[0, 1].map((k) => <mesh key={k} position={[k * 0.6 - 0.3, 0, b.size + 6]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[b.size * (1.6 - k * 0.5), 12 - k * 3, 16, 1, true]} /><meshBasicMaterial color={k ? '#ffffff' : '#7fe8ff'} transparent opacity={0.22} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false} /></mesh>)}
     </group>
+  );
+};
+
+// Halley's Comet: a dark icy middle, a glowing fuzzy head, and two tails that point away from the Sun
+// and grow long when it swoops close to the Sun (the ice turns to gas)
+const Halley: React.FC = () => {
+  const g = useRef<THREE.Group>(null), tail = useRef<THREE.Group>(null);
+  const glow = useMemo(() => glowTexture('#bff4ff'), []);
+  const path = useMemo(() => new THREE.BufferGeometry().setFromPoints(halleyPath(160).map(([x, z]) => new THREE.Vector3(x, -0.5, z))), []);
+  useFrame(() => {
+    const [x, y, z] = halleyAt(halleyNow()), o = g.current, t = tail.current; if (!o || !t) return;
+    o.position.set(x, y, z);
+    const r = Math.hypot(x, z); t.rotation.y = Math.atan2(x, z); // away from the Sun
+    const len = Math.max(0.35, Math.min(2.6, 140 / r)); t.scale.set(0.6 + len * 0.4, 0.6 + len * 0.4, len);
+  });
+  return (
+    <>
+      <lineLoop geometry={path}><lineBasicMaterial color="#7fe8ff" transparent opacity={0.14} toneMapped={false} /></lineLoop>
+      <group ref={g}>
+        <mesh rotation={[0.4, 0.2, 0]} scale={[1.6, 1, 1.1]}><icosahedronGeometry args={[0.9, 1]} /><meshStandardMaterial color="#5a5560" roughness={0.9} flatShading /></mesh>
+        <sprite scale={[9, 9, 1]}><spriteMaterial map={glow} transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} /></sprite>
+        <group ref={tail}>
+          {/* blue gas tail (straight) and a wider white dust tail */}
+          <mesh position={[0, 0, 10]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[2.2, 20, 20, 1, true]} /><meshBasicMaterial color="#6fd8ff" transparent opacity={0.28} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false} /></mesh>
+          <mesh position={[1.2, 0, 8]} rotation={[-Math.PI / 2, 0, -0.12]}><coneGeometry args={[3.6, 16, 20, 1, true]} /><meshBasicMaterial color="#fff6e0" transparent opacity={0.16} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false} /></mesh>
+        </group>
+        <Tag y={3.4} size={1.1} color="#bff4ff">☄️ Halley's Comet</Tag>
+      </group>
+    </>
   );
 };
 
@@ -226,7 +257,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
   const guide = useRef<THREE.Group>(null);
   const dots = useRef<THREE.InstancedMesh>(null);
   const power = useRef(0.3);
-  const st = useMemo(() => { const [x, z, h] = startPoint(start); return { x, z, h, v: 0, near: null as string | null, sat: null as string | null, zone: null as string | null, sunAt: 0, fireAt: 0, flash: 0 }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useMemo(() => { const [x, z, h] = startPoint(start); return { x, z, h, v: 0, near: null as string | null, sat: null as string | null, zone: null as string | null, sunAt: 0, fireAt: 0, flash: 0, comet: false }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const field = useMemo(makeField, []);
   const junkMesh = useRef<THREE.InstancedMesh>(null), rockMesh = useRef<THREE.InstancedMesh>(null), boltMesh = useRef<THREE.InstancedMesh>(null);
   const deadAt = useMemo(() => ({ junk: new Float64Array(N_JUNK), rocks: new Float64Array(N_ROCKS) }), []);
@@ -236,7 +267,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
 
   // share the field with the minimap
   useEffect(() => {
-    nav.current = { x: st.x, z: st.z, h: st.h, speed: 0, junk: field.junk, junkOn: new Uint8Array(N_JUNK).fill(1), rocks: field.rocks, rocksOn: new Uint8Array(N_ROCKS).fill(1) };
+    nav.current = { x: st.x, z: st.z, h: st.h, speed: 0, junk: field.junk, junkOn: new Uint8Array(N_JUNK).fill(1), rocks: field.rocks, rocksOn: new Uint8Array(N_ROCKS).fill(1), comet: [0, 0] };
   }, [field, nav, st]);
 
   // put the junk and asteroids in place
@@ -244,8 +275,9 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
   useEffect(() => {
     const j = junkMesh.current, r = rockMesh.current; if (!j || !r) return;
     for (let i = 0; i < N_JUNK; i++) { tmp.o.position.set(field.junk[i * 2], 0, field.junk[i * 2 + 1]); tmp.o.rotation.set(i, i * 2, i * 3); tmp.o.scale.setScalar(0.35 + (i % 3) * 0.12); tmp.o.updateMatrix(); j.setMatrixAt(i, tmp.o.matrix); j.setColorAt(i, junkColors[i % 5]); }
-    for (let i = 0; i < N_ROCKS; i++) { tmp.o.position.set(field.rocks[i * 2], (i % 7) * 0.3 - 1, field.rocks[i * 2 + 1]); tmp.o.rotation.set(i * 1.3, i * 0.7, i); tmp.o.scale.setScalar(field.rockSize[i]); tmp.o.updateMatrix(); r.setMatrixAt(i, tmp.o.matrix); }
-    j.instanceMatrix.needsUpdate = true; if (j.instanceColor) j.instanceColor.needsUpdate = true; r.instanceMatrix.needsUpdate = true;
+    const rc = ['#9a8a78', '#b5a48e', '#7d6f63', '#a88f74', '#c2b5a5'].map((c) => new THREE.Color(c));
+    for (let i = 0; i < N_ROCKS; i++) { tmp.o.position.set(field.rocks[i * 2], (i % 7) * 0.3 - 1, field.rocks[i * 2 + 1]); tmp.o.rotation.set(i * 1.3, i * 0.7, i); tmp.o.scale.setScalar(field.rockSize[i]); tmp.o.updateMatrix(); r.setMatrixAt(i, tmp.o.matrix); r.setColorAt(i, rc[i % 5]); }
+    j.instanceMatrix.needsUpdate = true; if (j.instanceColor) j.instanceColor.needsUpdate = true; r.instanceMatrix.needsUpdate = true; if (r.instanceColor) r.instanceColor.needsUpdate = true;
   }, [field, junkColors]);
   const hide = (m: THREE.InstancedMesh | null, i: number) => { if (!m) return; tmp.o.position.set(0, -9999, 0); tmp.o.scale.setScalar(0.0001); tmp.o.updateMatrix(); m.setMatrixAt(i, tmp.o.matrix); m.instanceMatrix.needsUpdate = true; };
   const showJunk = (i: number) => { const j = junkMesh.current; if (!j) return; tmp.o.position.set(field.junk[i * 2], 0, field.junk[i * 2 + 1]); tmp.o.rotation.set(i, i * 2, i * 3); tmp.o.scale.setScalar(0.35 + (i % 3) * 0.12); tmp.o.updateMatrix(); j.setMatrixAt(i, tmp.o.matrix); j.instanceMatrix.needsUpdate = true; };
@@ -306,8 +338,12 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
     const rs = Math.hypot(st.x, st.z), [ex, ez] = BPOS.earth;
     const zone = Math.hypot(st.x - ex, st.z - ez) < 14 ? 'junk' : rs > ZONES[1].inner && rs < ZONES[1].outer ? 'belt' : rs > ZONES[2].inner ? 'kuiper' : null;
     if (zone !== st.zone) { st.zone = zone; ev.onZone(zone); }
-    // ---- scoop junk, bump asteroids
+    // ---- Halley's Comet
     const n = nav.current;
+    const hc = halleyAt(halleyNow()); n.comet[0] = hc[0]; n.comet[1] = hc[2];
+    const nearComet = Math.hypot(hc[0] - st.x, hc[2] - st.z) < 14;
+    if (nearComet && !st.comet) ev.onComet(); st.comet = nearComet;
+    // ---- scoop junk, bump asteroids
     for (let i = 0; i < N_JUNK; i++) {
       if (!n.junkOn[i]) { if (now - deadAt.junk[i] > 50) { n.junkOn[i] = 1; showJunk(i); } continue; }
       if (Math.abs(field.junk[i * 2] - st.x) < 1.8 && Math.abs(field.junk[i * 2 + 1] - st.z) < 1.8) {
@@ -401,13 +437,19 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
   });
 
   const m = useMemo(() => ({
-    rock: new THREE.MeshStandardMaterial({ color: '#8a7a6a', roughness: 0.95, flatShading: true }),
+    rock: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true, emissive: '#3a2c22' }),
     junk: new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.5 }),
     bolt: new THREE.MeshBasicMaterial({ color: '#7fffd4', toneMapped: false }),
     arrow: new THREE.MeshBasicMaterial({ color: '#ffd23f', toneMapped: false, transparent: true, opacity: 0.9 }),
     dot: new THREE.MeshBasicMaterial({ color: '#ffd23f', toneMapped: false, transparent: true, opacity: 0.7 }),
   }), []);
-  const kuiper = useMemo(() => { const r = seeded(77), g = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.8, 0), new THREE.MeshStandardMaterial({ color: '#cfe9ff', roughness: 0.6, flatShading: true }), 220); for (let i = 0; i < 220; i++) { const a = r() * Math.PI * 2, d = 515 + r() * 60; tmp.o.position.set(Math.cos(a) * d, r() * 3 - 1.5, Math.sin(a) * d); tmp.o.scale.setScalar(0.6 + r() * 1.4); tmp.o.rotation.set(i, i, i); tmp.o.updateMatrix(); g.setMatrixAt(i, tmp.o.matrix); } return g; }, []);
+  const rockGeo = useMemo(() => { // a lumpy space potato instead of a perfect shape
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new THREE.Vector3(), r = seeded(9);
+    const bump = new Map<string, number>();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const key = v.toArray().map((n) => n.toFixed(3)).join(); if (!bump.has(key)) bump.set(key, 0.72 + r() * 0.5); v.multiplyScalar(bump.get(key)!); p.setXYZ(i, v.x, v.y * 0.8, v.z); }
+    g.computeVertexNormals(); return g;
+  }, []);
+  const kuiper = useMemo(() => { const r = seeded(77), g = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.8, 0), new THREE.MeshStandardMaterial({ color: '#cfe9ff', roughness: 0.6, flatShading: true }), 220); for (let i = 0; i < 220; i++) { const a = r() * Math.PI * 2, d = 515 + r() * 60; tmp.o.position.set(Math.cos(a) * d, r() * 3 - 1.5, Math.sin(a) * d); tmp.o.scale.setScalar(0.6 + r() * 1.4); tmp.o.rotation.set(i, i, i); tmp.o.updateMatrix(); g.setMatrixAt(i, tmp.o.matrix); } g.frustumCulled = false; return g; }, []);
 
   return (
     <>
@@ -418,10 +460,11 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
       <Orbits />
       {BODIES.map((b) => <Planet key={b.id} b={b} />)}
       {SATS.map((s) => <SatModel key={s.id} s={s} />)}
-      <instancedMesh ref={junkMesh} args={[new THREE.BoxGeometry(1, 0.5, 0.7), m.junk, N_JUNK]} />
-      <instancedMesh ref={rockMesh} args={[new THREE.DodecahedronGeometry(1, 0), m.rock, N_ROCKS]} />
+      <instancedMesh ref={junkMesh} args={[new THREE.BoxGeometry(1, 0.5, 0.7), m.junk, N_JUNK]} frustumCulled={false} />
+      <instancedMesh ref={rockMesh} args={[rockGeo, m.rock, N_ROCKS]} frustumCulled={false} />
       <primitive object={kuiper} />
-      <instancedMesh ref={boltMesh} args={[new THREE.CapsuleGeometry(0.12, 1.2, 4, 8), m.bolt, 24]} />
+      <Halley />
+      <instancedMesh ref={boltMesh} args={[new THREE.CapsuleGeometry(0.12, 1.2, 4, 8), m.bolt, 24]} frustumCulled={false} />
       <mesh ref={boom} visible={false}><sphereGeometry args={[0.6, 12, 8]} /><meshBasicMaterial color="#ffb23f" transparent opacity={0.8} toneMapped={false} depthWrite={false} /></mesh>
       <group ref={ship}>
         <group scale={0.75}><RocketModel spec={spec} mods={mods} power={power} /></group>
@@ -436,7 +479,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
         </group>
       )) : null}
       <group ref={guide}>{[0, 1, 2].map((i) => <mesh key={i} material={m.arrow} position={[0, 0, 3.2 + i * 0.9]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[0.45 - i * 0.08, 0.7, 3]} /></mesh>)}</group>
-      <instancedMesh ref={dots} args={[new THREE.SphereGeometry(0.16, 6, 4), m.dot, 30]} />
+      <instancedMesh ref={dots} args={[new THREE.SphereGeometry(0.16, 6, 4), m.dot, 30]} frustumCulled={false} />
       <Fx bloom={{ intensity: 0.9, luminanceThreshold: 0.75, luminanceSmoothing: 0.2 }} vignette={{ offset: 0.3, darkness: 0.6 }} />
     </>
   );

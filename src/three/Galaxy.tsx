@@ -158,7 +158,7 @@ const FlightPath: React.FC<{ portrait: boolean }> = ({ portrait }) => {
     pts.forEach((p, i) => { m.makeTranslation(p.x, p.y, p.z); ref.current!.setMatrixAt(i, m); });
     ref.current!.instanceMatrix.needsUpdate = true;
   }, [pts]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, pts.length]}><sphereGeometry args={[0.035, 8, 6]} /><meshBasicMaterial color="#c9b3ff" transparent opacity={0.6} toneMapped={false} /></instancedMesh>;
+  return <instancedMesh ref={ref} args={[undefined, undefined, pts.length]} frustumCulled={false}><sphereGeometry args={[0.035, 8, 6]} /><meshBasicMaterial color="#c9b3ff" transparent opacity={0.6} toneMapped={false} /></instancedMesh>;
 };
 
 // ---------- a planet you can click ----------

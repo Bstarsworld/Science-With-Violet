@@ -4,7 +4,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useProgress, wallet, rankOf } from '../store/progress';
 import { useSpace, getSpace, setSpace, stash, bump, useFuel, travelTo, learnFact, bagCount, bagSize, dailyReady, dailyNext, claimDaily, pickPet, wearOutfit } from '../store/space';
-import { BODIES, SATS, ZONES, bodyById, mapPos, type Body } from '../data/universe';
+import { BODIES, SATS, ZONES, bodyById, mapPos, N_JUNK, type Body } from '../data/universe';
+import { HALLEY, halleyAt, halleyNow, halleyPath } from '../data/halley';
 import { JUNK, ROCK, PETS, OUTFITS, BLASTER, petById } from '../data/shop';
 import { rocketById } from '../data/galaxy';
 import { modsFor } from '../data/rocketParts';
@@ -17,7 +18,6 @@ import { missionById } from '../data/spaceMissions';
 import { skyById } from '../data/sky';
 import { TownView } from './TownView';
 import type { Nav, SpaceEvents, SpaceInput, Film } from '../three/Space';
-import { N_JUNK } from '../three/Space';
 
 const SpaceScene = lazy(() => import('../three/Space'));
 export const coarse = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -64,8 +64,8 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
   const [warp, setWarp] = useState<{ to: string; n: number } | null>(null);
   const [touch] = useState(coarse);
   const input = useRef<SpaceInput>({ x: 0, y: 0, keys: {}, fire: false, boost: false });
-  const nav = useRef<Nav>({ x: 0, z: 0, h: 0, speed: 0, junk: new Float32Array(0), junkOn: new Uint8Array(0), rocks: new Float32Array(0), rocksOn: new Uint8Array(0) });
-  const fuelUsed = useRef(0), fullAt = useRef(0), shake = useRef<HTMLDivElement>(null);
+  const nav = useRef<Nav>({ x: 0, z: 0, h: 0, speed: 0, junk: new Float32Array(0), junkOn: new Uint8Array(0), rocks: new Float32Array(0), rocksOn: new Uint8Array(0), comet: [0, 0] });
+  const fuelUsed = useRef(0), fullAt = useRef(0), cometAt = useRef(-1e9), shake = useRef<HTMLDivElement>(null);
   const spec = rocketById(p.rocket), mods = modsFor(p.fit, p.paint, p.raceNo);
   const blaster = BLASTER[Math.min(sp.blaster, BLASTER.length - 1)];
   const noFuel = sp.fuel <= 0;
@@ -115,6 +115,12 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
       soundFx.playBoom?.(); bump(what === 'sun' ? 6 : 8);
       const el = shake.current; if (el) { el.classList.remove('cam-shake'); void el.offsetWidth; el.classList.add('cam-shake'); }
       if (what === 'sun') toast('Too hot! The Sun is about 5,500 °C on the outside. Turn around!', '☀️');
+    },
+    onComet: () => {
+      soundFx.playChime?.(1.5); missionEvent({ k: 'fly', id: 'halley' });
+      if (performance.now() - cometAt.current < 20000) return; cometAt.current = performance.now();
+      const f = HALLEY.facts.find((x) => learnFact(x)) || HALLEY.facts[Math.floor(Math.random() * HALLEY.facts.length)];
+      toast(f, HALLEY.emoji);
     },
     onFuel: (u) => { fuelUsed.current += u; },
   }), []);
@@ -250,6 +256,15 @@ const Minimap: React.FC<{ nav: React.MutableRefObject<Nav>; dest: string | null;
       ctx.fillStyle = '#a08a70';
       for (let i = 0; i < n.rocks.length / 2; i++) { if (!n.rocksOn[i]) continue; const [sx, sy] = toScreen(n.rocks[i * 2], n.rocks[i * 2 + 1]); if (Math.hypot(sx - cx, sy - cx) < S / 2) ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3); }
       for (const { s, p } of sats) { const [sx, sy] = toScreen(p[0], p[1]); ctx.fillStyle = '#ffe680'; ctx.fillRect(sx - 2, sy - 2, 4, 4); void s; }
+      { // Halley's Comet
+        const [hx, hz] = n.comet, [sx, sy] = toScreen(hx, hz);
+        if (Math.hypot(sx - cx, sy - cx) < S / 2 - 6) {
+          const [tx, ty] = toScreen(hx * 1.06, hz * 1.06); // tail away from the Sun
+          ctx.strokeStyle = 'rgba(127,232,255,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (tx - sx) * 4, sy + (ty - sy) * 4); ctx.stroke();
+          ctx.fillStyle = '#bff4ff'; ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.font = 'bold 10px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Halley', sx, sy - 7);
+        }
+      }
       // planets and moons
       ctx.font = 'bold 10px Fredoka, sans-serif'; ctx.textAlign = 'center';
       for (const { b, p } of pts) {
@@ -311,6 +326,13 @@ const SystemMap: React.FC<{ at: Nav; dest: string | null; visited: (id: string) 
             {BODIES.filter((x) => !x.parent && x.orbit > 0).map((x) => <circle key={x.id} r={x.orbit * s} fill="none" stroke="#8a7cff" strokeOpacity={0.3} />)}
             <circle r={(ZONES[1].inner + ZONES[1].outer) / 2 * s} fill="none" stroke="#a08a70" strokeOpacity={0.35} strokeWidth={(ZONES[1].outer - ZONES[1].inner) * s} strokeDasharray="2 4" />
             <circle r={12 * s + 6} fill="#ffd23f" />
+            <polygon points={halleyPath(90).map(([x, z]) => `${x * s},${z * s}`).join(' ')} fill="none" stroke="#7fe8ff" strokeOpacity={0.35} strokeDasharray="3 5" />
+            {(() => { const [hx, , hz] = halleyAt(halleyNow()); const d = Math.hypot(hx, hz) || 1; return Math.hypot(hx, hz) > R + 10 ? null : (
+              <g transform={`translate(${hx * s} ${hz * s})`} style={{ pointerEvents: 'none' }}>
+                <line x1={0} y1={0} x2={(hx / d) * 22} y2={(hz / d) * 22} stroke="#7fe8ff" strokeWidth={4} strokeLinecap="round" strokeOpacity={0.6} />
+                <circle r={4} fill="#bff4ff" />
+                <text y={-8} textAnchor="middle" fontSize={11} fill="#bff4ff" fontWeight={700}>☄️ Halley</text>
+              </g>); })()}
             {places.map((x) => {
               const [px, pz] = mapPos(x); if (Math.hypot(px, pz) > R + 10) return null;
               const small = x.kind === 'moon' || x.kind === 'station';

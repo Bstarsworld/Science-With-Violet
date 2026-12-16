@@ -684,3 +684,6 @@ export function mapPos(b: Pick<Body, 'orbit' | 'angle' | 'parent'>): [number, nu
 }
 /** how far to stop from a body when you land or arrive */
 export const arriveDist = (b: Body) => b.size + (b.kind === 'station' ? 2.5 : 3.5);
+
+/** how many bits of space junk and asteroids the flight has (shared with the minimap) */
+export const N_JUNK = 120, N_ROCKS = 260;
