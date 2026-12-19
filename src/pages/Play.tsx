@@ -29,7 +29,7 @@ export default function Play() {
   useEffect(() => { setMounted(true); if (p.look) setMode('game'); }, []);
   return (
     <>
-      <section className="relative h-[100svh] min-h-[620px] w-full overflow-hidden select-none" aria-label="Science Island 3D game">
+      <section className="relative h-[100svh] min-h-[620px] w-full overflow-hidden select-none" aria-label="Space Explorers 3D game">
         {!mounted ? <Loading /> : mode === 'creator'
           ? <Creator initial={p.look || { ...DEFAULT_LOOK, name: sillyName() }} onDone={(look) => { setProgress(() => ({ look })); sendLook(); setMode('game'); soundFx.playFanfare?.(); }} />
           : <Game onEdit={() => setMode('creator')} />}
@@ -41,7 +41,7 @@ export default function Play() {
 
 const Loading: React.FC = () => (
   <div className="absolute inset-0 grid place-items-center text-center bg-gradient-to-b from-[#2a1166] to-night">
-    <div><div className="text-6xl animate-bounce">🏝️</div><div className="mt-3 font-display text-2xl text-white">Flying to Science Island…</div></div>
+    <div><div className="text-6xl animate-bounce">🏝️</div><div className="mt-3 font-display text-2xl text-white">Flying to Violet's Island…</div></div>
   </div>
 );
 
@@ -420,7 +420,7 @@ const Joystick: React.FC<{ input: React.MutableRefObject<Input> }> = ({ input })
 };
 
 const STORY = [
-  { emoji: '🌠', title: 'Last night…', text: 'A giant meteor shower zoomed over Science Island. Whoosh! Whoosh! WHOOSH!' },
+  { emoji: '🌠', title: 'Last night…', text: 'A giant meteor shower zoomed over Violet’s Island. Whoosh! Whoosh! WHOOSH!' },
   { emoji: '💥', title: 'KA-THUNK!', text: 'The meteors knocked out the power in Violet’s lab and scattered her science treasures all over the planet.' },
   { emoji: '💎', title: 'Your mission', text: 'Find the treasures in all 5 zones, answer Violet’s science question in each one, and win 5 Power Crystals to turn the lab back on!' },
 ];
@@ -460,7 +460,7 @@ const Finale: React.FC<{ name: string; onClose: () => void; onEdit: () => void }
 const About: React.FC = () => (
   <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 text-white">
     <div className="kicker">Free 3D science game for kids</div>
-    <h1 className="mt-2 font-display text-3xl sm:text-5xl">Science Island: a science adventure game</h1>
+    <h1 className="mt-2 font-display text-3xl sm:text-5xl">Space Explorers: a science adventure game</h1>
     <p className="mt-4 text-lg text-white/80 max-w-3xl">Kids make their own scientist, then explore a tiny planet in story mode. A meteor shower knocked out the power in Violet’s lab, so players collect science treasures in five zones, answer a real science question in each one and win Power Crystals to turn the lab back on. It works on computers, tablets and phones, right in the browser.</p>
     <div className="mt-8"><RankBar /></div>
     <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">

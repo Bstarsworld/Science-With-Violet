@@ -26,7 +26,7 @@ const Contact: React.FC = () => (
 // ---------------------------------------------------------------- online safety guide
 export const OnlineSafetyPage: React.FC = () => (
   <Page kicker="For parents & guardians" title="Online play, explained">
-    <p className="text-xl">Science with Violet works fully <b>offline</b> by default: no accounts, no chat, nothing sent anywhere. <b>Planet Violet Online</b> is an extra you can turn on, so your child can explore Science Island with friends, visit their labs and race rockets.</p>
+    <p className="text-xl">Science with Violet works fully <b>offline</b> by default: no accounts, no chat, nothing sent anywhere. <b>Planet Violet Online</b> is an extra you can turn on, so your child can play Space Explorers with friends, visit their labs and race rockets.</p>
     <Box tone="bg-mint/15">
       <div className="font-display text-xl text-white">How we keep it safe</div>
       <ul className="mt-3 space-y-2 list-disc pl-5">
@@ -41,7 +41,7 @@ export const OnlineSafetyPage: React.FC = () => (
     </Box>
     <H>Turning it on</H>
     <ol className="list-decimal pl-5 space-y-2">
-      <li>On Science Island (or the Rocket Race), tap <b>🌍 Play online</b>, then <b>I’m a grown-up</b>.</li>
+      <li>In Space Explorers (or the Rocket Race), tap <b>🌍 Play online</b>, then <b>I’m a grown-up</b>.</li>
       <li>Answer the grown-up question, read the summary and tick the four boxes.</li>
       <li>Pick your settings: who your child can play with, friend approval, races and the daily time limit.</li>
       <li>Your child picks a nickname from our word lists. That’s it!</li>
@@ -50,7 +50,7 @@ export const OnlineSafetyPage: React.FC = () => (
     <button className="btn btn-sun" onClick={() => openOnline('grownups')}>👨‍👩‍👧 Open the grown-up controls</button>
     <H>What your child can see and do</H>
     <ul className="list-disc pl-5 space-y-2">
-      <li><b>Science Island:</b> other kids’ scientists walking around with their nicknames, plus their preset phrases and emotes. Worlds hold up to 24 kids.</li>
+      <li><b>Space Explorers:</b> other kids’ scientists walking around with their nicknames, plus their preset phrases and emotes. Worlds hold up to 24 kids.</li>
       <li><b>Friends’ labs:</b> visit labs that friends chose to share, and walk around them together.</li>
       <li><b>Online rocket races:</b> race up to 5 other kids. Everyone flies the rocket they built in the Rocket Garage with Science Coins from experiments and games.</li>
     </ul>
@@ -121,7 +121,7 @@ export const PrivacyPage: React.FC = () => (
     <H>Who can see what</H>
     <ul className="list-disc pl-5 space-y-1.5">
       <li><b>Other players in the same world</b> see your child’s nickname, scientist, rocket, movements, preset phrases and emotes.</li>
-      <li><b>Friends</b> also see whether your child is online and where (Science Island, a lab or a race), and the lab your child shared.</li>
+      <li><b>Friends</b> also see whether your child is online and where (Space Explorers, a lab or a race), and the lab your child shared.</li>
       <li><b>Nobody</b> sees your child’s friend code unless your child or you give it to them.</li>
       <li><b>Our moderators</b> (the adults who run Science with Violet) see reports and the online player list.</li>
     </ul>

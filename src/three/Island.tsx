@@ -424,12 +424,14 @@ const Wanderer: React.FC<{ c: Creature }> = ({ c }) => {
   return <group ref={g}><M /></group>;
 };
 
-// takes the photo right after the frame is drawn
+// takes the photo: draws a frame itself, then copies it straight away.
+// No useFrame priority here: any priority above 0 turns off three's own drawing, so on tablets and phones
+// (no bloom pass to draw instead) the whole island went blank.
 const Snapper: React.FC<{ snap: React.MutableRefObject<((url: string) => void) | null> }> = ({ snap }) => {
-  const { gl } = useThree();
-  useFrame(() => {
+  useFrame(({ gl, scene, camera }) => {
     const cb = snap.current; if (!cb) return; snap.current = null;
     try {
+      gl.render(scene, camera);
       const src = gl.domElement; const w = 400, h = 300;
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       let cw = src.width, ch = (src.width * 3) / 4; if (ch > src.height) { ch = src.height; cw = (src.height * 4) / 3; }
@@ -437,7 +439,7 @@ const Snapper: React.FC<{ snap: React.MutableRefObject<((url: string) => void) |
       c.getContext('2d')!.drawImage(src, (src.width - cw) / 2, (src.height - ch) / 2, cw, ch, 0, 0, w, h);
       cb(c.toDataURL('image/jpeg', 0.8));
     } catch { cb(''); }
-  }, 2);
+  });
   return null;
 };
 
@@ -570,7 +572,7 @@ export default function IslandGame({ look, input, found, quests, ev, paused, vio
   }, [quests]);
   const compact = typeof window !== 'undefined' && window.innerWidth < 760;
   return (
-    <FastCanvas loading="Flying to Science Island…" dpr={[1, compact ? 1.5 : 1.75]} camera={{ fov: compact ? 62 : 52, near: 0.1, far: 300 }} gl={{ antialias: true }}>
+    <FastCanvas loading="Flying to Violet's Island…" dpr={[1, compact ? 1.5 : 1.75]} camera={{ fov: compact ? 62 : 52, near: 0.1, far: 300 }} gl={{ antialias: true }}>
       <AdaptiveDpr pixelated />
       <color attach="background" args={['#24104f']} />
       <fog attach="fog" args={['#3a1f86', 28, 60]} />

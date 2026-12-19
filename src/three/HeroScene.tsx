@@ -11,7 +11,7 @@ import { soundFx } from '../utils/audio';
 export type Portal = { path: string; label: string; sub: string; color: string; toy: keyof typeof TOYS | 'TV' | 'Island'; };
 
 export const PORTALS: Portal[] = [
-  { path: '/play/', label: 'Science Island', sub: 'Story mode', color: '#3ee0b5', toy: 'Island' },
+  { path: '/play/', label: 'Space Explorers', sub: 'Story mode', color: '#3ee0b5', toy: 'Island' },
   { path: '/lab/', label: 'Potion Lab', sub: 'Mix & explode', color: '#ff5fa2', toy: 'Flask' },
   { path: '/videos/', label: 'Violet TV', sub: 'All episodes', color: '#ff7a59', toy: 'TV' },
   { path: '/games/', label: 'Arcade', sub: '6 science games', color: '#ffd23f', toy: 'Star' },

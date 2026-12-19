@@ -102,7 +102,7 @@ export const WorldPage: React.FC<{ id: string }> = ({ id }) => {
 
         <div className="mt-16 flex flex-wrap gap-4 justify-center">
           <Link to={l.game.to} className="btn btn-sun btn-lg">🎮 {l.game.label}</Link>
-          <Link to="/play/" className="btn btn-mint btn-lg">🏝️ Explore Science Island</Link>
+          <Link to="/play/" className="btn btn-mint btn-lg">🏝️ Play Space Explorers</Link>
         </div>
 
         {vids.length > 0 && (

@@ -122,7 +122,7 @@ export const Footer: React.FC = () => (
           <Play className="w-4 h-4 fill-current" /> Watch on YouTube
         </a>
       </div>
-      <FooterCol title="Play" links={[['/galaxy/', 'Space Explorers'], ['/play/', 'Science Island'], ['/lab/', 'Potion Lab'], ['/my-lab/', 'Build Your Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
+      <FooterCol title="Play" links={[['/galaxy/', 'Space Explorers'], ['/play/', 'Space Explorers Story'], ['/lab/', 'Potion Lab'], ['/my-lab/', 'Build Your Lab'], ['/coloring/', 'Coloring Book'], ['/games/', 'Science Games'], ['/worlds/', 'Science Worlds']]} />
       <FooterCol title="Learn" links={[['/videos/', 'All Videos'], ['/experiments/', 'Experiments at Home'], ['/experiments/elephant-toothpaste/', 'Elephant Toothpaste'], ['/experiments/how-to-make-slime/', 'How to Make Slime']]} />
       <FooterCol title="Grown-ups" links={[['/grown-ups/', 'Resources & Kits'], ['/grown-ups/#visit', 'Science Places to Visit'], ['/online-safety/', 'Online Play Safety'], ['/privacy/', 'Privacy Policy'], ['/terms/', 'Terms & Rules'], ['/about/', 'About the Show']]} />
     </div>

@@ -121,7 +121,7 @@ export const MissionHost: React.FC = () => {
         {o.kind === 'npc' && npcById(o.id)
           ? <div className="mt-4"><NpcCard npc={npcById(o.id)!} close={close} big /><button className="mt-3 text-white/80 underline text-sm" onClick={() => setOpen({ kind: 'board' })}>See every challenge</button></div>
           : (<>
-            <p className="mt-2 text-white/75 text-sm">Scientists from all over the galaxy need your help. Take a challenge, finish it anywhere on the site, then claim your reward. Meet them in person on Science Island!</p>
+            <p className="mt-2 text-white/75 text-sm">Scientists from all over the galaxy need your help. Take a challenge, finish it anywhere on the site, then claim your reward. Meet them in person on Violet's Island in Space Explorers!</p>
             <div className="mt-4 grid sm:grid-cols-2 gap-3">{NPCS.map((n) => <NpcCard key={n.id} npc={n} close={close} />)}</div>
           </>)}
       </div>

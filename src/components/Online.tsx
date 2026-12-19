@@ -84,7 +84,7 @@ const Invites: React.FC = () => {
       {fresh.map((i) => (
         <div key={i.id} className="pop-in card-solid text-grape px-4 py-3 flex items-center gap-3">
           <span className="text-2xl">💌</span>
-          <div className="flex-1 min-w-0 text-sm"><b>{i.nick}</b> invited you to {i.w === 'race' ? 'a rocket race' : i.w === 'lab' ? 'their lab' : i.w === 'mission' ? 'their team mission' : 'Science Island'}!</div>
+          <div className="flex-1 min-w-0 text-sm"><b>{i.nick}</b> invited you to {i.w === 'race' ? 'a rocket race' : i.w === 'lab' ? 'their lab' : i.w === 'mission' ? 'their team mission' : 'Space Explorers'}!</div>
           <button className="btn btn-sun btn-sm" onClick={() => accept(i)}>Go!</button>
           <button className="text-grape/50 text-lg" aria-label="No thanks" onClick={() => dismissInvite(i.id)}>✕</button>
         </div>
@@ -151,7 +151,7 @@ const Panel: React.FC<{ tab: Tab }> = ({ tab: start }) => {
 };
 
 // ---------------------------------------------------------------- friends
-const where = (f: FriendInfo) => !f.on ? 'Offline' : f.race ? '🏁 Waiting to race' : f.w === 'island' ? '🏝️ On Science Island' : f.w === 'lab' ? '🏡 In a lab' : f.w === 'mission' ? '🛰️ On a team mission' : '🌍 Online';
+const where = (f: FriendInfo) => !f.on ? 'Offline' : f.race ? '🏁 Waiting to race' : f.w === 'island' ? '🏝️ Playing Space Explorers' : f.w === 'lab' ? '🏡 In a lab' : f.w === 'mission' ? '🛰️ On a team mission' : '🌍 Online';
 const Friends: React.FC = () => {
   const s = useMmo(), fam = useFamily()!;
   const [gate, setGate] = useState<number | null>(null);
@@ -222,7 +222,7 @@ const Here: React.FC = () => {
       <button className="btn btn-white btn-sm mt-3" onClick={() => setRep(null)}>Cancel</button>
     </div>
   );
-  if (!s.world) return <p className="text-sm">Go to Science Island, a friend’s lab or a race to see who’s there.</p>;
+  if (!s.world) return <p className="text-sm">Go to Space Explorers, a friend’s lab or a race to see who’s there.</p>;
   return (
     <div className="space-y-2">
       <p className="text-sm text-grape/70">{s.roster.length ? `${s.roster.length} other scientist${s.roster.length > 1 ? 's' : ''} here with you.` : 'Nobody else is here right now.'}</p>
@@ -277,7 +277,7 @@ const Setup: React.FC = () => {
   const all = agree.parent && agree.notice && agree.phrases && agree.terms;
   if (step === 'ask') return (
     <Shell title="🌍 Play online with friends!">
-      <p>Explore Science Island together, visit your friends’ labs and race your rockets!</p>
+      <p>Play Space Explorers together, visit your friends’ labs and race your rockets!</p>
       <div className="mt-3 rounded-2xl bg-[#fff6d6] p-3 font-semibold">✋ First, ask a grown-up to turn on online play.</div>
       <div className="mt-4 flex flex-wrap gap-2"><button className="btn btn-sun" onClick={() => setStep('gate')}>👨‍👩‍👧 I’m a grown-up</button><button className="btn btn-white" onClick={closeOnline}>Maybe later</button></div>
     </Shell>

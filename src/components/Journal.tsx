@@ -27,7 +27,7 @@ export const Journal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <div>
             <div className="kicker !text-candy">Science Safari</div>
             <h2 className="font-display text-3xl sm:text-4xl leading-none mt-1">📔 Field Journal</h2>
-            <p className="mt-2 text-sm text-grape/70">{got}/{CREATURES.length} creatures photographed. Find them on Science Island and press 📷 to snap their picture!</p>
+            <p className="mt-2 text-sm text-grape/70">{got}/{CREATURES.length} creatures photographed. Find them on Violet's Island in Space Explorers and press 📷 to snap their picture!</p>
           </div>
           <button className="btn btn-white btn-sm shrink-0" onClick={onClose} aria-label="Close journal">✕</button>
         </div>

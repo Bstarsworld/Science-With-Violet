@@ -91,7 +91,7 @@ export default function Home() {
             <div className="absolute right-6 bottom-6 text-[160px] leading-none opacity-90 floaty select-none hidden md:block">🏝️</div>
             <div className="relative max-w-2xl">
               <Sticker color="#ffd23f">✨ New · Story mode</Sticker>
-              <h2 className="h-pop text-5xl sm:text-6xl mt-5">Science Island needs <span className="h-pop-sun h-pop">you!</span></h2>
+              <h2 className="h-pop text-5xl sm:text-6xl mt-5">Space Explorers needs <span className="h-pop-sun h-pop">you!</span></h2>
               <p className="mt-5 text-lg sm:text-xl text-white/90 leading-relaxed">
                 A meteor shower knocked out the power in Violet&apos;s lab and scattered her science treasures across the island.
                 Create your own scientist, explore five zones, collect treasures, finish quests and earn Science Coins to climb from

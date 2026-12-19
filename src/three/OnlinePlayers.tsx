@@ -9,7 +9,7 @@ import { DEFAULT_LOOK, type Look } from '../store/progress';
 import { useMmo, remotes, lerpRemote, onTalk, myTalk, rankOfLook, PHRASES, EMOTES } from '../net/mmo';
 import { RANKS } from '../data/ranks';
 
-const R = 16; // Science Island's radius (matches data/island.ts)
+const R = 16; // Violet's Island's radius (matches data/island.ts)
 
 function useTalk(id: number | 'me') {
   const [t, setT] = useState<{ kind: 'say' | 'emo'; i: number; n: number } | null>(null);
@@ -82,7 +82,7 @@ const IslandKid: React.FC<{ id: number; nick: string; radius: number }> = ({ id,
     </group>
   );
 };
-/** other kids walking on a round world: Science Island, or a team mission planet */
+/** other kids walking on a round world: Violet's Island, or a team mission planet */
 export const IslandPlayers: React.FC<{ radius?: number; world?: 'island' | 'mission' | 'planet' }> = ({ radius = R, world = 'island' }) => {
   const s = useMmo();
   if (s.world?.w !== world) return null;

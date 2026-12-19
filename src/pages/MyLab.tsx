@@ -139,7 +139,7 @@ const Realty: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
           <h2 className="font-display text-3xl">How to earn Science Coins</h2>
           <div className="mt-4 grid sm:grid-cols-2 gap-3">
             {[
-              ['🏝️', 'Science Island', 'Find crystals, answer quizzes and snap creatures', '/play/'],
+              ['🏝️', 'Space Explorers Story', 'Find crystals, answer quizzes and snap creatures', '/play/'],
               ['☄️', 'Planet challenges', 'Up to 8 stars every round of Meteor Dodge or Raindrop Rescue', '/galaxy/'],
               ['🧪', 'Potion Lab', 'Discover new reactions', '/lab/'],
               ['🎨', 'Coloring Book', '3 stars for every page you color', '/coloring/'],

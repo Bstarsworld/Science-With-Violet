@@ -152,7 +152,7 @@ function onMsg(m: ServerMsg) {
     case 'say': case 'emo': { const r = remotes.get(m.id); if (r) r.talk = { kind: m.t, i: m.i, at: performance.now() }; else if (S.me && m.id === S.me.id) myTalk.current = { kind: m.t, i: m.i, at: performance.now() }; talkListeners.forEach((l) => l(m.id, m.t, m.i)); return; }
     case 'friends': set({ friends: m.friends, reqs: m.reqs }); return;
     case 'freq': toast(`${m.nick} wants to be friends! Open 🌍 Online to say yes.`, '💌'); return;
-    case 'inv': set({ invites: [...S.invites.filter((i) => i.id !== m.id), { id: m.id, nick: m.nick, w: m.w, at: Date.now() }].slice(-4) }); toast(`${m.nick} invited you to ${m.w === 'race' ? 'a rocket race' : m.w === 'lab' ? 'their lab' : m.w === 'mission' ? 'their team mission' : 'Science Island'}!`, '💌'); return;
+    case 'inv': set({ invites: [...S.invites.filter((i) => i.id !== m.id), { id: m.id, nick: m.nick, w: m.w, at: Date.now() }].slice(-4) }); toast(`${m.nick} invited you to ${m.w === 'race' ? 'a rocket race' : m.w === 'lab' ? 'their lab' : m.w === 'mission' ? 'their team mission' : 'Space Explorers'}!`, '💌'); return;
     case 'mst': set({ mission: { p: m.p, got: m.got, done: m.done, by: m.by, i: m.i, at: Date.now() } }); return;
     case 'lab': set({ visit: { owner: m.owner, nick: m.nick, plot: m.plot, lab: m.lab, plots: m.plots } }); return;
     case 'rlobby': set({ lobby: { n: m.n, max: m.max, startsIn: m.startsIn, at: Date.now(), owner: m.owner, team: m.team, members: m.members }, end: null }); return;

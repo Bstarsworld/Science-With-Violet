@@ -353,7 +353,7 @@ const GuidePanel: React.FC<{ body: Body; free: boolean; act: Active | null; onSt
           </div>
           {body.id === 'earth' && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <button className="btn btn-white btn-sm" onClick={() => navigate('/play/')}>🏝️ Science Island story</button>
+              <button className="btn btn-white btn-sm" onClick={() => navigate('/play/')}>🏝️ Space Explorers story</button>
               <button className="btn btn-white btn-sm" onClick={() => navigate('/lab/')}>⚗️ Potion Lab</button>
               <button className="btn btn-white btn-sm" onClick={() => navigate('/coloring/')}>🎨 Coloring Book</button>
             </div>

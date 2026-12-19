@@ -11,7 +11,7 @@ export type Planet = {
 
 export const PLANETS: Planet[] = [
   {
-    id: 'island', name: 'Science Island', emoji: '🏝️', color: '#4fbf6a', accent: '#ff9ad0', pos: [-5.2, -0.6, 0], size: 1.5, stars: 0,
+    id: 'island', name: "Violet's Island", emoji: '🏝️', color: '#4fbf6a', accent: '#ff9ad0', pos: [-5.2, -0.6, 0], size: 1.5, stars: 0,
     blurb: 'Violet’s home planet. Play the story, find the daily golden star and photograph science creatures on Safari.',
     actions: [{ label: 'Story + Safari', emoji: '📖', to: '/play/' }],
   },
@@ -63,7 +63,7 @@ export const ROCKETS: RocketSpec[] = [
   { id: 'bottle', name: 'Bottle Rocket', shape: 'bottle', body: '#bff3ff', nose: '#3ee0b5', fins: '#ffd23f', stripe: '#46c2ff', flame: '#9fe8ff', how: 'Ready to fly! Watch Violet build a real one.', unlocked: () => true, video: 'diy-bottle-rocket' },
   { id: 'bubblegum', name: 'Bubblegum Blaster', shape: 'chunky', body: '#ff9ad0', nose: '#ffffff', fins: '#b07cff', stripe: '#ffd23f', flame: '#ff5fa2', extra: 'stars', how: 'Earn 20 Science Coins', unlocked: (p) => p.stars >= 20 },
   { id: 'dino', name: 'Dino Zoomer', shape: 'classic', body: '#7bdc5a', nose: '#ffb23f', fins: '#2f9e57', stripe: '#ffd23f', flame: '#ffb23f', extra: 'spikes', how: 'Earn 50 Science Coins', unlocked: (p) => p.stars >= 50 },
-  { id: 'crystal', name: 'Crystal Cruiser', shape: 'classic', body: '#c9b3ff', nose: '#7c4dff', fins: '#46c2ff', stripe: '#ffffff', flame: '#b07cff', extra: 'sparkle', how: 'Finish Chapter 1 on Science Island', unlocked: (p) => p.chapter >= 1 },
+  { id: 'crystal', name: 'Crystal Cruiser', shape: 'classic', body: '#c9b3ff', nose: '#7c4dff', fins: '#46c2ff', stripe: '#ffffff', flame: '#b07cff', extra: 'sparkle', how: "Finish Chapter 1 on Violet's Island", unlocked: (p) => p.chapter >= 1 },
   { id: 'comet', name: 'Comet Racer', shape: 'chunky', body: '#46c2ff', nose: '#ffffff', fins: '#1f5fd6', stripe: '#ffd23f', flame: '#7fe8ff', how: 'Score 25 in Meteor Dodge', unlocked: (p) => (p.best.meteor || 0) >= 25 },
   { id: 'storm', name: 'Storm Chaser', shape: 'classic', body: '#5a6b9a', nose: '#ffd23f', fins: '#ffd23f', stripe: '#9fd8ff', flame: '#fff27a', how: 'Score 30 in Raindrop Rescue', unlocked: (p) => (p.best.rain || 0) >= 30 },
   { id: 'rainbow', name: 'Rainbow Rocket', rare: true, shape: 'classic', body: '#ffffff', nose: '#ff5f5f', fins: '#46c2ff', stripe: '#ffd23f', flame: '#ff9ad0', extra: 'rainbow', how: 'Find 3 daily golden stars', unlocked: (p) => goldenStars(p) >= 3 },
