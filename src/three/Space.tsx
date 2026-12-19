@@ -18,6 +18,7 @@ import { ROCKETS, type RocketSpec } from '../data/galaxy';
 import { SKY, type SkyThing } from '../data/sky';
 import type { Mods } from '../data/rocketParts';
 import type { PetKind } from '../data/shop';
+import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
 
 export type SpaceInput = { x: number; y: number; keys: Record<string, boolean>; fire: boolean; boost: boolean };
 /** shared with the HUD every frame (the minimap reads it) */
@@ -267,6 +268,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
   const solid = useMemo(() => BODIES.map((b) => ({ id: b.id, x: BPOS[b.id][0], z: BPOS[b.id][1], r: b.size, near: b.size * 1.6 + 6, land: !!b.land })), []);
 
   // share the field with the minimap
+  useEffect(() => { resetDrag(); }, []);
   useEffect(() => {
     nav.current = { x: st.x, z: st.z, h: st.h, speed: 0, junk: field.junk, junkOn: new Uint8Array(N_JUNK).fill(1), rocks: field.rocks, rocksOn: new Uint8Array(N_ROCKS).fill(1), comet: [0, 0] };
   }, [field, nav, st]);
@@ -403,7 +405,13 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
     }
     const back = 10 + st.v * 0.12, high = 4.8 + st.v * 0.08;
     const cam = film?.cam || 'chase'; const W = film?.wing ? 1.3 : 1; // pull back to fit the formation
-    if (cam === 'chase') { tmp.c.set(st.x - tmp.f.x * back * W, high * W, st.z - tmp.f.z * back * W); tmp.l.set(st.x + tmp.f.x * 8, 0, st.z + tmp.f.z * 8); }
+    // drag the screen to swing the camera around the rocket (or higher/lower); steering slowly brings it back behind
+    if (manual && !drag.drag) drag.yaw *= Math.exp(-dt * 1.2);
+    if (cam === 'chase') {
+      const cy = Math.cos(drag.yaw), sy = Math.sin(drag.yaw), fx = tmp.f.x * cy + tmp.f.z * sy, fz = -tmp.f.x * sy + tmp.f.z * cy;
+      const d = Math.hypot(back, high), ca = Math.max(0.05, Math.min(1.3, Math.atan2(high, back) + drag.pitch)), b2 = Math.cos(ca) * d, h2 = Math.sin(ca) * d;
+      tmp.c.set(st.x - fx * b2 * W, h2 * W, st.z - fz * b2 * W); tmp.l.set(st.x + fx * 8, 0, st.z + fz * 8);
+    }
     else if (cam === 'side') { tmp.c.set(st.x + tmp.f.z * 15 * W - tmp.f.x * 3, 2.5 * W, st.z - tmp.f.x * 15 * W - tmp.f.z * 3); tmp.l.set(st.x + tmp.f.x * 3, 0, st.z + tmp.f.z * 3); }
     else if (cam === 'orbit') { const a = now * 0.22; tmp.c.set(st.x + Math.cos(a) * 17 * W, (5 + Math.sin(now * 0.3) * 2) * W, st.z + Math.sin(a) * 17 * W); tmp.l.set(st.x, 0, st.z); }
     else if (cam === 'front') { tmp.c.set(st.x + tmp.f.x * 16 * W + tmp.f.z * 3, 2.2 * W, st.z + tmp.f.z * 16 * W - tmp.f.x * 3); tmp.l.set(st.x - tmp.f.x * 4, 0.5, st.z - tmp.f.z * 4); }

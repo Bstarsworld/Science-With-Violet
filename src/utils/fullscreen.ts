@@ -1,7 +1,7 @@
 // Full-screen game mode. Two layers, so it works everywhere:
 // 1) a page lock (html.game-full) that stops the page from scrolling, so a swipe on an iPad can't scroll you out of the game;
 // 2) the browser's real full screen where it exists (desktop, Android, iPad). iPhone Safari has no full screen for pages, so there it's the lock only.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
@@ -31,6 +31,19 @@ export function setFull(on: boolean) {
   emit();
 }
 
+// Game screen lock: while a game is on screen it fills the window and the page can't scroll or zoom, so a finger
+// that slides a bit too far (steering, dragging the view) can't push the game out of sight. Works the same on old
+// Android tablets, iPads, laptops and TV browsers, since it's plain CSS (html.game-lock) plus touch handling below.
+let locks = 0;
+export const isLocked = () => locks > 0;
+export function useGameLock() {
+  useEffect(() => {
+    const html = document.documentElement;
+    locks++; html.classList.add('game-lock'); window.scrollTo(0, 0);
+    return () => { locks = Math.max(0, locks - 1); if (!locks) html.classList.remove('game-lock'); };
+  }, []);
+}
+
 // iPad Safari leaves full screen on any swipe the page doesn't keep for itself, so steering with the joystick or
 // holding Boost/Jump near the bottom kept throwing kids out. While the game is full screen, the page keeps every
 // touch drag (except inside a scrolling list or window), and the joystick and hold buttons keep their touches.
@@ -43,8 +56,11 @@ const scrolls = (t: EventTarget | null) => {
   return false;
 };
 if (typeof document !== 'undefined') {
-  document.addEventListener('touchmove', (e) => { if (isFull() && e.cancelable && !scrolls(e.target)) e.preventDefault(); }, { passive: false });
-  document.addEventListener('touchstart', (e) => { if (isFull() && e.cancelable && e.target instanceof Element && e.target.closest('[data-hold]')) e.preventDefault(); }, { passive: false });
+  const held = () => isFull() || isLocked();
+  document.addEventListener('touchmove', (e) => { if (held() && e.cancelable && (e.touches.length > 1 || !scrolls(e.target))) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchstart', (e) => { if (held() && e.cancelable && e.target instanceof Element && e.target.closest('[data-hold]')) e.preventDefault(); }, { passive: false });
+  // iPad/iPhone Safari pinch zoom (it ignores the page's 'no zoom' setting)
+  for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, (e) => { if (held()) e.preventDefault(); }, { passive: false });
 }
 
 // pressing Esc (or the browser's own exit) also leaves game full-screen mode

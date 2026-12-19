@@ -12,6 +12,7 @@ import { toast, VioletFace } from '../ui';
 import { MissionsButton } from '../components/Missions';
 import { TalkBar, autoConnect, openFriendLab, openOnline } from '../components/Online';
 import { useMmo, useFamily, getFamily, shareLab, unshareLab, goMyLab, leaveWorld, visitLab } from '../net/mmo';
+import { useGameLock } from '../utils/fullscreen';
 
 const LabBuilder = lazy(() => import('../three/LabBuilder'));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -181,6 +182,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: string) => void }> = ({ plot, onRealty, onSwitch }) => {
+  useGameLock(); // the lab fills the screen: nothing to scroll or zoom while building
   const p = useProgress();
   const labs = useLabs();
   const lab = labs.labs[plot.id] || { wall: 'lilac', floor: 'wood', items: [] };
@@ -321,7 +323,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop, online: shared && mmo.world?.w === 'lab' };
   return (
     <>
-      <section className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="Your 3D lab">
+      <section data-game className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="Your 3D lab">
         <div className="absolute inset-0"><Suspense fallback={<div className="absolute inset-0 grid place-items-center font-display text-2xl text-white">Unlocking your lab…</div>}><LabBuilder {...sceneProps} /></Suspense></div>
 
         {/* top bar */}
@@ -460,6 +462,7 @@ const FriendsLabs: React.FC = () => {
 };
 
 const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack }) => {
+  useGameLock();
   const mmo = useMmo(), p = useProgress();
   const look = p.look || DEFAULT_LOOK;
   const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
@@ -483,7 +486,7 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
     onItem: (it) => { const info = itemById(it.id); if (it.id === 'trampoline') { hop.current++; soundFx.playBubble?.(); } else soundFx.playChime?.(); if (info?.fact) setFact({ name: info.name, text: info.fact }); },
   };
   return (
-    <section className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="A friend's 3D lab">
+    <section data-game className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="A friend's 3D lab">
       <div className="absolute inset-0"><Suspense fallback={<div className="absolute inset-0 grid place-items-center font-display text-2xl text-white">Opening the door…</div>}><LabBuilder {...sceneProps} /></Suspense></div>
       <div className="absolute top-[68px] sm:top-[80px] inset-x-0 px-3 sm:px-5 flex flex-wrap items-start gap-2">
         <div className="bg-white/95 text-grape rounded-2xl px-3 py-2 shadow-[0_4px_0_rgba(0,0,0,.2)]">

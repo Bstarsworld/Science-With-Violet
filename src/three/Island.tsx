@@ -13,6 +13,7 @@ import type { Look } from '../store/progress';
 import { NPCS, type NpcStatus } from '../data/missions';
 import { IslandPlayers, MyBubble } from './OnlinePlayers';
 import { move as sendMove } from '../net/mmo';
+import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const D2R = Math.PI / 180;
@@ -464,7 +465,7 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     return { p, fwd, hop: 0, vy: 0, near: null as string | null, spot: null as string | null, got: new Set<string>(), camPos: p.clone().addScaledVector(up, 6).addScaledVector(fwd, -10) };
   }, []);
   const keys = useRef<Record<string, boolean>>({});
-  useEffect(() => { if (import.meta.env.DEV) (window as any).__island = { st, dir, R, CREATURE_POS }; }, [st]);
+  useEffect(() => { resetDrag(); if (import.meta.env.DEV) (window as any).__island = { st, dir, R, CREATURE_POS }; }, [st]);
   useEffect(() => {
     const dn = (e: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault(); keys.current[e.key.toLowerCase()] = true; };
     const up = (e: KeyboardEvent) => { keys.current[e.key.toLowerCase()] = false; };
@@ -481,6 +482,8 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     if (k['arrowleft'] || k['a']) mx = -1; if (k['arrowright'] || k['d']) mx = 1;
     if (paused) { mx = 0; my = 0; }
     const up = st.p.clone().normalize();
+    // looked around by dragging the screen? walking goes where the camera looks (the scientist turns to face that way)
+    if ((mx || my) && drag.yaw) { st.fwd.applyAxisAngle(up, drag.yaw); drag.yaw = 0; }
     // turn
     if (mx) st.fwd.applyAxisAngle(up, -mx * dt * 2.6);
     // walk around the sphere
@@ -511,12 +514,14 @@ const Player: React.FC<{ look: Look; input: React.MutableRefObject<Input>; items
     }
     // online: tell the other kids where you are (the connection sends it at most 10 times a second)
     if (online) sendMove([st.p.x, st.p.y, st.p.z, st.fwd.x, st.fwd.y, st.fwd.z, st.hop, walk.current > 0.5 ? 1 : 0]);
-    // camera behind and above
-    tmp.camT.copy(st.p).addScaledVector(n, 5.2 + st.hop * 0.3).addScaledVector(st.fwd, -9.5);
+    // camera behind and above (drag the screen to swing it around you, or higher and lower)
+    tmp.cf.copy(st.fwd).applyAxisAngle(n, drag.yaw);
+    const ca = 0.5 + drag.pitch;
+    tmp.camT.copy(st.p).addScaledVector(n, Math.sin(ca) * 10.8 + st.hop * 0.3).addScaledVector(tmp.cf, -Math.cos(ca) * 10.8);
     st.camPos.lerp(tmp.camT, Math.min(1, dt * 4));
     camera.position.copy(st.camPos);
     camera.up.lerp(n, Math.min(1, dt * 5)).normalize();
-    tmp.look.copy(st.p).addScaledVector(n, 1.6).addScaledVector(st.fwd, 3);
+    tmp.look.copy(st.p).addScaledVector(n, 1.6).addScaledVector(tmp.cf, 3);
     camera.lookAt(tmp.look);
     // pick things up
     for (const it of items) if (!st.got.has(it.id) && it.p.distanceToSquared(st.p) < 2.6) { st.got.add(it.id); ev.onCollect(it.id); }

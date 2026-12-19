@@ -7,6 +7,7 @@ import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
 import { addOnce, addStars, useProgress } from '../store/progress';
 import { toast, Sticker, VioletFace } from '../ui';
+import { useGameLock } from '../utils/fullscreen';
 
 const LabScene = lazy(() => import('../three/LabScene'));
 const MAX = 6;
@@ -18,6 +19,7 @@ type Result =
   | { kind: 'fizzle'; hint: string };
 
 export default function Lab() {
+  useGameLock(); // the game fills the screen: nothing to scroll or zoom while playing
   const p = useProgress();
   const [mounted, setMounted] = useState(false);
   const [mix, setMix] = useState<string[]>([]);
@@ -95,7 +97,7 @@ export default function Lab() {
   const found = p.reactions.length;
   return (
     <>
-      <section className="relative h-[100svh] min-h-[600px] w-full overflow-hidden select-none" aria-label="3D Potion Lab game">
+      <section data-game className="relative h-[100svh] min-h-[600px] w-full overflow-hidden select-none" aria-label="3D Potion Lab game">
         {mounted ? (
           <Suspense fallback={<LabLoading />}>
             <div className="absolute inset-0"><LabScene level={mix.length ? Math.min(1, 0.22 + mix.length * 0.14) : 0} color={color} fx={fx} pour={pour} uv={uv} violetHappy={happy} slime={slime} bubbles={bubbles} /></div>

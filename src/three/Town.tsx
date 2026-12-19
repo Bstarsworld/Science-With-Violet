@@ -25,6 +25,7 @@ import { Interior, type RoomId, type InteriorEvents } from './Interior';
 import { Model } from './Furniture';
 import type { RealRocket } from '../data/realRockets';
 import type { LabItem } from '../data/labs';
+import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
 
 export const TR = 26; // town planet radius
 export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go before survival (angle)
@@ -70,7 +71,7 @@ export type FriendHouse = { id: number; nick: string; j: number };
 // ---------------------------------------------------------------- walking on a ball
 type Walker = { n: THREE.Vector3; f: THREE.Vector3; walk: React.MutableRefObject<number>; up: number; vy: number };
 const tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
-const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3(), camMid = new THREE.Vector3();
+const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3(), camMid = new THREE.Vector3(), camF = new THREE.Vector3();
 function step(w: Walker, fwd: number, turn: number, dt: number) {
   if (turn) { tmp.q.setFromAxisAngle(w.n, turn * dt); w.f.applyQuaternion(tmp.q); }
   if (fwd) { w.n.addScaledVector(w.f, (fwd * dt) / TR).normalize(); w.f.addScaledVector(w.n, -w.f.dot(w.n)).normalize(); }
@@ -254,6 +255,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const meG = useRef<THREE.Group>(null), petG = useRef<THREE.Group>(null);
   const happy = useRef(0);
   const camPos = useMemo(() => new THREE.Vector3(), []), want = useMemo(() => new THREE.Vector3(), []), look2 = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => { resetDrag(); }, []);
   const first = useRef(true); const near = useRef<string | null>(null); const lastDome = useRef(0);
   const grav = Math.max(0.15, L.gravity) * 9.8;
   const homeSpots = useMemo(() => lots.map((h) => ({ ...h, p: new THREE.Vector3(...homePoint(h.slot)) })), [lots]);
@@ -295,6 +297,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       if (Math.sin(now * 1.7) > 0.995 && me.up <= 0.001 && grav > 4) input.current.jump = true;
     }
     if (active) { if (k.arrowup || k.w) fwd = 1; if (k.arrowdown || k.s) fwd = -0.6; if (k.arrowleft || k.a) turn = 1; if (k.arrowright || k.d) turn = -1; }
+    // looked around by dragging the screen? walking goes where the camera looks
+    if (active && !filmCam && (fwd || turn) && drag.yaw) { me.f.applyAxisAngle(me.n, drag.yaw); drag.yaw = 0; }
     const speed = 5 * (riding ? riding.speed : 1);
     step(me, fwd * speed, turn * 2.5, dt);
     if (wind) { tmp.a.set(1, 0, 0).addScaledVector(me.n, -me.n.x).normalize(); me.n.addScaledVector(tmp.a, (Math.sin(now * 0.7) * 0.5 + 0.6) * 1.2 * dt / TR).normalize(); }
@@ -336,8 +340,10 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     ev.onTick({ riding: !!riding, moving: Math.abs(fwd) > 0.1, dt });
     if (online) sendMove([me.n.x * TR, me.n.y * TR, me.n.z * TR, me.f.x, me.f.y, me.f.z, me.up, me.walk.current > 0.5 ? 1 : 0]);
     // camera behind and above
-    want.copy(me.n).multiplyScalar(TR + 6.5 + me.up * 0.5).addScaledVector(me.f, -9.5);
-    look2.copy(me.n).multiplyScalar(TR + 1.4 + me.up).addScaledVector(me.f, 2);
+    // behind and above you; drag the screen to swing the camera around, or higher and lower
+    camF.copy(me.f).applyAxisAngle(me.n, drag.yaw); const ca = 0.6 + drag.pitch;
+    want.copy(me.n).multiplyScalar(TR + Math.sin(ca) * 11.5 + me.up * 0.5).addScaledVector(camF, -Math.cos(ca) * 11.5);
+    look2.copy(me.n).multiplyScalar(TR + 1.4 + me.up).addScaledVector(camF, 2);
     if (DEV_VIEW) { const base = TR + me.up; want.copy(me.n).multiplyScalar(base + DEV_VIEW).addScaledVector(me.f, -DEV_VIEW * 0.9); look2.copy(me.n).multiplyScalar(base).addScaledVector(me.f, DEV_VIEW * 0.5); }
     else if (filmCam) {
       tmp.b.crossVectors(me.n, me.f).normalize(); const base = TR + me.up;

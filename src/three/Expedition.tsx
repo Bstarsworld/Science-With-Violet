@@ -16,6 +16,7 @@ import { EXPEDITIONS, MISSION, MISSION_R as R, ROCKET_SPOT, missionSpots, move a
 import type { Look } from '../store/progress';
 import type { RocketSpec } from '../data/galaxy';
 import type { Mods } from '../data/rocketParts';
+import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
 
 export type ExpInput = { x: number; y: number; keys: Record<string, boolean> };
 export type ExpTick = { near: number | null; atRocket: boolean; crewHome: number; crew: number; dist: number };
@@ -174,6 +175,8 @@ const Me: React.FC<{ w: Walker; look: Look; input: React.MutableRefObject<ExpInp
   const { camera } = useThree();
   const camPos = useMemo(() => new THREE.Vector3(), []), camLook = useMemo(() => new THREE.Vector3(), []), want = useMemo(() => new THREE.Vector3(), []);
   const first = useRef(true);
+  const camF = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => { resetDrag(); }, []);
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05), k = input.current.keys;
     let fwd = active ? input.current.y : 0, turn = active ? -input.current.x : 0;
@@ -181,12 +184,14 @@ const Me: React.FC<{ w: Walker; look: Look; input: React.MutableRefObject<ExpInp
       if (k.arrowup || k.w) fwd = 1; if (k.arrowdown || k.s) fwd = -0.6;
       if (k.arrowleft || k.a) turn = 1; if (k.arrowright || k.d) turn = -1;
     }
+    if (active && (fwd || turn) && drag.yaw) { w.f.applyAxisAngle(w.n, drag.yaw); drag.yaw = 0; } // walk where the camera looks
     stepWalker(w, fwd * 5.5, turn * 2.6, dt);
     if (g.current) place(g.current, w);
     if (online) sendMove([w.n.x * R, w.n.y * R, w.n.z * R, w.f.x, w.f.y, w.f.z, 0, w.walk.current > 0.5 ? 1 : 0]);
     // the camera floats behind you and a bit above
-    want.copy(w.n).multiplyScalar(R + 6.4).addScaledVector(w.f, -9.5);
-    camLook.copy(w.n).multiplyScalar(R + 1.2).addScaledVector(w.f, 2);
+    camF.copy(w.f).applyAxisAngle(w.n, drag.yaw); const ca = 0.59 + drag.pitch; // drag the screen to swing it around you
+    want.copy(w.n).multiplyScalar(R + Math.sin(ca) * 11.5).addScaledVector(camF, -Math.cos(ca) * 11.5);
+    camLook.copy(w.n).multiplyScalar(R + 1.2).addScaledVector(camF, 2);
     if (first.current) { camPos.copy(want); first.current = false; } else camPos.lerp(want, 1 - Math.exp(-dt * 5));
     camera.position.copy(camPos); camera.up.copy(w.n); camera.lookAt(camLook);
   });

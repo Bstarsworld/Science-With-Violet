@@ -12,6 +12,10 @@ export default defineConfig(({ isSsrBuild }) => {
       },
     },
     build: {
+      // old browsers too: smart-TV browsers (Chromium 69+ on 2019-2021 TVs), older iPads and cheap tablets.
+      // (the 3D needs WebGL 2: Chrome 56+, Safari 15+; the rest of the site works further back)
+      target: isSsrBuild ? 'node20' : ['es2017', 'chrome69', 'safari13', 'firefox68', 'edge79'],
+      cssTarget: ['chrome69', 'safari13', 'firefox68'],
       // the manifest lets the prerender step add <link rel="modulepreload"> for each page's 3D files,
       // so the browser downloads them alongside the page instead of after it
       manifest: !isSsrBuild,

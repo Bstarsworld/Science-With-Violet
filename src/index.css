@@ -25,7 +25,14 @@ body {
 }
 /* full-screen game mode: the page can't scroll, so a swipe can't pull you out of the game (iPad) */
 html.game-full, html.game-full body { overflow: hidden; overscroll-behavior: none; height: 100%; }
-html.game-full body { position: fixed; inset: 0; width: 100%; }
+html.game-full body { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; }
+/* game screen lock (see utils/fullscreen.ts): the game fills the window, nothing to scroll to, no pinch or double-tap
+   zoom; the 3D picture keeps every touch for itself (drag to look around) */
+html.game-lock, html.game-lock body { overflow: hidden; overscroll-behavior: none; height: 100%; touch-action: pan-x pan-y; }
+html.game-lock body { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; }
+html.game-lock #root, html.game-lock main { height: 100%; }
+html.game-lock [data-game] { height: 100% !important; min-height: 0 !important; touch-action: pan-x pan-y; }
+html.game-lock [data-game] canvas { touch-action: none; }
 ::selection { background: #ff5fa2; color: #fff; }
 img { -webkit-user-drag: none; }
 button, a { -webkit-tap-highlight-color: transparent; }

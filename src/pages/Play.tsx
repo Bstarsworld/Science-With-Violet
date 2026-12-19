@@ -16,6 +16,7 @@ import { useLabs } from '../store/labs';
 import { openNpc, MissionsButton, NpcFace } from '../components/Missions';
 import { TalkBar, autoConnect } from '../components/Online';
 import { useMmo, enterWorld, leaveWorld, setLook as sendLook } from '../net/mmo';
+import { useGameLock } from '../utils/fullscreen';
 
 const IslandGame = lazy(() => import('../three/Island'));
 const CreatorStage = lazy(() => import('../three/Island').then((m) => ({ default: m.CreatorStage })));
@@ -27,9 +28,10 @@ export default function Play() {
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<Mode>('creator');
   useEffect(() => { setMounted(true); if (p.look) setMode('game'); }, []);
+  useGameLock(); // the game fills the screen: nothing to scroll or zoom while playing
   return (
     <>
-      <section className="relative h-[100svh] min-h-[620px] w-full overflow-hidden select-none" aria-label="Space Explorers 3D game">
+      <section data-game className="relative h-[100svh] min-h-[620px] w-full overflow-hidden select-none" aria-label="Space Explorers 3D game">
         {!mounted ? <Loading /> : mode === 'creator'
           ? <Creator initial={p.look || { ...DEFAULT_LOOK, name: sillyName() }} onDone={(look) => { setProgress(() => ({ look })); sendLook(); setMode('game'); soundFx.playFanfare?.(); }} />
           : <Game onEdit={() => setMode('creator')} />}

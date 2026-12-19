@@ -16,6 +16,7 @@ import { useMmo, setRaceWith, setMissionWith, isMissionId, type MissionId } from
 import { Expedition } from '../components/Expedition';
 import { modsFor, statsFor, PARTS, type Part } from '../data/rocketParts';
 import type { ChallengeInput } from '../three/Challenges';
+import { useGameLock } from '../utils/fullscreen';
 
 const HangarStage = lazy(() => import('../three/Galaxy').then((m) => ({ default: m.HangarStage })));
 const MeteorDodge = lazy(() => import('../three/Challenges').then((m) => ({ default: m.MeteorDodge })));
@@ -61,10 +62,11 @@ export default function Galaxy() {
   // a friend invited us to their race
   const raceWith = useMmo().raceWith;
   useEffect(() => { if (raceWith) setChallenge('race'); }, [raceWith]);
+  useGameLock(); // the game fills the screen: nothing to scroll or zoom while playing
   const openChallenge = (c: ChallengeId | 'race' | null) => { setChallenge(c); window.history.replaceState(null, '', c ? `#${c}` : window.location.pathname); };
   return (
     <>
-      <section className="relative h-[100svh] min-h-[600px] w-full overflow-hidden select-none" aria-label="Violet's Milky Way">
+      <section data-game className="relative h-[100svh] min-h-[600px] w-full overflow-hidden select-none" aria-label="Violet's Milky Way">
         {!mounted ? <Loading text="Warming up the rockets…" /> : mission
           ? <Expedition key={mission === 'with' ? `with-${missionWith}` : mission} id={mission === 'with' ? null : mission} withId={mission === 'with' ? missionWith : null} onExit={() => openMission(null)} />
           : challenge
