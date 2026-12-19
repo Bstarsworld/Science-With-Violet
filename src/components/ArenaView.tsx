@@ -3,8 +3,8 @@
 // and the big games once everyone in the lobby taps Ready. Each kid's browser runs its own robot.
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useProgress, wallet } from '../store/progress';
-import { useBots, setBots, myBot, buyPart, editBot, newBay, matchDone } from '../store/bots';
-import { BOT_COLORS, BOT_NAMES, BAY_PRICE, MODES, MODE_IDS, ARENA_FACTS, partsFor, botStats, botCode, fromCode, decode, encode, F, type BotBuild, type Mode, type PartSlot } from '../data/bots';
+import { useBots, getBots, setBots, myBot, buyPart, editBot, newBay, matchDone } from '../store/bots';
+import { BOT_COLORS, BOT_NAMES, BAY_PRICE, MODES, MODE_IDS, ARENA_FACTS, partsFor, botPart, botStats, STARTER, botCode, fromCode, decode, encode, F, type BotBuild, type Mode, type PartSlot } from '../data/bots';
 import { useMmo, remotes, move } from '../net/mmo';
 import { TalkBar } from './Online';
 import { Joystick, HoldButton } from './Joystick';
@@ -18,16 +18,29 @@ const BotPreview = lazy(() => import('../three/Arena').then((m) => ({ default: m
 type Screen = 'home' | 'garage' | 'lobby' | 'match' | 'end';
 const SLOT_TABS: { id: PartSlot; name: string }[] = [{ id: 'chassis', name: '🤖 Body' }, { id: 'weapon', name: '🥊 Weapon' }, { id: 'armor', name: '🛡️ Armor' }, { id: 'wheels', name: '⚫ Wheels' }, { id: 'top', name: '🌀 Spin top' }];
 
+const pick = <T,>(l: T[], i: number) => l[i % l.length];
+// robot bots grow with you: a brand-new builder meets robots made of the free starter parts (driven gently),
+// and each win lets them use better parts, up to full strength after 8 wins. A bot never gets a part that costs
+// more than both the one you have in that slot and what your wins allow.
+function robotBot(i: number, team: number, mine: BotBuild, skill: number): ArenaPlayer {
+  const part = (slot: PartSlot, k: number) => {
+    const cap = Math.max(botPart(mine[slot]).price, Math.round(skill * 140));
+    return pick(partsFor(slot).filter((p) => p.price <= cap), k).id;
+  };
+  return {
+    key: `bot${i}`, kind: 'bot', nick: pick(BOT_NAMES, i * 5 + 3), team, skill,
+    build: { name: 0, chassis: part('chassis', i + 1), weapon: part('weapon', i * 2 + 1), armor: part('armor', i), wheels: part('wheels', i + 2), top: part('top', i + 1), color: (i * 3 + 1) % 10 },
+  };
+}
 function soloPlayers(mode: Mode, mine: BotBuild): ArenaPlayer[] {
-  const pick = <T,>(l: T[], i: number) => l[i % l.length];
-  const bot = (i: number, team: number): ArenaPlayer => ({
-    key: `bot${i}`, kind: 'bot', nick: pick(BOT_NAMES, i * 5 + 3), team,
-    build: { name: 0, chassis: pick(partsFor('chassis'), i + 1).id, weapon: pick(partsFor('weapon'), i * 2 + 1).id, armor: pick(partsFor('armor'), i).id, wheels: pick(partsFor('wheels'), i + 2).id, top: pick(partsFor('top'), i + 1).id, color: (i * 3 + 1) % 10 },
-  });
+  const skill = Math.min(1, getBots().wins / 8);
   const out: ArenaPlayer[] = [{ key: 'me', kind: 'me', nick: 'You', build: mine, team: 0 }];
-  for (let i = 0; i < mode.bots; i++) out.push(bot(i, mode.teams ? (i < mode.mates ? 0 : 1) : 0));
+  for (let i = 0; i < mode.bots; i++) out.push(robotBot(i, mode.teams ? (i < mode.mates ? 0 : 1) : 0, mine, skill));
   return out;
 }
+// Tag Team with fewer than 4 kids online: robot bots fill the empty seats. Every kid's tablet runs its own copy of
+// them, built the same way on every screen (starter parts, medium skill), so they look and fight the same for everyone.
+const COOP_SKILL = 0.35;
 
 export const ArenaView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const mmo = useMmo();
@@ -99,7 +112,9 @@ export const ArenaView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     if (!foundAt) {
       if (lobby.busy) return;
       const q = lobby.queued; let take: typeof q = [];
-      if (mode.fixed) { if (q.length >= mode.need) take = q.slice(0, mode.need); }
+      // Tag Team: 4 kids, or 2-3 kids who all tap Ready team up and robot bots fill the other seats
+      const coop = mode.id === 'tag' && q.length >= 2 && q.length < mode.need && q.every((x) => x.ready);
+      if (mode.fixed) { if (q.length >= mode.need) take = q.slice(0, mode.need); else if (coop) take = q; }
       else if (q.length >= mode.need && q.every((x) => x.ready)) take = q;
       if (!take.some((x) => x.me)) return;
       found.current = take; setFoundAt(performance.now() + 1600); soundFx.playChime?.(1.4); return; // everyone keeps saying 'waiting' for a moment, so all screens agree
@@ -111,7 +126,10 @@ export const ArenaView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     if (others.some((x) => st(x.id) !== 0 && st(x.id) !== 1)) { cancel(); return; } // someone left
     if (performance.now() < foundAt && !others.some((x) => st(x.id) === 1)) return;
     setFoundAt(null); found.current = null;
-    const list: ArenaPlayer[] = take.map((x, i) => ({ key: x.me ? 'me' : `r${x.id}`, kind: x.me ? 'me' : 'remote', id: x.id, nick: x.me ? 'You' : x.nick, build: x.me ? myBot() : fromCode(x.robot), team: mode.teams ? i % 2 : 0 }));
+    const fill = mode.fixed ? Math.max(0, mode.need - take.length) : 0; // empty seats get robot bots (Tag Team only)
+    const team = (i: number) => (!mode.teams ? 0 : fill && take.length === 2 ? 0 : i % 2); // 2 kids play on the same team
+    const list: ArenaPlayer[] = take.map((x, i) => ({ key: x.me ? 'me' : `r${x.id}`, kind: x.me ? 'me' : 'remote', id: x.id, nick: x.me ? 'You' : x.nick, build: x.me ? myBot() : fromCode(x.robot), team: team(i) }));
+    for (let j = 0; j < fill; j++) list.push(robotBot(j, 1, STARTER, COOP_SKILL));
     setReady(false); start(mode, list, true);
   }, [lobby, online, screen, mode, foundAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -184,11 +202,11 @@ export const ArenaView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                   {lobby.busy && <p className="mt-2 rounded-xl bg-sun/20 p-2 text-sm">⚔️ A match is going on right now. You’re next in line!</p>}
                   <div className="mt-3 grid gap-1.5">{lobby.queued.map((q, i) => (
                     <div key={q.id} className="rounded-xl bg-white/10 px-3 py-2 flex items-center gap-2 text-sm">
-                      <span className="text-lg">{mode.teams ? (i % 2 ? '🔴' : '🔵') : '🤖'}</span><b className="flex-1 truncate">{q.nick}</b>
-                      {!mode.fixed && <span>{q.ready ? '✅ Ready' : '⏳ Getting ready'}</span>}
+                      <span className="text-lg">{mode.teams ? (i % 2 && !(mode.id === 'tag' && lobby.queued.length < 4) ? '🔴' : '🔵') : '🤖'}</span><b className="flex-1 truncate">{q.nick}</b>
+                      {(!mode.fixed || mode.id === 'tag') && <span>{q.ready ? '✅ Ready' : '⏳ Getting ready'}</span>}
                     </div>))}</div>
-                  <p className="mt-2 text-xs text-white/70">{mode.fixed ? `Starts as soon as ${mode.need} players are here (${lobby.queued.length}/${mode.need}).` : `Starts when at least ${mode.need} players are here and everyone taps Ready.`} Tip: invite your friends to the Moon from the 🌍 Online menu!</p>
-                  {!mode.fixed && <button className={`btn mt-3 w-full ${ready ? 'btn-white' : 'btn-sun'}`} onClick={() => setReady((r) => !r)}>{ready ? '✋ Not ready yet' : '✅ I’m ready!'}</button>}
+                  <p className="mt-2 text-xs text-white/70">{mode.id === 'tag' ? `Starts as soon as 4 players are here (${lobby.queued.length}/4). Only 2 or 3 of you? Everyone tap Ready and you team up against robot bots!` : mode.fixed ? `Starts as soon as ${mode.need} players are here (${lobby.queued.length}/${mode.need}).` : `Starts when at least ${mode.need} players are here and everyone taps Ready.`} Tip: invite your friends to the Moon from the 🌍 Online menu!</p>
+                  {(!mode.fixed || mode.id === 'tag') && <button className={`btn mt-3 w-full ${ready ? 'btn-white' : 'btn-sun'}`} onClick={() => setReady((r) => !r)}>{ready ? '✋ Not ready yet' : '✅ I’m ready!'}</button>}
                   <button className="btn btn-white mt-2 w-full" onClick={() => playSolo(mode)}>🤖 Play with robot bots instead</button>
                 </div>
                 <TalkBar className="mt-3" />

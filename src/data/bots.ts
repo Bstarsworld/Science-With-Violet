@@ -80,7 +80,8 @@ export const PRIZE = { solo: { win: 20, play: 5 }, online: { win: 30, play: 10 }
 // ---------------- what goes over the wire (the game server just passes along 7 numbers; the town uses 8, so they never mix)
 // [ code, x, z, heading(+7·hop), hp, flags + 16·points + 500·team, robot ]
 //   code = 700 + mode·10 + stage   (stage 0 = in the lobby, 1 = playing, 2 = in the arena menus, not waiting)
-export const F = { attack: 1, carry: 2, ready: 4, out: 8 } as const;
+// ready is only sent in the lobby (stage 0); after a match (stage 2) the same bit means "I won", so every screen agrees
+export const F = { attack: 1, carry: 2, ready: 4, out: 8, won: 4 } as const;
 export const encode = (mode: number, stage: number, x: number, z: number, h: number, hop: number, hp: number, flags: number, pts: number, team: number, robot: number) =>
   [700 + mode * 10 + stage, x, z, h + 7 * Math.round(Math.max(0, Math.min(100, hop * 4))), Math.max(0, Math.round(hp)), flags + 16 * Math.min(30, pts) + 500 * team, robot];
 export function decode(d: number[]) {

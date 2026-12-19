@@ -354,7 +354,7 @@ const Game: React.FC<{ onEdit: () => void }> = ({ onEdit }) => {
       {touch ? (
         <>
           <Joystick input={input} />
-          <button aria-label="Jump" className="absolute right-6 bottom-8 w-20 h-20 rounded-full bg-sun text-grape font-display text-lg shadow-[0_6px_0_#c98a00] active:translate-y-1" onPointerDown={() => { input.current.jump = true; }}>Jump</button>
+          <button data-hold aria-label="Jump" className="absolute right-6 bottom-8 w-20 h-20 rounded-full bg-sun text-grape font-display text-lg shadow-[0_6px_0_#c98a00] active:translate-y-1 touch-none select-none" onPointerDown={() => { input.current.jump = true; }}>Jump</button>
         </>
       ) : (
         <div className="absolute left-5 bottom-5 text-white/70 text-sm bg-black/30 backdrop-blur rounded-xl px-3 py-2 pointer-events-none"><b className="text-white">W A S D</b> or <b className="text-white">arrows</b> to walk · <b className="text-white">Space</b> to jump</div>
@@ -412,7 +412,7 @@ const Joystick: React.FC<{ input: React.MutableRefObject<Input> }> = ({ input })
   };
   const end = () => { id.current = null; input.current.x = 0; input.current.y = 0; if (knob.current) knob.current.style.transform = ''; };
   return (
-    <div ref={base} className="absolute left-6 bottom-8 w-32 h-32 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none"
+    <div ref={base} data-hold className="absolute left-6 bottom-8 w-32 h-32 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none"
       onPointerDown={(e) => { id.current = e.pointerId; (e.target as HTMLElement).setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       <div ref={knob} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 w-16 h-16 rounded-full bg-white shadow-[0_5px_0_#b9a3ff] transition-transform duration-75" />
     </div>

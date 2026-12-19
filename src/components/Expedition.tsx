@@ -210,7 +210,7 @@ const Joystick: React.FC<{ input: React.MutableRefObject<ExpInput> }> = ({ input
   };
   const end = () => { pid.current = null; input.current.x = 0; input.current.y = 0; if (knob.current) knob.current.style.transform = ''; };
   return (
-    <div ref={base} className="absolute z-10 left-6 bottom-24 w-32 h-32 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none"
+    <div ref={base} data-hold className="absolute z-10 left-6 bottom-24 w-32 h-32 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none"
       onPointerDown={(e) => { pid.current = e.pointerId; (e.target as HTMLElement).setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       <div ref={knob} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 w-16 h-16 rounded-full bg-white shadow-[0_5px_0_#b9a3ff] transition-transform duration-75" />
     </div>

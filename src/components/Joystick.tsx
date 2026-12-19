@@ -12,7 +12,7 @@ export const Joystick: React.FC<{ input: React.MutableRefObject<{ x: number; y: 
   };
   const end = () => { pid.current = null; input.current.x = 0; input.current.y = 0; if (knob.current) knob.current.style.transform = ''; };
   return (
-    <div ref={base} className={`absolute z-20 w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none select-none ${className}`}
+    <div ref={base} data-hold className={`absolute z-20 w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-white/20 backdrop-blur border-4 border-white/40 touch-none select-none ${className}`}
       onPointerDown={(e) => { pid.current = e.pointerId; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end} aria-label="Joystick">
       <div ref={knob} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 w-16 h-16 rounded-full bg-white shadow-[0_5px_0_#b9a3ff] transition-transform duration-75 pointer-events-none" />
     </div>
@@ -21,7 +21,7 @@ export const Joystick: React.FC<{ input: React.MutableRefObject<{ x: number; y: 
 
 /** a round button you hold down (fire, boost, jump) */
 export const HoldButton: React.FC<{ label: string; emoji: string; onHold: (on: boolean) => void; color?: string; className?: string }> = ({ label, emoji, onHold, color = 'bg-candy', className = '' }) => (
-  <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full ${color} text-white font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] active:translate-y-1 active:shadow-none touch-none select-none grid place-items-center ${className}`}
+  <button data-hold className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full ${color} text-white font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] active:translate-y-1 active:shadow-none touch-none select-none grid place-items-center ${className}`}
     onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); onHold(true); }} onPointerUp={() => onHold(false)} onPointerCancel={() => onHold(false)} onPointerLeave={() => onHold(false)} onContextMenu={(e) => e.preventDefault()} aria-label={label}>
     <span><span className="block text-2xl leading-none">{emoji}</span>{label}</span>
   </button>

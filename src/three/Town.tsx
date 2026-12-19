@@ -70,7 +70,7 @@ export type FriendHouse = { id: number; nick: string; j: number };
 // ---------------------------------------------------------------- walking on a ball
 type Walker = { n: THREE.Vector3; f: THREE.Vector3; walk: React.MutableRefObject<number>; up: number; vy: number };
 const tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
-const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3();
+const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3(), camMid = new THREE.Vector3();
 function step(w: Walker, fwd: number, turn: number, dt: number) {
   if (turn) { tmp.q.setFromAxisAngle(w.n, turn * dt); w.f.applyQuaternion(tmp.q); }
   if (fwd) { w.n.addScaledVector(w.f, (fwd * dt) / TR).normalize(); w.f.addScaledVector(w.n, -w.f.dot(w.n)).normalize(); }
@@ -263,12 +263,13 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const parkedV = useMemo(() => (parked ? new THREE.Vector3(...parked).normalize() : null), [parked]);
   const insideRef = useRef(inside); insideRef.current = inside;
   const lastDoor = useRef(-9);
-  // coming back out of a shop: stand just outside its door, facing the town square
+  // coming back out of a shop: a few steps out from its door (past where "Go in" shows), facing the town square,
+  // so pushing up walks away from the shop
   const prevInside = useRef<RoomId | null>(null);
   useEffect(() => {
     const was = prevInside.current; prevInside.current = inside;
     if (was && !inside) {
-      const b = BUILDINGS.find((x) => x.id === was)!; const n = doorPoint(b.az, 1.4);
+      const b = BUILDINGS.find((x) => x.id === was)!; const n = doorPoint(b.az, 2.6);
       me.n.copy(n); me.f.set(0, 1, 0).addScaledVector(n, -n.y).normalize(); me.up = 0; me.vy = 0;
       buddy.n.copy(n); first.current = true;
     }
@@ -348,9 +349,13 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     }
     // keep the camera out of the buildings: slide it in toward the player until it's in the open
     camP0.copy(me.n).multiplyScalar(TR + 1.2 + me.up);
+    // (also when a building stands between the camera and you: from behind a shop, walking away from the camera
+    // looked like walking back into the shop)
     for (let i = 0; i < 6; i++) {
       camTmp.copy(want).normalize(); const h = want.length() - TR;
-      const hit = h < 5.4 && (bpts.some((b) => b.id !== 'npc' && camTmp.distanceTo(camTmp2.copy(b.p).normalize()) * TR < 3.4) || homeSpots.some((x) => x.own && camTmp.distanceTo(camTmp2.copy(x.p).normalize()) * TR < 2.8));
+      camMid.copy(camTmp).add(me.n).normalize();
+      const by = (p: THREE.Vector3, r: number) => { camTmp2.copy(p).normalize(); return (h < 5.4 && camTmp.distanceTo(camTmp2) * TR < r) || (h < 9 && camMid.distanceTo(camTmp2) * TR < r); };
+      const hit = bpts.some((b) => b.id !== 'npc' && by(b.p, 3.4)) || homeSpots.some((x) => x.own && by(x.p, 2.8));
       if (!hit) break; want.lerp(camP0, 0.3);
     }
     if (first.current) { camPos.copy(want); first.current = false; } else camPos.lerp(want, 1 - Math.exp(-dt * 5));

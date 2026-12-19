@@ -11,7 +11,8 @@ import { Label } from './Label';
 import { BOT_COLORS, botStats, botCode, encode, decode, F, MODE_IDS, MATCH_SECS, type BotBuild, type Mode } from '../data/bots';
 import { remotes, move as sendMove } from '../net/mmo';
 
-export type ArenaPlayer = { key: string; kind: 'me' | 'bot' | 'remote'; id?: number; nick: string; build: BotBuild; team: number };
+/** skill (robot bots only): 0 = gentle, for a brand-new builder; 1 = full strength (see soloPlayers in ArenaView) */
+export type ArenaPlayer = { key: string; kind: 'me' | 'bot' | 'remote'; id?: number; nick: string; build: BotBuild; team: number; skill?: number };
 export type ArenaInput = { x: number; y: number; attack: boolean; boost: boolean; keys: Record<string, boolean> };
 export type ArenaHud = { ents: { key: string; nick: string; team: number; hp: number; max: number; out: boolean; pts: number; carry: boolean; me: boolean; color: string }[]; charge: number; left: number; teamPts: [number, number] };
 export type ArenaEnd = { won: boolean; title: string; kos: number; caps: number };
@@ -188,6 +189,8 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
   const spk = useRef(0);
   const ended = useRef(false), lastHud = useRef(0), lastSend = useRef(0), cam = useRef(new THREE.Vector3(0, 14, 22));
   const remoteOut = useRef(new Set<string>());
+  // how this match ended on my screen, and the first other player whose screen says they won
+  const result = useRef<{ won: boolean; title: string } | null>(null), told = useRef<Ent | null>(null);
 
   const burst = (x: number, y: number, z: number, n = 6) => { for (let k = 0; k < n; k++) { const s = sp[spk.current++ % sp.length]; Object.assign(s, { x, y, z, vx: (Math.random() - 0.5) * 8, vy: 2 + Math.random() * 5, vz: (Math.random() - 0.5) * 8, life: 0.6 }); } };
   const enemy = (a: Ent, b: Ent) => a !== b && (!mode.teams || a.team !== b.team);
@@ -200,7 +203,18 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
     for (const e of ents) {
       if (e.kind !== 'remote') continue;
       const r = remotes.get(e.id!), d = r?.d ? decode(r.d) : null;
-      if (!d || d.mode !== mi || d.stage !== 1) { if (now - e.seen > 4000 && !e.out) { e.out = true; } continue; }
+      // their match is over: they say whether they won (or were knocked out), so a winner who stops sending moves
+      // isn't taken for a robot that dropped out (that made both kids' screens say 'You win!')
+      if (d && d.mode === mi && d.stage === 2 && d.flags & (F.won | F.out)) {
+        e.seen = now; if (d.flags & F.out) e.out = true;
+        if (d.flags & F.won && !told.current) {
+          told.current = e;
+          const r = result.current; // both screens said 'I won' at the same moment: the lower player number wins, on both
+          if (r?.won && enemy(e, me) && (e.id ?? 0) < (me.id ?? 0)) result.current = { won: false, title: mode.teams ? `${e.team ? 'Red' : 'Blue'} team wins!` : `${e.nick} wins!` };
+        }
+        continue;
+      }
+      if (!d || d.mode !== mi || d.stage !== 1) { if (now - e.seen > 6000 && !e.out) { e.out = true; } continue; }
       e.seen = now; const k = Math.min(1, dt * 12);
       if (me.attack && !me.out && mode.id !== 'spin' && enemy(me, e)) { const dx = e.x - me.x, dz = e.z - me.z, dd = Math.hypot(dx, dz); if (dd < me.st.reach + BODY && Math.abs(wrap(Math.atan2(dx, dz) - me.h)) < 1.15) { e.hitBy = { key: me.key, at: now }; if (Math.random() < dt * 14) burst(me.x + Math.sin(me.h) * 1.4, 0.7, me.z + Math.cos(me.h) * 1.4, 2); } }
       if (mode.id === 'spin' && Math.hypot(e.x - me.x, e.z - me.z) < BODY * 2.2) e.hitBy = { key: me.key, at: now };
@@ -221,7 +235,7 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
         atk = input.current.attack || !!k[' '] || !!k.j; boost = input.current.boost || !!k.shift;
       } else { // a robot bot thinks a few times a second
         if (now > e.think) {
-          e.think = now + 200 + Math.random() * 150;
+          e.think = now + 200 + Math.random() * 150 + (1 - (e.skill ?? 1)) * 250; // gentle bots react slower
           let tx = 0, tz = 0, fight: Ent | null = null;
           const foes = ents.filter((o) => enemy(e, o) && alive(o)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
           if (mode.id === 'ctf') {
@@ -246,7 +260,7 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
       if (mode.id === 'spin') { // spin tops: slide around the bowl
         const steer = 9 / e.st.topWeight;
         e.kx += (Math.sin(e.h) * thr) * steer * dt; e.kz += (Math.cos(e.h) * thr) * steer * dt; e.h += turn * 3 * dt;
-        if (atk && e.charge >= 35 && live) { e.charge -= 35; e.kx += Math.sin(e.h) * 9; e.kz += Math.cos(e.h) * 9; }
+        if (atk && e.charge >= 35 && live) { const dash = 9 * (e.kind === 'bot' ? 0.6 + 0.4 * (e.skill ?? 1) : 1); e.charge -= 35; e.kx += Math.sin(e.h) * dash; e.kz += Math.cos(e.h) * dash; }
         e.kx += -e.x * 0.55 * dt; e.kz += -e.z * 0.55 * dt; // the bowl slopes to the middle
         e.kx *= Math.exp(-0.5 * dt); e.kz *= Math.exp(-0.5 * dt);
         e.x += e.kx * dt; e.z += e.kz * dt;
@@ -259,7 +273,7 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
           else if (!inGap) { const nx = e.x / r, nz = e.z / r, vn = e.kx * nx + e.kz * nz; if (vn > 0) { e.kx -= 1.6 * vn * nx; e.kz -= 1.6 * vn * nz; } e.x = nx * (BOWL - 0.6); e.z = nz * (BOWL - 0.6); }
         }
       } else { // robots: drive like a little tank
-        const top = e.st.speed * (boost ? 1.6 : 1) * (e.kind === 'bot' ? 0.85 : 1);
+        const top = e.st.speed * (boost ? 1.6 : 1) * (e.kind === 'bot' ? 0.65 + 0.2 * (e.skill ?? 1) : 1);
         e.spd += (thr * top - e.spd) * Math.min(1, dt * 4 / e.st.weight);
         if (e.hop <= 0) e.h += turn * e.st.turn * dt;
         e.kx *= Math.exp(-3 * dt); e.kz *= Math.exp(-3 * dt);
@@ -274,7 +288,7 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
         const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz);
         if (d > o.st.reach + BODY || d < 0.01) continue;
         if (Math.abs(wrap(Math.atan2(dx, dz) - o.h)) > 1.15) continue;
-        e.hp -= o.st.power * dt; e.hitBy = { key: o.key, at: now };
+        e.hp -= o.st.power * (o.kind === 'bot' ? 0.5 + 0.5 * (o.skill ?? 1) : 1) * dt; e.hitBy = { key: o.key, at: now };
         const push = (o.build.weapon === 'w-hammer' ? 2 : 5) * dt * 6 / e.st.weight; e.kx += (dx / d) * push; e.kz += (dz / d) * push;
         if ((o.build.weapon === 'w-flipper' || o.build.weapon === 'w-drum') && e.hop <= 0 && Math.random() < dt * 3) { e.vy = (o.build.weapon === 'w-flipper' ? 5 : 3.6) / Math.sqrt(e.st.weight); e.hop = 0.01; if (e.kind === 'me') ev.onSay('Flipped! Moon gravity is weak, so you float down slowly.', '🌙'); }
         if (Math.random() < dt * 14) burst(o.x + Math.sin(o.h) * 1.4, 0.7, o.z + Math.cos(o.h) * 1.4, 2);
@@ -337,7 +351,7 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
     // ---- tell the others where I am
     if (online && now - lastSend.current > 100) {
       lastSend.current = now;
-      const fl = (me.attack ? F.attack : 0) | (me.carry ? F.carry : 0) | (me.out ? F.out : 0);
+      const fl = (me.attack ? F.attack : 0) | (me.carry ? F.carry : 0) | (me.out ? F.out : 0) | (ended.current && result.current?.won ? F.won : 0);
       sendMove(encode(mi, ended.current ? 2 : 1, me.x, me.z, wrap(me.h), me.hop, me.hp, fl, Math.floor(me.pts), me.team, botCode(me.build)));
     }
     // ---- scores and the end of the match
@@ -349,7 +363,9 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
     if (live && !ended.current) {
       let winner: Ent[] | null = null, title = '';
       const sideOf = (e: Ent) => (mode.teams ? `t${e.team}` : e.key);
-      if (!mode.respawn) {
+      const t = told.current;
+      if (t) winner = mode.teams ? ents.filter((e) => e.team === t.team) : [t]; // another screen already called it
+      else if (!mode.respawn) {
         const sides = new Set(ents.filter((e) => !e.out && e.hp > 0).map(sideOf));
         if (sides.size <= 1) { const s = [...sides][0]; winner = ents.filter((e) => sideOf(e) === s); }
       } else if (mode.id === 'koth') { const top = ents.find((e) => e.pts >= mode.goal); if (top) winner = [top]; }
@@ -364,7 +380,8 @@ const Match: React.FC<{ mode: Mode; players: ArenaPlayer[]; input: React.Mutable
         ended.current = true;
         const won = winner.includes(me);
         title += winner.length ? (won ? (mode.teams ? 'Your team wins!' : 'You win!') : mode.teams ? `${winner[0].team ? 'Red' : 'Blue'} team wins!` : `${winner[0].nick} wins!`) : 'It’s a tie!';
-        setTimeout(() => ev.onEnd({ won, title, kos: me.kos, caps: me.caps }), 1600);
+        result.current = { won, title };
+        setTimeout(() => { const r = result.current!; ev.onEnd({ won: r.won, title: r.title, kos: me.kos, caps: me.caps }); }, 1600);
       }
     }
   });

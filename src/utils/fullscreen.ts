@@ -31,6 +31,22 @@ export function setFull(on: boolean) {
   emit();
 }
 
+// iPad Safari leaves full screen on any swipe the page doesn't keep for itself, so steering with the joystick or
+// holding Boost/Jump near the bottom kept throwing kids out. While the game is full screen, the page keeps every
+// touch drag (except inside a scrolling list or window), and the joystick and hold buttons keep their touches.
+const scrolls = (t: EventTarget | null) => {
+  for (let el = t instanceof Element ? t : null; el && el !== document.body; el = el.parentElement) {
+    if (el.closest('[data-hold]')) return false;
+    const s = getComputedStyle(el);
+    if (/(auto|scroll)/.test(s.overflowY + s.overflowX) && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) return true;
+  }
+  return false;
+};
+if (typeof document !== 'undefined') {
+  document.addEventListener('touchmove', (e) => { if (isFull() && e.cancelable && !scrolls(e.target)) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchstart', (e) => { if (isFull() && e.cancelable && e.target instanceof Element && e.target.closest('[data-hold]')) e.preventDefault(); }, { passive: false });
+}
+
 // pressing Esc (or the browser's own exit) also leaves game full-screen mode
 if (typeof document !== 'undefined') {
   const onChange = () => { if (!realFull() && asked) { asked = false; document.documentElement.classList.remove('game-full'); emit(); } };
