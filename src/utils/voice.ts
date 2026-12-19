@@ -123,3 +123,46 @@ export function say(id: string, opts: { polite?: boolean; delay?: number } = {})
   if (opts.delay) setTimeout(() => { void playTake(pick); }, opts.delay); else void playTake(pick);
   return true;
 }
+
+// ---- a list of clips played one after another (Violet reading the words on screen)
+let queueId = 0;
+const urlBufs = new Map<string, Promise<AudioBuffer | null>>();
+function loadUrl(url: string): Promise<AudioBuffer | null> {
+  let p = urlBufs.get(url);
+  if (!p) {
+    const c = getCtx();
+    p = !c ? Promise.resolve(null) : fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('missing'))))
+      .then((data) => new Promise<AudioBuffer | null>((res) => { try { c.decodeAudioData(data, (b) => res(b), () => res(null)); } catch { res(null); } }))
+      .catch(() => null);
+    p.then((b) => { if (!b) urlBufs.delete(url); });
+    urlBufs.set(url, p);
+    if (urlBufs.size > 60) urlBufs.delete(urlBufs.keys().next().value as string);
+  }
+  return p;
+}
+export function stopUrls() { queueId++; current?.stop(); }
+/** play clips in order, with a short breath between sentences; a new call stops the old list */
+export async function playUrls(list: string[]) {
+  const id = ++queueId; current?.stop();
+  const c = getCtx(); if (!c || !out) return;
+  if (c.state !== 'running') c.resume().catch(() => {});
+  list.slice(0, 3).forEach((u) => void loadUrl(u));
+  for (let i = 0; i < list.length; i++) {
+    if (i + 2 < list.length) void loadUrl(list[i + 2]);
+    const buf = await loadUrl(list[i]);
+    if (id !== queueId) return;
+    if (!buf) continue;
+    await new Promise<void>((res) => {
+      try {
+        const src = c.createBufferSource(); src.buffer = buf; src.connect(out!);
+        let done = false;
+        const me = { stop: () => { if (!done) { done = true; try { src.stop(); } catch { /* ignore */ } res(); } }, playing: () => !done };
+        src.onended = () => { done = true; if (current === me) current = null; res(); };
+        current = me; lastAt = performance.now(); duck(); src.start();
+      } catch { res(); }
+    });
+    if (id !== queueId) return;
+    await new Promise((r) => setTimeout(r, 280));
+  }
+  if (id === queueId) unduck();
+}

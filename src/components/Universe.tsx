@@ -6,12 +6,14 @@ import { useProgress, wallet, rankOf } from '../store/progress';
 import { useSpace, getSpace, setSpace, stash, bump, useFuel, useFuelRaw, travelTo, learnFact, bagCount, bagSize, dailyReady, dailyNext, claimDaily, pickPet, wearOutfit } from '../store/space';
 import { BODIES, SATS, ZONES, bodyById, mapPos, N_JUNK, type Body } from '../data/universe';
 import { HALLEY, halleyAt, halleyNow, halleyPath } from '../data/halley';
+import { ReadButton } from './ReadAloud';
+import { stopReading } from '../utils/readAloud';
 import { JUNK, pickJunk, ROCK, PETS, OUTFITS, BLASTER, petById } from '../data/shop';
 import { rocketById } from '../data/galaxy';
 import { modsFor } from '../data/rocketParts';
 import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
-import { toast } from '../ui';
+import { toast, notify } from '../ui';
 import { Joystick, HoldButton } from './Joystick';
 import { MissionOverlay, openMissionLog, missionEvent, missionTarget, startMission, RankChip } from './SpaceMissions';
 import { missionById } from '../data/spaceMissions';
@@ -127,6 +129,10 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
   }), []);
 
   const nb = near ? bodyById(near) : null;
+  // the card for what you're flying past stays small so kids can see where they're going; ℹ️ opens the facts,
+  // and each place's fact also goes into the 🔔 messages to read later
+  const [more, setMore] = useState(false);
+  useEffect(() => { setMore(false); if (nb) notify(`${nb.name}: ${nb.facts[0]}`, nb.emoji); }, [nb?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const db = dest ? bodyById(dest) : null;
   const ds = dest ? SATS.find((s) => s.id === dest) : null;
   const visited = (id: string) => sp.visited.includes(id);
@@ -179,24 +185,25 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
 
       {/* what you're flying past */}
       {(nb || satInfo || zoneInfo) && !map && !panel && (
-        <div className={`hud absolute left-3 sm:left-5 lg:left-1/2 lg:-translate-x-1/2 ${dest && (db || ds) ? 'top-[350px] lg:top-[290px]' : 'top-[236px] lg:top-[176px]'} z-20 w-[clamp(220px,calc(100vw-170px),520px)] lg:w-[min(92vw,520px)]`}>
-          <div className="card-solid text-grape p-3 sm:p-4 pop-in" key={nb?.id || satInfo?.id || zoneInfo?.id}>
+        <div className={`hud absolute left-3 sm:left-5 lg:left-1/2 lg:-translate-x-1/2 ${dest && (db || ds) ? 'top-[350px] lg:top-[290px]' : 'top-[236px] lg:top-[176px]'} z-20 w-[clamp(220px,calc(100vw-170px),${more ? 520 : 380}px)] lg:w-[min(92vw,${more ? 520 : 400}px)]`}>
+          <div className={`card-solid text-grape pop-in ${more ? 'p-3 sm:p-4' : 'px-3 py-2 opacity-95'}`} key={nb?.id || satInfo?.id || zoneInfo?.id}>
             {nb ? (
-              <div className="flex gap-3 items-start">
-                <div className="text-4xl">{nb.emoji}</div>
+              <div className={`flex gap-2.5 ${more ? 'items-start' : 'items-center'}`}>
+                <div className={more ? 'text-4xl' : 'text-2xl'}>{nb.emoji}</div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-display text-xl leading-tight">{nb.name}</div>
-                  <p className="text-[14px] mt-0.5">{nb.facts[(sp.visited.length + nb.id.length) % nb.facts.length]}</p>
-                  {nb.stats && <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]">{Object.entries(nb.stats).slice(0, 4).map(([k, v]) => <span key={k} className="bg-[#f1ebff] rounded-full px-2 py-0.5"><b>{STAT[k]}</b> {v}</span>)}</div>}
+                  <div className={`font-display leading-tight ${more ? 'text-xl' : 'text-base'}`}>{nb.name}
+                    <button className="ml-2 align-middle text-[11px] font-sans bg-[#f1ebff] rounded-full px-2 py-0.5" onClick={() => setMore((m) => !m)} aria-expanded={more}>{more ? '✕ Less' : 'ℹ️ Facts'}</button></div>
+                  {more && <p className="text-[14px] mt-0.5">{nb.facts[(sp.visited.length + nb.id.length) % nb.facts.length]}</p>}
+                  {more && nb.stats && <div className="mt-1.5 flex flex-wrap gap-1 text-[11px]">{Object.entries(nb.stats).slice(0, 4).map(([k, v]) => <span key={k} className="bg-[#f1ebff] rounded-full px-2 py-0.5"><b>{STAT[k]}</b> {v}</span>)}</div>}
                 </div>
                 {nb.land
                   ? <button className="btn btn-sun shrink-0 animate-pulse" onClick={() => onLand(nb.id)}>🛬 Land</button>
                   : nb.id === 'ceres' ? null : <span className="text-xs bg-[#f1ebff] rounded-full px-2 py-1 shrink-0">{nb.kind === 'star' ? 'Too hot to land!' : 'Fly past only'}</span>}
               </div>
             ) : satInfo ? (
-              <div className="flex gap-3 items-center"><div className="text-4xl">{satInfo.emoji}</div><div><div className="font-display text-lg leading-tight">{satInfo.name}</div><p className="text-[14px]">{satInfo.fact}</p></div></div>
+              <div className="flex gap-2.5 items-center"><div className="text-2xl">{satInfo.emoji}</div><div><div className="font-display text-base leading-tight">{satInfo.name}</div><p className="text-[13px] line-clamp-2">{satInfo.fact}</p></div></div>
             ) : (
-              <div className="flex gap-3 items-center"><div className="text-4xl">{zoneInfo!.id === 'junk' ? '♻️' : zoneInfo!.id === 'belt' ? '☄️' : '🧊'}</div><div><div className="font-display text-lg leading-tight">{zoneInfo!.name}</div><p className="text-[14px]">{zoneInfo!.fact}</p>
+              <div className="flex gap-3 items-center"><div className="text-4xl">{zoneInfo!.id === 'junk' ? '♻️' : zoneInfo!.id === 'belt' ? '☄️' : '🧊'}</div><div><div className="font-display text-base leading-tight">{zoneInfo!.name}</div><p className="text-[13px] line-clamp-2">{zoneInfo!.fact}</p>
                 {zoneInfo!.id === 'belt' && <button className="btn btn-sun btn-sm mt-2" onClick={() => onChallenge('meteor')}>☄️ Play Meteor Dodge</button>}</div></div>
             )}
           </div>
@@ -383,13 +390,15 @@ const SystemMap: React.FC<{ at: Nav; dest: string | null; visited: (id: string) 
 
 // ---------------------------------------------------------------- shared windows
 export const Modal: React.FC<{ title: string; kicker?: string; onClose: () => void; children: React.ReactNode; wide?: boolean }> = ({ title, kicker, onClose, children, wide }) => {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => () => stopReading(), []);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   return (
     <div className="fixed inset-0 z-[70] bg-night/80 backdrop-blur-sm grid place-items-center p-3" onClick={onClose}>
-      <div className={`w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[92svh] overflow-y-auto card-solid text-grape p-5 sm:p-6 pop-in`} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className={`w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[92svh] overflow-y-auto card-solid text-grape p-5 sm:p-6 pop-in`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>{kicker && <div className="kicker !text-candy">{kicker}</div>}<h2 className="font-display text-2xl sm:text-3xl leading-tight">{title}</h2></div>
-          <button className="btn btn-white btn-sm" onClick={onClose} aria-label="Close">✕</button>
+          <div className="flex gap-2 shrink-0"><ReadButton box={box} /><button className="btn btn-white btn-sm" onClick={onClose} aria-label="Close">✕</button></div>
         </div>
         <div className="mt-3">{children}</div>
       </div>

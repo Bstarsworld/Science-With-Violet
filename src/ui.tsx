@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useReadMode, setReadMode, readMode, readText } from './utils/readAloud';
 import { Link, usePath } from './router';
 import { useProgress, rankOf, nextRank, setProgress, wallet } from './store/progress';
 import { soundFx, bgMusic } from './utils/audio';
@@ -57,6 +58,18 @@ export const setNavOnline = (c: React.FC) => { NavOnline = c; };
 export const GAME_PATHS = ['/galaxy/', '/play/', '/my-lab/', '/lab/'];
 export const isGamePath = (path: string) => GAME_PATHS.some((g) => path.startsWith(g));
 
+/** "Read to me": tap any words to hear Violet read them; pop-up messages are read out loud */
+export const ReadModeToggle: React.FC = () => {
+  const on = useReadMode();
+  return (
+    <button onClick={() => { setReadMode(!on); if (!on) toast('Read to me is on! Tap any words and Violet will read them.', '📖'); }}
+      className={`h-10 rounded-full border grid grid-flow-col place-items-center gap-1.5 px-2.5 sm:px-3 transition-colors ${on ? 'bg-sun text-grape border-sun' : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'}`}
+      aria-pressed={on} aria-label="Read to me" title="Read to me: Violet reads the words for you" data-noread>
+      <span className="text-lg leading-none">📖</span><span className="hidden xl:inline whitespace-nowrap text-sm font-display">Read to me</span>
+    </button>
+  );
+};
+
 export const FullscreenButton: React.FC = () => {
   const full = useFull();
   return (
@@ -93,6 +106,8 @@ export const Nav: React.FC = () => {
         </div>
         <div className={`flex items-center gap-2 ml-auto ${game ? '2xl:ml-2' : 'xl:ml-2'}`}>
           {game && NavOnline && <NavOnline />}
+          <ReadModeToggle />
+          {game && <NotifyBell />}
           {game && <FullscreenButton />}
           <StarBadge />
           <SoundToggle />
@@ -224,20 +239,85 @@ export const VideoPlayer: React.FC<{ e: Experiment | null; onClose: () => void }
   );
 };
 
-// a toast that pops up when you earn stars or badges
+// a toast that pops up when you earn stars or badges. Every message also goes into the 🔔 notification center.
+// In the games, messages don't pile up over the screen: one small note at a time, and the same message again
+// soon after (like "Your backpack is full!") only goes into the center, so kids can still see where they're going.
 type ToastMsg = { id: number; text: string; emoji: string };
+type Note = ToastMsg & { at: number };
 let pushToast: (t: Omit<ToastMsg, 'id'>) => void = () => {};
-export const toast = (text: string, emoji = '⭐') => pushToast({ text, emoji });
+let notes: Note[] = [], unread = 0;
+const noteSubs = new Set<() => void>();
+const noteSnap = { notes, unread };
+const emitNotes = () => { Object.assign(noteSnap, { notes, unread }); noteSubs.forEach((f) => f()); };
+let noteVer = 0;
+const useNotes = () => { const [, force] = useState(0); useEffect(() => { const f = () => force(++noteVer); noteSubs.add(f); return () => { noteSubs.delete(f); }; }, []); return noteSnap; };
+/** put a message in the 🔔 center only, with no pop-up (for things you can read later, like planet facts) */
+export const notify = (text: string, emoji = 'ℹ️') => {
+  if (notes.some((n) => n.text === text)) return;
+  notes = [{ id: Date.now() + Math.random(), text, emoji, at: Date.now() }, ...notes].slice(0, 40); unread++; emitNotes();
+};
+export const toast = (text: string, emoji = '⭐') => {
+  const now = Date.now(), again = notes.find((n) => n.text === text && now - n.at < 20000);
+  if (again) { again.at = now; notes = [again, ...notes.filter((n) => n !== again)]; } else { notes = [{ id: now + Math.random(), text, emoji, at: now }, ...notes].slice(0, 40); unread++; }
+  emitNotes();
+  if (!(again && typeof location !== 'undefined' && isGamePath(location.pathname))) pushToast({ text, emoji });
+};
 export const Toasts: React.FC = () => {
+  const path = usePath(); const game = isGamePath(path);
   const [list, setList] = useState<ToastMsg[]>([]);
-  useEffect(() => { pushToast = (t) => { const id = Date.now() + Math.random(); setList((l) => [...l, { ...t, id }]); setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), Math.min(6500, 2600 + t.text.length * 35)); }; }, []);
+  const gameRef = useRef(game); gameRef.current = game;
+  useEffect(() => {
+    pushToast = (t) => {
+      const id = Date.now() + Math.random(); if (readMode()) void readText(t.text);
+      setList((l) => (gameRef.current ? [{ ...t, id }] : [...l, { ...t, id }]));
+      setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), gameRef.current ? Math.min(3800, 2000 + t.text.length * 20) : Math.min(6500, 2600 + t.text.length * 35));
+    };
+  }, []);
   return (
-    <div className="toasts fixed z-[90] top-20 right-4 left-4 sm:left-auto flex flex-col gap-2 items-end pointer-events-none">
-      {list.map((t) => (
+    <div className={`toasts fixed z-[90] right-4 flex flex-col gap-2 items-end pointer-events-none ${game ? 'top-[68px] left-auto' : 'top-20 left-4 sm:left-auto'}`}>
+      {list.map((t) => game ? (
+        <div key={t.id} className="pop-in max-w-[300px] flex items-center gap-1.5 bg-white/90 text-grape font-display text-[13px] leading-snug px-3 py-1.5 rounded-xl shadow-[0_3px_0_#d9c9ff]">
+          <span className="text-base">{t.emoji}</span><span className="toast-text line-clamp-2">{t.text}</span>
+        </div>
+      ) : (
         <div key={t.id} className="pop-in max-w-[480px] flex items-center gap-2 bg-white text-grape font-display px-4 py-2.5 rounded-2xl shadow-[0_6px_0_#d9c9ff,0_16px_30px_-10px_rgba(0,0,0,.5)]">
-          <span className="text-xl">{t.emoji}</span>{t.text}
+          <span className="text-xl">{t.emoji}</span><span className="toast-text">{t.text}</span>
         </div>
       ))}
+    </div>
+  );
+};
+
+/** 🔔 every message from the game, to read whenever you like (newest first) */
+export const NotifyBell: React.FC = () => {
+  const { notes: list, unread: n } = useNotes();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    unread = 0; emitNotes();
+    const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('pointerdown', away); return () => window.removeEventListener('pointerdown', away);
+  }, [open]);
+  const ago = (at: number) => { const s = Math.round((Date.now() - at) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+  return (
+    <div ref={box} className="relative" data-noread>
+      <button onClick={() => setOpen((o) => !o)} aria-label={`Messages${n ? `: ${n} new` : ''}`} aria-expanded={open}
+        className="relative h-10 w-10 rounded-full border bg-white/10 hover:bg-white/20 border-white/20 text-white grid place-items-center">
+        <span className="text-lg leading-none">🔔</span>
+        {n > 0 && <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-candy text-white text-[11px] font-bold grid place-items-center">{n > 9 ? '9+' : n}</span>}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-12 z-[95] w-[min(340px,calc(100vw-24px))] max-h-[60svh] overflow-y-auto rounded-2xl bg-white text-grape shadow-[0_8px_0_#d9c9ff,0_24px_50px_-12px_rgba(0,0,0,.6)] p-2">
+          <div className="flex items-center justify-between px-2 py-1"><b className="font-display text-lg">🔔 Messages</b>
+            {list.length > 0 && <button className="text-xs underline" onClick={() => { notes = []; emitNotes(); }}>Clear all</button>}</div>
+          {list.length === 0 ? <p className="px-2 py-3 text-sm text-grape/70">No messages yet. Your game news shows up here.</p>
+            : list.map((m) => (
+              <div key={m.id} className="flex gap-2 items-start px-2 py-2 border-t border-[#f1ebff] text-sm">
+                <span className="text-lg leading-none">{m.emoji}</span><div className="flex-1"><div>{m.text}</div><div className="text-[11px] text-grape/50">{ago(m.at)}</div></div>
+              </div>))}
+        </div>
+      )}
     </div>
   );
 };
