@@ -195,3 +195,13 @@ export const labResearch = (lab: LabState, plot: Plot) => {
   const r = lab.items.reduce((n, it) => n + (itemById(it.id)?.research || 0), 0);
   return r > 0 ? Math.min(DAILY_CAP, r + plot.bonus) : 0;
 };
+
+// ------------------------------------------------ homes with 2 or 3 floors
+// Each floor sits STORY units above the one below. An item's floor comes from its height (y), so a friend
+// visiting your home sees your upstairs too, with nothing new sent over the internet.
+export const STORY = 5;
+export const MAX_STORIES = 3;
+export const STORY_PRICE = [0, 80, 160]; // what the 2nd and 3rd floors cost
+export const floorOf = (y: number) => Math.max(0, Math.min(MAX_STORIES - 1, Math.floor((y + 0.01) / STORY)));
+/** how many floors a home has: what you bought, or more if things are already up there */
+export const storiesOf = (lab: { items: { y: number }[] }, bought = 1) => Math.min(MAX_STORIES, Math.max(bought, ...lab.items.map((i) => floorOf(i.y) + 1)));

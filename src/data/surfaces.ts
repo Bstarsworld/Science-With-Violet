@@ -76,11 +76,11 @@ export const SURF: Record<string, SurfaceSpec> = {
     pattern: 'grass', ground: ['#6fd06a', '#3fae5a', '#a8e27a'], accent: '#2f8de0', rough: 0.3, shine: 0.1,
     sky: { top: '#3f9cff', horizon: '#c9ecff', sun: 1, stars: false, extras: ['clouds'] },
     marks: [
-      { kind: 'lander', polar: 44, az: 140, size: 1, shape: 'capsule', name: 'OSIRIS-REx capsule', fact: 'On September 24, 2023, NASA’s OSIRIS-REx dropped this capsule into the Utah desert. Inside were about 120 grams of rocks and dust from asteroid Bennu!', solid: 1.6 },
-      { kind: 'lander', polar: 50, az: 300, size: 1, shape: 'capsule', name: 'Hayabusa2 capsule', fact: 'In December 2020, Japan’s Hayabusa2 dropped this capsule in the Australian desert. Inside were about 5 grams of dust and pebbles from asteroid Ryugu!', solid: 1.6 },
+      { kind: 'lander', polar: 58, az: 140, size: 1, shape: 'capsule', name: 'OSIRIS-REx capsule', fact: 'On September 24, 2023, NASA’s OSIRIS-REx dropped this capsule into the Utah desert. Inside were about 120 grams of rocks and dust from asteroid Bennu!', solid: 1.6 },
+      { kind: 'lander', polar: 58, az: 300, size: 1, shape: 'capsule', name: 'Hayabusa2 capsule', fact: 'In December 2020, Japan’s Hayabusa2 dropped this capsule in the Australian desert. Inside were about 5 grams of dust and pebbles from asteroid Ryugu!', solid: 1.6 },
       { kind: 'mountain', polar: 68, az: 30, size: 1.2, color: '#7a8a9a', color2: '#ffffff', name: 'Snowy mountains', fact: 'Mountains form when huge pieces of Earth’s crust, called plates, push into each other.', solid: 6 },
-      { kind: 'mountain', polar: 72, az: 75, size: 0.9, color: '#8a98a6', color2: '#ffffff', solid: 5 },
-      { kind: 'lake', polar: 64, az: 210, size: 1.3, color: '#2f8de0', solid: 7.2, name: 'The sea', fact: 'Oceans cover about 71% of Earth. Earth is the only planet we know with liquid water on its surface.' },
+      { kind: 'mountain', polar: 76, az: 52, size: 0.9, color: '#8a98a6', color2: '#ffffff', solid: 5 },
+      { kind: 'lake', polar: 70, az: 214, size: 1.3, color: '#2f8de0', solid: 7.2, name: 'The sea', fact: 'Oceans cover about 71% of Earth. Earth is the only planet we know with liquid water on its surface.' },
     ],
     title: 'Home sweet home',
     facts: [

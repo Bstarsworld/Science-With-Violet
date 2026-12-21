@@ -12,6 +12,8 @@ import { Label } from './Label';
 import { planetTexture, ringTexture, glowTexture } from './planetLook';
 import { bodyById, type Body } from '../data/universe';
 import { SURF, type SurfaceSpec, type Mark, type SkyThing } from '../data/surfaces';
+import { earthWild } from '../data/earth';
+
 
 const TR = 26; // the town planet's radius (same as Town.tsx)
 const D2R = Math.PI / 180;
@@ -78,6 +80,7 @@ function wildness(w: World, n: THREE.Vector3) {
   const polar = Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R;
   let m = smooth(27, 35, polar) * (1 - 0.75 * smooth(33, 37, polar) * (1 - smooth(46, 50, polar)));
   for (const f of w.flats) m *= smooth(f.r, f.r + 2.5, angle(f.c, n) * TR);
+  if (w.id === 'earth' && m > 0) m *= earthWild(n); // Earth's roads and cities sit on flat, dry ground
   return m;
 }
 const tv = new THREE.Vector3();

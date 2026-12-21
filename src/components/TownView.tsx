@@ -28,6 +28,9 @@ import { TeleportPanel } from './Social';
 import { takeTeleport, openFinder } from '../net/social';
 import { townPoint, BUILDINGS, homePoint, carportPoint, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse } from '../three/Town';
 import { roomName, type Hot, type InteriorEvents, type RoomId } from '../three/Interior';
+import { CityShopPanel, SouvenirPanel, CityBanner, MyBusinesses, visitCity, LANDMARK_FACTS } from './CityShops';
+import { cityById, type City } from '../data/earth';
+import { boostLeft } from '../store/boost';
 const ArenaView = lazy(() => import('./ArenaView').then((m) => ({ default: m.ArenaView })));
 const ParkView = lazy(() => import('./ParkView').then((m) => ({ default: m.ParkView })));
 
@@ -69,7 +72,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const online = !FILM && !!getFamily();
   useEffect(() => { const to = takeTeleport(body.id); if (!online) return; enterPlanet(body.id, to); return () => leaveWorld(); }, [online, body.id]);
   const [near, setNear] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home' | 'ground' | 'tele'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
+  const [panel, setPanel] = useState<null | BuildingId | RoomId | 'bag' | 'pets' | 'home' | 'ground' | 'tele' | 'souvenir'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
   const markAt = useRef<Record<string, number>>({});
   const [attr, setAttr] = useState<'arena' | 'park' | null>(null); // standing at the BattleBot Arena or Starland Park
   const [inAttr, setInAttr] = useState<'arena' | 'park' | null>(null);
@@ -95,6 +98,10 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const friends = useMemo<FriendHouse[]>(() => (online ? mmo.friends.filter((f) => labAllowed(f.id) && f.labs?.some((id) => plotById(id)?.planet === body.id)).slice(0, 3).map((f, j) => ({ id: f.id, nick: f.nick, j })) : []), [online, mmo.friends, body.id]);
   // walk-in shops
   const [inside, setInside] = useState<RoomId | null>(null);
+  const [place, setPlace] = useState<{ title?: string; city?: string }>({}); // which city shop you're in (Earth)
+  const [city, setCity] = useState<string | null>(null), [banner, setBanner] = useState<City | null>(null);
+  const [boosting, setBoosting] = useState(0);
+  useEffect(() => { const t = setInterval(() => setBoosting(boostLeft()), 500); return () => clearInterval(t); }, []);
   const [hot, setHot] = useState<Hot | null>(null);
   const [card, setCard] = useState<string | null>(null);
   const rockets = useMemo(() => showroomFor(body.id), [body.id]);
@@ -147,10 +154,10 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   // leaving this world (or the page) while driving: your ride stays parked right where you were, for next time
   const parkRef = useRef(park); parkRef.current = park;
   useEffect(() => () => { if (ridingRef.current) parkRef.current(where.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const enter = (b: RoomId) => {
+  const enter = (b: RoomId, title?: string, cityId?: string) => {
     if (!freeRef.current) { if (Date.now() - lastLock.current > 2500) { lastLock.current = Date.now(); toast('Finish the survival mission first!', '🔒'); } return; }
     if (ridingRef.current) { park(where.current); setRiding(false); } // hop off at the door, like parking at the curb
-    setInside(b); setPanel(null); setHot(null); soundFx.playWhoosh?.();
+    setInside(b); setPlace({ title, city: cityId }); setPanel(null); setHot(null); soundFx.playWhoosh?.();
   };
   const leave = (drive = false) => { setInside(null); setHot(null); setPanel(null); setCard(null); if (drive) setRiding(true); soundFx.playWhoosh?.(); };
   const hopOff = () => {
@@ -172,7 +179,14 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const iev = useMemo<InteriorEvents>(() => ({ onHot: (h) => setHot(h), onExit: () => leave() }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ev = useMemo<TownEvents>(() => ({
-    onDoor: (b) => enter(b),
+    onDoor: (b, title, cityId) => enter(b, title, cityId),
+    onCity: (c) => {
+      setCity(c); const C = c ? cityById(c) : null; if (!C) return;
+      setBanner(C); soundFx.playFanfare?.();
+      const fact = C.facts[Math.floor(Math.random() * C.facts.length)];
+      setTimeout(() => toast(fact, '🔬'), 1500); learnFact(fact);
+      if (visitCity(C.id)) setTimeout(() => toast(`First visit to ${C.name}! +10 Science Coins`, '🗺️'), 3000);
+    },
     onNear: (b) => {
       setNear(b);
       const a = actRef.current; const s = a?.q.steps[a.i];
@@ -213,6 +227,12 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     if (n.startsWith('lot:')) { setPanel('realty'); soundFx.playPop?.(1.1); return; }
     if (n === 'npc') { setPanel('npc'); soundFx.playPop?.(1.1); return; }
     if (n === 'tele') { setPanel('tele'); soundFx.playWhoosh?.(); return; }
+    if (n.startsWith('city:')) {
+      const [, cid, li] = n.split(':'), C = cityById(cid), l = C?.lots[Number(li)]; if (!C || !l) return;
+      if (l.k === 'gas' || l.k === 'diner' || l.k === 'cinema') { enter(l.k, `${l.emoji} ${l.name}`, C.id); return; }
+      if (l.k === 'shop') { setPlace({ title: `${l.emoji} ${l.name}`, city: C.id }); setPanel('souvenir'); soundFx.playPop?.(1.1); return; }
+      const f = LANDMARK_FACTS[l.look || ''] || C.facts[0]; learnFact(f); soundFx.playChime?.(1.3); toast(`${l.name}! ${f}`, l.emoji); return;
+    }
     enter(n as RoomId);
   };
   const nearName = !near ? '' : near === 'car' ? `${V.emoji} Hop in your ${V.name}`
@@ -220,6 +240,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     : near.startsWith('friend:') ? `🤝 Visit ${friends.find((f) => `friend:${f.id}` === near)?.nick}’s house`
     : near.startsWith('lot:') ? `🪧 ${lots.find((l) => `lot:${l.id}` === near)?.name} is for sale · Look`
     : near === 'tele' ? '🌀 Teleport Center · Beam anywhere'
+    : near.startsWith('city:') ? (() => { const [, cid, li] = near.split(':'), l = cityById(cid)?.lots[Number(li)]; return !l ? '' : `${l.emoji} ${l.name} · ${l.k === 'landmark' ? 'Read about it' : l.k === 'shop' ? 'Shop' : 'Go in'}`; })()
     : near === 'npc' ? `💬 Talk to ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name} · Go in`; })();
   const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${V.emoji} Hop in and drive it out!` : `${V.emoji} ${rides.length} rides for sale · Look`)
     : hot.k === 'hangar' ? '🚀 Parts, paint + new rockets' : hot.k === 'broken' ? '🔧 What happened?' : `⭐ ${hot.name}`;
@@ -234,7 +255,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
           riding={riding && ownsVehicle ? V : null} myRide={V} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
           npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
-          lots={lots} friends={friends} parked={parked} where={where} inside={inside} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
+          lots={lots} friends={friends} parked={parked} where={where} inside={inside} insideTitle={place.title} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
       </Suspense>}
       {!inAttr && attr && !inside && !panel && (
         <div className="hud absolute left-1/2 -translate-x-1/2 bottom-56 sm:bottom-44 z-30">
@@ -248,9 +269,10 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         {body.id === 'earth' && !inside && !FILM && <HolidayBanner />}
         <button className="self-start bg-black/45 backdrop-blur rounded-2xl px-3 py-1 text-white text-xs font-bold" onClick={() => setProbeLog(true)}>🛰️ Probe Logbook {sp.probes.length}/{PROBE_SITES.length}</button>
         <div className="bg-black/45 backdrop-blur rounded-2xl px-3 py-1.5 text-white">
-          {inside && <div className="font-display text-lg leading-tight">{roomName(inside)}</div>}
+          {inside && <div className="font-display text-lg leading-tight">{place.title || roomName(inside)}</div>}
           {inside === 'garage' && <div className="text-[11px] text-white/80">🚀 Real rockets seen: {sp.seenRockets.length}/18 · each world shows different ones!</div>}
-          {!inside && <div className="font-display text-lg leading-tight">{body.emoji} {L.town} · {body.name.replace('The ', '')}</div>}
+          {!inside && <div className="font-display text-lg leading-tight">{city && cityById(city) ? `${cityById(city)!.emoji} ${cityById(city)!.name}` : `${body.emoji} ${L.town}`} · {body.name.replace('The ', '')}</div>}
+          {boosting > 0 && <div className="text-[11px] text-sun font-bold">⚡ Snack zoom! {boosting}s</div>}
           <div className="text-[11px] text-white/80">🪙 {wallet(p)} · 🪶 Gravity {L.gravity}× Earth{L.gravity < 0.5 ? ' (jump!)' : L.gravity > 1.5 ? ' (heavy!)' : ''}</div>
         </div>
         {act && step && (
@@ -301,6 +323,9 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {panel === 'mechanic' && <MechanicPanel onClose={() => setPanel(null)} onHangar={onHangar} />}
       {panel === 'shop' && <ShopPanel body={body} onClose={() => setPanel(null)} />}
       {panel === 'realty' && <RealtyPanel body={body} onClose={() => setPanel(null)} />}
+      {(panel === 'gas' || panel === 'diner' || panel === 'cinema') && <CityShopPanel kind={panel} cityId={place.city || ''} title={place.title} onClose={() => setPanel(null)} />}
+      {panel === 'souvenir' && place.city && <SouvenirPanel cityId={place.city} title={place.title || 'Souvenirs'} onClose={() => setPanel(null)} />}
+      {banner && !inside && <CityBanner city={banner} onDone={() => setBanner(null)} />}
       {panel === 'garage' && <GaragePanel body={body} inside={inside === 'garage'} onClose={() => setPanel(null)} onRide={() => (inside ? leave(true) : (setRiding(true), setPanel(null)))} />}
       {cardRocket && (
         <Modal title={`${cardRocket.flag} ${cardRocket.name}`} kicker={`${cardRocket.country} · first flew ${cardRocket.year} · ${cardRocket.height} meters tall`} onClose={() => setCard(null)}>
@@ -573,6 +598,7 @@ const RealtyPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onCl
           </div>
         ); })}
       </div>
+      <div className="mt-3"><MyBusinesses /></div>
     </Modal>
   );
 };

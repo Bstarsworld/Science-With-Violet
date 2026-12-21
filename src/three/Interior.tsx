@@ -21,8 +21,9 @@ import type { Mods } from '../data/rocketParts';
 import type { PetKind } from '../data/shop';
 import type { RealRocket } from '../data/realRockets';
 import type { LabItem } from '../data/labs';
+import { movieOf } from '../data/movies';
 
-export type RoomId = 'garage' | 'mechanic' | 'recycle' | 'shop' | 'realty';
+export type RoomId = 'garage' | 'mechanic' | 'recycle' | 'shop' | 'realty' | 'gas' | 'diner' | 'cinema';
 export type Hot =
   | { k: 'talk'; who: string; role: string; panel: RoomId }
   | { k: 'rocket'; id: string; name: string }
@@ -38,7 +39,7 @@ type Room = { name: string; emoji: string; W: number; D: number; floor: string; 
 const staffLook = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, goggles: 'none', hat: 'none', pet: 'none', ...o } as Look);
 const S = (name: string, role: string, panel: RoomId, path: [number, number][], look: Partial<Look>, busy = false): Staff => ({ name, role, panel, path, look, busy });
 
-const ROOMS: Record<RoomId, Room> = {
+const ROOMS = {
   garage: { name: 'Vehicle Dealership', emoji: '🚙', W: 18, D: 14, floor: '#ffffff', floorKind: 'tiles', wall: '#efe6ff', trim: '#7c4dff',
     props: [
       { id: 'office-desk', x: -6.2, z: 3, r: Math.PI / 2, rad: 1.1 }, { id: 'office-desk', x: 6.2, z: 3, r: -Math.PI / 2, rad: 1.1, c: '#ffd23f' },
@@ -87,8 +88,40 @@ const ROOMS: Record<RoomId, Room> = {
       { id: 'frame-ocean', x: -3, z: 0, wall: 'back', y: 2.2 }, { id: 'frame-cat', x: 3, z: 0, wall: 'back', y: 2.2 }, { id: 'clock', x: 0, z: 0, wall: 'back', y: 2.7 },
     ],
     staff: [S('Ava', 'Real estate agent', 'realty', [[-2.2, 1.2], [2.2, 1.2], [2.6, -4.4], [-2.6, -4.4]], { name: 'Ava', skin: '#8d5524', hair: '#111111', hairStyle: 'afro', shirt: '#46c2ff', top: 'labcoat', build: 'girl' })] },
-};
+} as Record<RoomId, Room>;
+// ------------------------------------------------ Earth's city shops (each city's has its own name on the sign)
+Object.assign(ROOMS, {
+  gas: { name: 'Gas & Go', emoji: '⛽', W: 14, D: 11, floor: '#f4f4fa', floorKind: 'tiles', wall: '#f0fff6', trim: '#2f9e57',
+    props: [
+      { id: 'shop-shelf', x: -4.4, z: -4.3, rad: 1.0 }, { id: 'shop-shelf', x: -0.6, z: -4.3, rad: 1.0, c: '#fff1a8' }, { id: 'shop-shelf', x: -4.4, z: -0.6, rad: 1.0, c: '#ffd6e8' },
+      { id: 'fridge', x: 6.2, z: -3.8, r: -Math.PI / 2, rad: 0.6 }, { id: 'fridge', x: 6.2, z: -2.4, r: -Math.PI / 2, rad: 0.6, c: '#bfe8ff' }, { id: 'vending', x: 6.2, z: 0.2, r: -Math.PI / 2, rad: 0.6 },
+      { id: 'register', x: 3.2, z: 2.2, r: Math.PI, rad: 1.1, c: '#7bdc5a' }, { id: 'gumball', x: 0.8, z: 2.4, rad: 0.4 }, { id: 'water-cooler', x: -6.1, z: 3.6, rad: 0.4 },
+      { id: 'balloons', x: -1.4, z: 0.6, rad: 0.3 }, { id: 'clock', x: 4, z: 0, wall: 'back', y: 2.5 }, { id: 'party-lights', x: -2.5, z: 0, wall: 'back', y: 3.1, s: 1.4 },
+    ],
+    staff: [S('Sam', 'Cashier', 'gas', [[3.2, 0.9]], { name: 'Sam', skin: '#c68642', hair: '#111111', hairStyle: 'fade', shirt: '#2f9e57', top: 'tee', hat: 'cap', build: 'boy' }),
+      S('Lia', 'Stocking shelves', 'gas', [[-2.5, -2.4], [-2.5, 1.2], [1.2, 1.2], [1.2, -2.4]], { name: 'Lia', skin: '#ffdbac', hair: '#b5532a', hairStyle: 'ponytail', shirt: '#2f9e57', top: 'tee', build: 'girl' })] },
+  diner: { name: 'Diner', emoji: '🍔', W: 16, D: 12, floor: '#ffffff', floorKind: 'checker', wall: '#fff6e8', trim: '#ff5fa2',
+    props: [
+      { id: 'counter', x: -4, z: -4.8, rad: 1.0 }, { id: 'stove', x: -1.6, z: -5.0, rad: 0.7 }, { id: 'fridge', x: -6.8, z: -4.6, rad: 0.6 }, { id: 'blender', x: -4, z: -4.8, y: 0.95, rad: 0 },
+      { id: 'dining-table', x: 3.2, z: -2.6, rad: 1.0 }, { id: 'chair', x: 1.9, z: -2.6, r: Math.PI / 2, rad: 0.35 }, { id: 'chair', x: 4.5, z: -2.6, r: -Math.PI / 2, rad: 0.35 },
+      { id: 'dining-table', x: 3.2, z: 1.6, rad: 1.0, c: '#ffd6e8' }, { id: 'chair', x: 1.9, z: 1.6, r: Math.PI / 2, rad: 0.35 }, { id: 'chair', x: 4.5, z: 1.6, r: -Math.PI / 2, rad: 0.35 },
+      { id: 'dining-table', x: -3.6, z: 1.8, rad: 1.0, c: '#bfe8ff' }, { id: 'chair', x: -4.9, z: 1.8, r: Math.PI / 2, rad: 0.35 }, { id: 'chair', x: -2.3, z: 1.8, r: -Math.PI / 2, rad: 0.35 },
+      { id: 'cake', x: 6.6, z: -4.6, rad: 0.4 }, { id: 'register', x: 6.4, z: 3.6, r: -Math.PI / 2, rad: 1.0, c: '#ff9ad0' }, { id: 'plant-monstera', x: -7, z: 4.6, rad: 0.5 },
+      { id: 'party-lights', x: 0, z: 0, wall: 'back', y: 3.1, s: 2 }, { id: 'clock', x: 3.5, z: 0, wall: 'back', y: 2.4 },
+    ],
+    staff: [S('Lou', 'Chef', 'diner', [[-2.8, -3.7]], { name: 'Lou', skin: '#8d5524', hair: '#111111', hairStyle: 'curls', shirt: '#ffffff', top: 'labcoat', hat: 'cap', build: 'boy' }, true),
+      S('Mia', 'Waiter', 'diner', [[0.6, -3.6], [0.6, 3.2], [5.6, 3.2], [5.6, -0.6]], { name: 'Mia', skin: '#e0ac69', hair: '#3a2418', hairStyle: 'bun', shirt: '#ff5fa2', top: 'tee', build: 'girl' })] },
+  cinema: { name: 'Movie Theater', emoji: '🎬', W: 16, D: 13, floor: '#3a1a4a', floorKind: 'planks', wall: '#2a1638', trim: '#ffd23f',
+    props: [
+      { id: 'counter', x: -5.6, z: 4.2, r: Math.PI / 2, rad: 1.0, c: '#ff5f5f' }, { id: 'vending', x: -7.2, z: 1.8, r: Math.PI / 2, rad: 0.6 }, { id: 'gumball', x: -7.2, z: 5.2, rad: 0.4 },
+      { id: 'plant-monstera', x: 7.1, z: 5.4, rad: 0.5 }, { id: 'balloons', x: 6.4, z: 3.2, rad: 0.3 },
+    ],
+    staff: [S('Ray', 'Snack bar', 'cinema', [[-4.3, 4.2]], { name: 'Ray', skin: '#5c3a21', hair: '#111111', hairStyle: 'locs', shirt: '#ff5f5f', top: 'tee', build: 'boy' }),
+      S('Zoe', 'Usher', 'cinema', [[5.4, 3.6], [5.4, -2.4], [-1.6, 3.6]], { name: 'Zoe', skin: '#f1c27d', hair: '#e8c35a', hairStyle: 'pigtails', shirt: '#ffd23f', top: 'tee', build: 'girl' })] },
+} as Partial<Record<RoomId, Room>>);
 export const roomName = (id: RoomId) => `${ROOMS[id].emoji} ${ROOMS[id].name}`;
+// the movie theater's seats
+const SEATS: [number, number][] = Array.from({ length: 3 }, (_, r) => Array.from({ length: 6 }, (_, c) => [(c - 2.5) * 1.1 + 0.6, -1.6 + r * 1.6] as [number, number])).flat();
 
 const WALL_H = 3.4;
 // the rocket plinths in the dealership, and their collision
@@ -101,12 +134,12 @@ const BRANDS: [number, number][] = [[-1.6, 1.2], [0.6, 1.2]];
 type Props = {
   kind: RoomId; look: Look; pet: PetKind | null; petWear?: string | null; input: React.MutableRefObject<In>; active: boolean;
   vehicle: Vehicle; ownsVehicle: boolean; spec: RocketSpec; mods?: Mods; rockets: RealRocket[]; seen: string[]; brands: LabItem[];
-  ev: InteriorEvents; origin: [number, number, number];
+  ev: InteriorEvents; origin: [number, number, number]; title?: string;
 };
 
 type Mover = { x: number; z: number; a: number; walk: React.MutableRefObject<number> };
 
-export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, active, vehicle, ownsVehicle, spec, mods, rockets, seen, brands, ev, origin }) => {
+export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, active, vehicle, ownsVehicle, spec, mods, rockets, seen, brands, ev, origin, title }) => {
   const R = ROOMS[kind];
   const { camera } = useThree();
   const me = useMemo<Mover>(() => ({ x: 0, z: R.D / 2 - 1.4, a: Math.PI, walk: { current: 0 } }), [R]);
@@ -121,6 +154,7 @@ export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, act
     if (kind === 'garage') { b.push({ x: PODIUM[0], z: PODIUM[1], r: 2.2 }); plinthSpots.forEach(([x, z]) => b.push({ x, z, r: 0.75 })); }
     if (kind === 'mechanic') { b.push({ x: LIFT[0], z: LIFT[1], r: 1.8 }); BROKEN.forEach(([x, z]) => { b.push({ x: x - 1.0, z, r: 1.0 }, { x: x + 0.9, z, r: 1.0 }); }); }
     if (kind === 'shop' && brands.length) BRANDS.slice(0, brands.length).forEach(([x, z]) => b.push({ x, z, r: 0.6 }));
+    if (kind === 'cinema') SEATS.forEach(([x, z]) => b.push({ x, z, r: 0.5 }));
     return b;
   }, [R, kind, brands.length]);
 
@@ -209,7 +243,7 @@ export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, act
       {[-1, 1].map((s) => <mesh key={'f' + s} material={wallM} position={[s * (R.W / 4 + 0.65), 0.35, R.D / 2 + 0.1]}><boxGeometry args={[R.W / 2 - 1.3, 0.7, 0.2]} /></mesh>)}
       <mesh position={[0, 0.012, R.D / 2 - 0.4]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[2.4, 0.9]} /><meshStandardMaterial color={R.trim} /></mesh>
       <Billboard position={[0, 1.2, R.D / 2 + 0.3]}><Label fontSize={0.32} color="#ffffff" outlineWidth={0.05} outlineColor="#1d0b4f">🚪 EXIT</Label></Billboard>
-      <Label position={[0, 2.95, -R.D / 2 + 0.05]} fontSize={0.55} color={R.trim} outlineWidth={0.04} outlineColor="#ffffff">{`${R.emoji} ${R.name.toUpperCase()}`}</Label>
+      {kind !== 'cinema' && <Label position={[0, 2.95, -R.D / 2 + 0.05]} fontSize={0.55} color={R.trim} outlineWidth={0.04} outlineColor="#ffffff">{(title || `${R.emoji} ${R.name}`).toUpperCase()}</Label>}
 
       {R.props.map((p, i) => {
         if (p.wall) { const w = wallPos(p); return <group key={i} position={w.pos} rotation={[0, w.rot, 0]} scale={p.s || 1}><Model id={p.id} c={p.c} /></group>; }
@@ -217,6 +251,9 @@ export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, act
       })}
 
       {kind === 'garage' && <Showroom vehicle={vehicle} rockets={rockets} seen={seen} />}
+      {kind === 'cinema' && <Theater W={R.W} D={R.D} title={title} />}
+      {kind === 'diner' && <Sparkles count={16} scale={[0.8, 1.6, 0.6]} position={[-1.6, 1.8, -5.0]} size={10} speed={0.5} color="#ffffff" opacity={0.6} />}
+      {kind === 'gas' && <Slushie />}
       {kind === 'mechanic' && (
         <>
           <group position={[LIFT[0], 0, LIFT[1]]}><Model id="lift" /><group position={[0, 0.58, 0]} scale={1.35}><RocketModel spec={spec} mods={mods} /></group>
@@ -274,5 +311,53 @@ const Showroom: React.FC<{ vehicle: Vehicle; rockets: RealRocket[]; seen: string
         </group>
       ))}
     </>
+  );
+};
+
+// ---------------------------------------------------------------- the movie theater: a big screen and rows of red seats
+const Theater: React.FC<{ W: number; D: number; title?: string }> = ({ W, D, title }) => {
+  const screen = useRef<THREE.MeshStandardMaterial>(null);
+  const mv = movieOf();
+  useFrame(({ clock }) => { const t = clock.elapsedTime; if (screen.current) { screen.current.color.setHSL((t * 0.05) % 1, 0.55, 0.55); screen.current.emissive.setHSL((t * 0.05 + 0.5) % 1, 0.6, 0.25); } });
+  return (
+    <>
+      <mesh position={[0, 2.0, -D / 2 + 0.12]}><planeGeometry args={[W * 0.62, 2.7]} /><meshStandardMaterial ref={screen} color="#ffffff" emissive="#46c2ff" emissiveIntensity={0.8} toneMapped={false} /></mesh>
+      <mesh position={[0, 2.0, -D / 2 + 0.1]}><planeGeometry args={[W * 0.62 + 0.4, 3.1]} /><meshStandardMaterial color="#111018" /></mesh>
+      <Label position={[0, 2.35, -D / 2 + 0.14]} fontSize={0.9}>{mv.poster}</Label>
+      <Label position={[0, 1.35, -D / 2 + 0.14]} fontSize={0.3} color="#ffffff" outlineWidth={0.04} outlineColor="#1d0b4f">{`Today: ${mv.title}`}</Label>
+      <Label position={[0, 3.25, -D / 2 + 0.14]} fontSize={0.3} color="#ffd23f" outlineWidth={0.04} outlineColor="#1d0b4f">{title || '🎬 Movie Theater'}</Label>
+      {[-1, 1].map((s) => <mesh key={s} position={[s * (W * 0.31 + 0.5), 2.0, -D / 2 + 0.2]}><boxGeometry args={[0.6, 3.2, 0.3]} /><meshStandardMaterial color="#c8102e" roughness={0.9} /></mesh>)}
+      {SEATS.map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 0.25, 0]}><boxGeometry args={[0.8, 0.5, 0.7]} /><meshStandardMaterial color="#c8102e" roughness={0.8} /></mesh>
+          <mesh position={[0, 0.65, 0.32]}><boxGeometry args={[0.8, 0.8, 0.12]} /><meshStandardMaterial color="#a00d24" roughness={0.8} /></mesh>
+        </group>
+      ))}
+      {/* the popcorn machine */}
+      <group position={[-5.6, 0.95, 4.2]}>
+        <mesh position={[0, 0.5, 0]}><boxGeometry args={[0.7, 0.8, 0.6]} /><meshStandardMaterial color="#fff6d6" transparent opacity={0.5} /></mesh>
+        <mesh position={[0, 0.95, 0]}><boxGeometry args={[0.8, 0.12, 0.7]} /><meshStandardMaterial color="#ff5f5f" /></mesh>
+        <Sparkles count={18} scale={[0.5, 0.5, 0.4]} position={[0, 0.45, 0]} size={8} speed={1.5} color="#fff3b0" />
+      </group>
+      <Billboard position={[-5.6, 2.6, 4.2]}><Label fontSize={0.3} color="#ffd23f" outlineWidth={0.05} outlineColor="#1d0b4f">🍿 SNACK BAR</Label></Billboard>
+    </>
+  );
+};
+
+// ---------------------------------------------------------------- a slushie machine that spins (gas station)
+const Slushie: React.FC = () => {
+  const a = useRef<THREE.Group>(null), b = useRef<THREE.Group>(null);
+  useFrame((_, dt) => { if (a.current) a.current.rotation.y += dt * 2; if (b.current) b.current.rotation.y -= dt * 2.4; });
+  return (
+    <group position={[1.2, 0, 2.5]}>
+      <mesh position={[0, 0.5, 0]}><boxGeometry args={[1.1, 1.0, 0.6]} /><meshStandardMaterial color="#e8e4f4" /></mesh>
+      {[[-0.27, '#46c2ff', a], [0.27, '#ff5fa2', b]].map(([x, c, r]) => (
+        <group key={String(x)} position={[x as number, 1.35, 0]}>
+          <mesh><cylinderGeometry args={[0.22, 0.22, 0.7, 14]} /><meshStandardMaterial color={c as string} transparent opacity={0.75} /></mesh>
+          <group ref={r as React.RefObject<THREE.Group>}><mesh><boxGeometry args={[0.32, 0.5, 0.04]} /><meshStandardMaterial color="#ffffff" /></mesh></group>
+        </group>
+      ))}
+      <Billboard position={[0, 2.2, 0]}><Label fontSize={0.24} color="#ffffff" outlineWidth={0.04} outlineColor="#1d0b4f">🧊 SLUSHIES</Label></Billboard>
+    </group>
   );
 };

@@ -86,6 +86,37 @@ export const TRINKETS = [
   t({ id: 'tr-heart', name: 'Pluto Heart Plush', emoji: '🤍', price: 50, planet: 'pluto', rarity: 'rare', research: 2, fact: 'Pluto’s heart is a giant glacier of nitrogen ice.' }),
   t({ id: 'tr-newhorizons', name: 'New Horizons Model', emoji: '🛰️', price: 150, planet: 'pluto', rarity: 'legendary', research: 5, fact: 'New Horizons flew past Pluto in 2015, more than 5 billion km from home.' }),
 ];
+// souvenirs from Earth's four cities (sold in their shops; planet 'city' keeps them out of the regular Earth shop)
+export const CITY_SOUVENIRS: Record<string, ReturnType<typeof t>[]> = {
+  la: [
+    t({ id: 'sv-la-star', name: 'Walk of Fame Star', emoji: '⭐', price: 20, planet: 'city', rarity: 'common', research: 1, fact: 'Los Angeles has over 2,700 stars on the Hollywood Walk of Fame.' }),
+    t({ id: 'sv-la-surf', name: 'Mini Surfboard', emoji: '🏄', price: 25, planet: 'city', rarity: 'common', research: 1, fact: 'Waves are made by wind blowing across the ocean, sometimes thousands of miles away.' }),
+    t({ id: 'sv-la-scope', name: 'Griffith Telescope', emoji: '🔭', price: 60, planet: 'city', rarity: 'rare', research: 3, fact: 'More people have looked through the Griffith Observatory telescope than any other telescope on Earth.' }),
+  ],
+  nyc: [
+    t({ id: 'sv-nyc-liberty', name: 'Mini Statue of Liberty', emoji: '🗽', price: 30, planet: 'city', rarity: 'common', research: 1, fact: 'The Statue of Liberty is copper. It turned green because copper reacts with air and water.' }),
+    t({ id: 'sv-nyc-taxi', name: 'Toy Taxi', emoji: '🚕', price: 20, planet: 'city', rarity: 'common', research: 1, fact: 'New York City has around 13,000 yellow taxis.' }),
+    t({ id: 'sv-nyc-apple', name: 'Big Apple', emoji: '🍎', price: 55, planet: 'city', rarity: 'rare', research: 3, fact: 'Apples float in water because they are about 25% air!' }),
+  ],
+  london: [
+    t({ id: 'sv-ldn-bus', name: 'Red Double-Decker', emoji: '🚌', price: 25, planet: 'city', rarity: 'common', research: 1, fact: 'London’s red buses carry about 5 million passengers every day.' }),
+    t({ id: 'sv-ldn-ben', name: 'Big Ben Clock', emoji: '🕰️', price: 50, planet: 'city', rarity: 'rare', research: 3, fact: 'Big Ben is really the name of the giant bell inside the clock tower. It weighs 13.7 tons!' }),
+    t({ id: 'sv-ldn-tea', name: 'Royal Teacup', emoji: '🫖', price: 20, planet: 'city', rarity: 'common', research: 1, fact: 'Hot water dissolves tea faster because its molecules move faster.' }),
+  ],
+  tokyo: [
+    t({ id: 'sv-tky-train', name: 'Bullet Train Model', emoji: '🚄', price: 45, planet: 'city', rarity: 'rare', research: 3, fact: 'Japan’s bullet trains go 320 km/h, and their pointy noses were inspired by a kingfisher’s beak.' }),
+    t({ id: 'sv-tky-cat', name: 'Lucky Waving Cat', emoji: '🐱', price: 20, planet: 'city', rarity: 'common', research: 1, fact: 'Tokyo is the biggest city in the world, with about 37 million people around it.' }),
+    t({ id: 'sv-tky-robot', name: 'Pocket Robot', emoji: '🤖', price: 70, planet: 'city', rarity: 'legendary', research: 4, fact: 'Japan has more industrial robots working in factories than almost any other country.' }),
+  ],
+};
+// souvenirs from the space gas stations
+export const SPACE_SOUVENIRS = [
+  t({ id: 'sv-st-patch', name: 'Mission Patch', emoji: '🎖️', price: 15, planet: 'city', rarity: 'common', research: 1, fact: 'Every NASA mission has its own patch, designed by the crew.' }),
+  t({ id: 'sv-st-globe', name: 'Galaxy Snow Globe', emoji: '🔮', price: 30, planet: 'city', rarity: 'common', research: 2, fact: 'The Milky Way has between 100 and 400 billion stars.' }),
+  t({ id: 'sv-st-meteor', name: 'Real Meteorite Chip', emoji: '🪨', price: 60, planet: 'city', rarity: 'rare', research: 3, fact: 'About 50 tons of space dust and meteorites fall on Earth every day!' }),
+  t({ id: 'sv-st-plush', name: 'Rocket Plushie', emoji: '🚀', price: 25, planet: 'city', rarity: 'common', research: 1, fact: 'Astronauts bring a small toy on launch day: when it starts floating, they know they’ve reached space!' }),
+];
+TRINKETS.push(...Object.values(CITY_SOUVENIRS).flat(), ...SPACE_SOUVENIRS);
 export const trinketsOn = (planet: string) => TRINKETS.filter((x) => x.planet === planet);
 
 // ------------------------------------------------------------------ space junk you scoop up while flying (recycle it for coins)

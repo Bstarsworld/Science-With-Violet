@@ -19,6 +19,8 @@ import { MissionOverlay, openMissionLog, missionEvent, missionTarget, startMissi
 import { missionById } from '../data/spaceMissions';
 import { skyById } from '../data/sky';
 import { TownView, FriendsButton } from './TownView';
+import { StationPanel } from './CityShops';
+import { STATIONS } from '../data/business';
 import { useTeleport, getTeleport, takeTeleport, friendsByPlanet, teleportTo, whereIs } from '../net/social';
 import { useMmo, enterPlanet, getFamily } from '../net/mmo';
 import type { Nav, SpaceEvents, SpaceInput, Film } from '../three/Space';
@@ -71,6 +73,9 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
   const [near, setNear] = useState<string | null>(start);
   const [sat, setSat] = useState<string | null>(null);
   const [zone, setZone] = useState<string | null>(null);
+  const [gas, setGas] = useState<string | null>(null), [docked, setDocked] = useState<string | null>(null);
+  const gasOff = useRef(0);
+  useEffect(() => () => clearTimeout(gasOff.current), []);
   const [map, setMap] = useState(false);
   const [panel, setPanel] = useState<null | 'bag' | 'pets'>(null);
   const [warp, setWarp] = useState<{ to: string; n: number } | null>(null);
@@ -136,6 +141,10 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
       toast(f, HALLEY.emoji);
     },
     onFuel: (u) => { fuelUsed.current += u; },
+    onStation: (id) => { // (the button stays a few seconds after you zoom past, so you can still pull in)
+      clearTimeout(gasOff.current);
+      if (id) { setGas(id); soundFx.playChime?.(1.3); } else gasOff.current = window.setTimeout(() => setGas(null), 6000);
+    },
   }), []);
 
   const nb = near ? bodyById(near) : null;
@@ -221,6 +230,12 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
         </div>
       )}
 
+      {gas && !docked && !map && !panel && (
+        <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20">
+          <button className="btn btn-sun btn-lg animate-pulse whitespace-nowrap" onClick={() => { setDocked(gas); setAuto(false); soundFx.playWhoosh?.(); }}>⛽ Pull in at {STATIONS.find((g) => g.id === gas)?.name}</button>
+        </div>
+      )}
+      {docked && <StationPanel id={docked} onClose={() => setDocked(null)} />}
       <div className="hud"><Minimap nav={nav} dest={dest} aim={skyT ? skyT.az : null} /></div>
 
       {/* controls */}
@@ -275,6 +290,9 @@ const Minimap: React.FC<{ nav: React.MutableRefObject<Nav>; dest: string | null;
       ctx.fillStyle = '#a08a70';
       for (let i = 0; i < n.rocks.length / 2; i++) { if (!n.rocksOn[i]) continue; const [sx, sy] = toScreen(n.rocks[i * 2], n.rocks[i * 2 + 1]); if (Math.hypot(sx - cx, sy - cx) < S / 2) ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3); }
       for (const { s, p } of sats) { const [sx, sy] = toScreen(p[0], p[1]); ctx.fillStyle = '#ffe680'; ctx.fillRect(sx - 2, sy - 2, 4, 4); void s; }
+      // space gas stations
+      ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const g of STATIONS) { const [sx, sy] = toScreen(g.x, g.z); if (Math.hypot(sx - cx, sy - cx) < S / 2 - 6) ctx.fillText('⛽', sx, sy); }
       { // Halley's Comet
         const [hx, hz] = n.comet, [sx, sy] = toScreen(hx, hz);
         if (Math.hypot(sx - cx, sy - cx) < S / 2 - 6) {

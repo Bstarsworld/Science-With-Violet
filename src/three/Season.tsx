@@ -8,7 +8,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { candy } from './Toys';
 import { OnGround, townPoint, buildingPoint, BUILDINGS, homePoint, carportPoint, TR, HOLI_POINT, TELE_POINT } from './Town';
 import { terrainHeight, terrainSolids } from './Terrain';
-import type { Season } from '../data/holidays';
+import type { Season } from '../data/holidays';import { earthBusy } from '../data/earth';
+
 
 const deg = Math.PI / 180;
 const cache = new Map<string, THREE.Material>();
@@ -32,6 +33,7 @@ function useSpots() {
       const polar = (24 + ((i * 17.3) % 46)) * deg, az = i * 137.5 * deg;
       const n = new THREE.Vector3(...townPoint(polar, az)).normalize();
       if (terrainHeight(n) < -0.05) continue;
+      if (earthBusy(n)) continue; // not on Earth's roads
       if (terrainSolids().some((x) => x.n.distanceTo(n) * TR < x.r + 1)) continue;
       if (avoid.some((a) => a.distanceTo(n) * TR < 5)) continue;
       if (keep.some((k) => k.distanceTo(n) * TR < 3)) continue;

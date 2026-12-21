@@ -7,6 +7,7 @@ import { RIDES, rideById, BANK_CAP, PARK_FACTS, type RideId } from '../data/park
 import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
 import { toast } from '../ui';
+import { StandPanel } from './CityShops';
 
 const ParkScene = lazy(() => import('../three/Park'));
 
@@ -14,6 +15,7 @@ export const ParkView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const park = usePark(), p = useProgress();
   const [picked, setPicked] = useState<number | null>(null);
   const [riding, setRiding] = useState<{ slot: number; at: number } | null>(null);
+  const [stand, setStand] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const fact = useMemo(() => PARK_FACTS[Math.floor(Math.random() * PARK_FACTS.length)], []);
   useEffect(() => { tickPark(); const t = setInterval(() => { tickPark(); setTick((n) => n + 1); }, 3000); return () => clearInterval(t); }, []);
@@ -36,7 +38,7 @@ export const ParkView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   return (
     <div className="fixed inset-0 z-[60] bg-[#05040e] text-white overflow-hidden">
       <Suspense fallback={<div className="absolute inset-0 grid place-items-center font-display text-xl">Opening Starland…</div>}>
-        <ParkScene slots={park.slots} picked={picked} onPick={(k) => { setPicked(k); soundFx.playChime?.(1.2); }} riding={riding} guests={parkGuests(park)} />
+        <ParkScene slots={park.slots} picked={picked} onPick={(k) => { setPicked(k); soundFx.playChime?.(1.2); }} riding={riding} guests={parkGuests(park)} onStand={(id) => { setPicked(null); setStand(id); soundFx.playPop?.(1.2); }} />
       </Suspense>
 
       {/* top bar */}
@@ -49,9 +51,11 @@ export const ParkView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
         <div className="flex-1" />
         <div className="rounded-2xl bg-black/50 px-3 py-2 font-display text-sm pointer-events-auto">🪙 {wallet(p)}</div>
         <button className="btn btn-sun btn-sm pointer-events-auto" disabled={bank < 1} onClick={() => { const n = collectPark(); if (n) { soundFx.playChime?.(1.5); toast(`Your guests paid ${n} Science Coins!`, '🪙'); } }}>💰 Collect {bank}{bank >= BANK_CAP ? ' (full!)' : ''}</button>
+        <button className="btn btn-white btn-sm pointer-events-auto" onClick={() => setStand('park-cotton')}>🍭 Snacks</button>
         <button className="btn btn-white btn-sm pointer-events-auto" onClick={onExit}>🚪 Leave</button>
       </div>
 
+      {stand && <StandPanel key={stand} id={stand} onClose={() => setStand(null)} onSwitch={setStand} />}
       {riding ? (
         <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 w-[min(94vw,520px)] rounded-3xl bg-black/55 p-4 text-center">
           <div className="font-display text-lg">{rideById(park.slots[riding.slot]!)!.emoji} {rideById(park.slots[riding.slot]!)!.ride}</div>
@@ -88,7 +92,7 @@ export const ParkView: React.FC<{ onExit: () => void }> = ({ onExit }) => {
         </div>
       ) : (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(94vw,560px)] rounded-2xl bg-black/50 p-3 text-center text-sm pointer-events-none">
-          👆 Tap a <b>➕</b> spot to build a ride, or tap a ride to ride it. Drag to look around.<br /><span className="text-white/75">🌑 {fact}</span>
+          👆 Tap a <b>➕</b> spot to build a ride, tap a ride to ride it, or tap a snack stand. Drag to look around.<br /><span className="text-white/75">🌑 {fact}</span>
         </div>
       )}
     </div>

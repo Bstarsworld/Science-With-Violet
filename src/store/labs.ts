@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 
 export type Placed = { u: number; id: string; x: number; z: number; y: number; r: number; c?: string; wall?: 'back' | 'left' };
 export type LabState = { wall: string; floor: string; items: Placed[]; collected?: string };
-export type Labs = { labs: Record<string, LabState>; inv: Record<string, number>; styles: string[]; next: number };
+export type Labs = { labs: Record<string, LabState>; inv: Record<string, number>; styles: string[]; next: number; stories?: Record<string, number> }; // stories: floors bought per home
 
 const KEY = 'swv-labs-v1';
 const BASE: Labs = { labs: {}, inv: {}, styles: [], next: 1 };

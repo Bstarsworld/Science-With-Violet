@@ -6,7 +6,8 @@ import type { Slot } from '../data/rocketParts';
 export type HairStyle =
   | 'curlyback' | 'puffs' | 'curls' | 'bob' | 'spiky' | 'bun' | 'buzz' | 'bald'
   | 'fade' | 'waves' | 'minifro' | 'afro' | 'twists' | 'cornrows' | 'braids' | 'locs' | 'frohawk' | 'curlytop'
-  | 'crop' | 'swoop' | 'fringe' | 'long' | 'ponytail' | 'pigtails';
+  | 'crop' | 'swoop' | 'fringe' | 'long' | 'ponytail' | 'pigtails'
+  | 'mohawk' | 'spacebuns' | 'sidepony' | 'pixie' | 'highpuff' | 'bantu' | 'topknot' | 'wavylong';
 export type Look = {
   name: string;
   skin: string;
@@ -15,7 +16,7 @@ export type Look = {
   coat: string;
   shirt: string;
   goggles: 'none' | 'round' | 'lab' | 'star';
-  hat: 'none' | 'beanie' | 'helmet' | 'crown' | 'cap' | 'durag' | 'hijab' | 'headband' | 'bucket';
+  hat: 'none' | 'beanie' | 'helmet' | 'crown' | 'cap' | 'durag' | 'hijab' | 'headband' | 'bucket' | 'beret' | 'flowers' | 'bow' | 'tiara';
   pet: 'none' | 'robot' | 'dino' | 'cat' | 'alien';
   tips?: string; // lighter color at the ends of the hair
   earrings?: boolean;

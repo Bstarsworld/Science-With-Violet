@@ -173,3 +173,23 @@ body.film-clean header, body.film-hud header, body.film-clean .hud, body.film-cl
 
 /* Read to me: the words Violet is reading glow for a moment */
 .reading { outline: 3px solid #ffd23f; outline-offset: 3px; border-radius: 8px; transition: outline-color .3s; }
+/* the movie theater's emoji actors */
+@keyframes mv-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-28px); } }
+@keyframes mv-zoom { from { transform: scale(.2); } to { transform: scale(1.25); } }
+@keyframes mv-spin { from { transform: rotate(0) scale(.9); } to { transform: rotate(360deg) scale(1.1); } }
+@keyframes mv-slide { from { transform: translateX(-60vw); } to { transform: translateX(0); } }
+@keyframes mv-wobble { 0%, 100% { transform: rotate(-10deg) scaleX(1); } 50% { transform: rotate(10deg) scaleX(1.15); } }
+@keyframes mv-float { 0%, 100% { transform: translateY(10px) rotate(-4deg); } 50% { transform: translateY(-14px) rotate(4deg); } }
+@keyframes mv-shake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-10px, 3px) rotate(-3deg); } 75% { transform: translate(10px, -3px) rotate(3deg); } }
+@keyframes mv-grow { 0% { transform: scale(.3); } 70% { transform: scale(1.3); } 100% { transform: scale(1.1); } }
+@keyframes mv-fly { from { transform: translate(-45vw, 30px) rotate(-10deg); } to { transform: translate(45vw, -30px) rotate(10deg); } }
+.mv-bounce { animation: mv-bounce .6s ease-in-out infinite; }
+.mv-zoom { animation: mv-zoom 2.4s ease-out both; }
+.mv-spin { animation: mv-spin 1.2s linear infinite; }
+.mv-slide { animation: mv-slide 1s cubic-bezier(.2,1.4,.4,1) both; }
+.mv-wobble { animation: mv-wobble .8s ease-in-out infinite; }
+.mv-float { animation: mv-float 2s ease-in-out infinite; }
+.mv-shake { animation: mv-shake .25s linear infinite; }
+.mv-grow { animation: mv-grow 1.2s ease-out both; }
+.mv-fly { animation: mv-fly 2.6s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) { [class*='mv-'] { animation-duration: 0s !important; animation-iteration-count: 1 !important; } }

@@ -30,6 +30,9 @@ import type { LabItem } from '../data/labs';
 import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
 import { HolidayDecor } from './Holiday';
 import { SeasonDecor } from './Season';
+import { earthBusy, cityDoors, cityBlocks, cityAt } from '../data/earth';
+import { EarthCities } from './EarthCities';
+import { boostNow } from '../store/boost';
 import { useHoliday, useSeason, type Season } from '../data/holidays';
 
 export const TR = 26; // town planet radius
@@ -37,7 +40,8 @@ export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go bef
 export type TownInput = { x: number; y: number; keys: Record<string, boolean>; jump: boolean };
 export type TownEvents = {
   onNear: (b: string | null) => void; // a building id, home:<plot>, lot:<plot>, friend:<id>, car, or tele (the Teleport Center)
-  onDoor: (b: RoomId) => void; // walked up to a shop's front door
+  onDoor: (b: RoomId, title?: string, place?: string) => void; // walked up to a shop's front door (city shops have their own names)
+  onCity?: (city: string | null) => void; // drove into one of Earth's cities (or left it)
   onSpot: (i: number) => void; // walked into a mission item
   onDome: () => void; // bumped the survival dome
   onTick: (t: { riding: boolean; moving: boolean; dt: number }) => void;
@@ -80,7 +84,7 @@ export type FriendHouse = { id: number; nick: string; j: number };
 // ---------------------------------------------------------------- walking on a ball
 type Walker = { n: THREE.Vector3; f: THREE.Vector3; walk: React.MutableRefObject<number>; up: number; vy: number };
 const tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
-const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3(), camMid = new THREE.Vector3(), camF = new THREE.Vector3();
+const camTmp = new THREE.Vector3(), camTmp2 = new THREE.Vector3(), camP0 = new THREE.Vector3(), camP1 = new THREE.Vector3(), camMid = new THREE.Vector3(), camF = new THREE.Vector3();
 function step(w: Walker, fwd: number, turn: number, dt: number) {
   if (turn) { tmp.q.setFromAxisAngle(w.n, turn * dt); w.f.applyQuaternion(tmp.q); }
   if (fwd) { w.n.addScaledVector(w.f, (fwd * dt) / TR).normalize(); w.f.addScaledVector(w.n, -w.f.dot(w.n)).normalize(); }
@@ -146,7 +150,7 @@ const Trees: React.FC<{ season?: Season }> = ({ season }) => {
   const snowy = season === 'winter';
   const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: LEAVES[season || 'any'].map((c) => candy(c)), snow: candy('#ffffff', { roughness: 0.7 }) }), [season]);
   const t = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ p: townPoint((38 + (i * 29) % 110) * Math.PI / 180, i * 1.9), c: i % 3, s: 0.8 + (i % 4) * 0.2 }))
-    .filter((q) => { const n = new THREE.Vector3(...q.p).normalize(); return terrainHeight(n) > -0.05 && !terrainSolids().some((x) => x.n.distanceTo(n) * TR < x.r + 1); }), []); // not in the sea or inside a mountain
+    .filter((q) => { const n = new THREE.Vector3(...q.p).normalize(); return terrainHeight(n) > -0.05 && !earthBusy(n) && !terrainSolids().some((x) => x.n.distanceTo(n) * TR < x.r + 1); }), []); // not in the sea, on a road or inside a mountain
   return <>{t.map((q, i) => <OnGround key={i} p={q.p}><group scale={q.s}><mesh material={m.trunk} position={[0, 0.6, 0]}><cylinderGeometry args={[0.15, 0.2, 1.2, 8]} /></mesh><mesh material={m.leaf[q.c]} position={[0, 1.6, 0]}><sphereGeometry args={[0.8, 14, 10]} /></mesh>{snowy && <mesh material={m.snow} position={[0, 1.95, 0]} scale={[1, 0.55, 1]}><sphereGeometry args={[0.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>}</group></OnGround>)}</>;
 };
 
@@ -235,12 +239,12 @@ type Props = {
   npcLook: Look; npcBusy: boolean; input: React.MutableRefObject<TownInput>; ev: TownEvents; active: boolean; online: boolean; startAt?: BuildingId | null;
   bots?: number; filmCam?: string | null; // film mode: pretend kids, and a camera move instead of the chase camera
   lots: Lot[]; friends: FriendHouse[]; parked: [number, number, number] | null; where: React.MutableRefObject<[number, number, number]>;
-  inside: RoomId | null; iev: InteriorEvents; ownsVehicle: boolean; rockets: RealRocket[]; seen: string[]; brands: LabItem[];
+  inside: RoomId | null; insideTitle?: string; iev: InteriorEvents; ownsVehicle: boolean; rockets: RealRocket[]; seen: string[]; brands: LabItem[];
 };
 /** dev only: ?view=20 lifts the camera up high to look over the land */
 const DEV_VIEW = import.meta.env.DEV && typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('view') || 0) : 0;
 const ROOM_AT: [number, number, number] = [0, 600, 0]; // the insides of the shops are built far above the town
-const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, myRide: myRideIn, free, spots, got, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null, lots, friends, parked, where, inside, iev, ownsVehicle, rockets, seen, brands }) => {
+const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, myRide: myRideIn, free, spots, got, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null, lots, friends, parked, where, inside, insideTitle, iev, ownsVehicle, rockets, seen, brands }) => {
   const L = body.land!; const pal = L.palette; const myRide = myRideIn || L.vehicle;
   setTerrainWorld(body.id); // the ground's shape for this world (walking, buildings and landmarks all use it)
   const { camera } = useThree();
@@ -270,14 +274,22 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   // coming back out of a shop: a few steps out from its door (past where "Go in" shows), facing the town square,
   // so pushing up walks away from the shop
   const prevInside = useRef<RoomId | null>(null);
+  // (a city shop on Earth: back out its own front door, facing the street)
+  const cityEntry = useRef<{ out: THREE.Vector3; center: THREE.Vector3 } | null>(null);
   useEffect(() => {
     const was = prevInside.current; prevInside.current = inside;
     if (was && !inside) {
-      const b = BUILDINGS.find((x) => x.id === was)!; const n = doorPoint(b.az, 2.6);
-      me.n.copy(n); me.f.set(0, 1, 0).addScaledVector(n, -n.y).normalize(); me.up = 0; me.vy = 0;
-      buddy.n.copy(n); first.current = true;
+      const ce = cityEntry.current, b = BUILDINGS.find((x) => x.id === was);
+      if (ce) { me.n.copy(ce.out); me.f.copy(ce.out).sub(ce.center).addScaledVector(ce.out, -ce.out.dot(tmp.a.copy(ce.out).sub(ce.center))).normalize(); cityEntry.current = null; }
+      else if (b) { const n = doorPoint(b.az, 2.6); me.n.copy(n); me.f.set(0, 1, 0).addScaledVector(n, -n.y).normalize(); }
+      me.up = 0; me.vy = 0; buddy.n.copy(me.n); first.current = true;
     }
   }, [inside, me, buddy]);
+  // Earth's cities: solid buildings, shop doors, and which city you're in
+  const isEarth = body.id === 'earth';
+  const cDoors = useMemo(() => (isEarth ? cityDoors().map((d) => ({ ...d, dv: new THREE.Vector3(...d.door), ov: new THREE.Vector3(...d.out), cv: new THREE.Vector3(...d.center), id: `city:${d.city.id}:${d.i}` })) : []), [isEarth]);
+  const cBlocks = useMemo(() => (isEarth ? cityBlocks().map((b) => ({ n: new THREE.Vector3(...b.n), r: b.r, h: b.h })) : []), [isEarth]);
+  const inCity = useRef<string | null>(null);
   const bpts = useMemo(() => BUILDINGS.map((b) => ({ id: b.id, p: new THREE.Vector3(...buildingPoint(b.az)) })), []);
   const teleV = useMemo(() => new THREE.Vector3(...TELE_POINT).normalize(), []);
   const spotV = useMemo(() => spots.map((s) => new THREE.Vector3(...s.p)), [spots]);
@@ -307,7 +319,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     if (active) { if (k.arrowup || k.w) fwd = 1; if (k.arrowdown || k.s) fwd = -0.6; if (k.arrowleft || k.a) turn = 1; if (k.arrowright || k.d) turn = -1; }
     // looked around by dragging the screen? walking goes where the camera looks
     if (active && !filmCam && (fwd || turn) && drag.yaw) { me.f.applyAxisAngle(me.n, drag.yaw); drag.yaw = 0; }
-    const speed = 5 * (riding ? riding.speed : 1);
+    const speed = 5 * (riding ? riding.speed : 1) * boostNow(); // (a snack from a city diner gives you a little zoom)
     step(me, fwd * speed, turn * 2.5, dt);
     if (wind) { tmp.a.set(1, 0, 0).addScaledVector(me.n, -me.n.x).normalize(); me.n.addScaledVector(tmp.a, (Math.sin(now * 0.7) * 0.5 + 0.6) * 1.2 * dt / TR).normalize(); }
     // jump (gravity is the planet's real gravity, so the Moon is bouncy and Jupiter is heavy)
@@ -329,6 +341,14 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     for (const h of [...homeSpots.filter((x) => x.own), ...friendSpots]) { tmp.a.copy(h.p).normalize(); const d = tmp.a.distanceTo(me.n) * TR; if (d < 2.1) me.n.addScaledVector(tmp.b.copy(me.n).sub(tmp.a).normalize(), (2.1 - d) / TR).normalize(); }
     // the holiday centerpiece is solid too
     if (holiRef.current) { const d = holiV.distanceTo(me.n) * TR; if (d < 2.3) me.n.addScaledVector(tmp.b.copy(me.n).sub(holiV).normalize(), (2.3 - d) / TR).normalize(); }
+    // city buildings are solid, and walking into a city shop's door takes you inside
+    if (isEarth) {
+      for (const b of cBlocks) { const d = b.n.distanceTo(me.n) * TR; if (d < b.r + 0.4) me.n.addScaledVector(tmp.b.copy(me.n).sub(b.n).normalize(), (b.r + 0.4 - d) / TR).normalize(); }
+      if (active && fwd > 0.1 && now - lastDoor.current > 1.2) for (const d of cDoors) {
+        if ((d.lot.k === 'gas' || d.lot.k === 'diner' || d.lot.k === 'cinema') && d.dv.distanceTo(me.n) * TR < 0.9) { lastDoor.current = now; cityEntry.current = { out: d.ov, center: d.cv }; ev.onDoor(d.lot.k, `${d.lot.emoji} ${d.lot.name}`, d.city.id); break; }
+      }
+      const c = cityAt(me.n)?.id || null; if (c !== inCity.current) { inCity.current = c; ev.onCity?.(c); }
+    }
     // mountains, volcanoes and landers are solid too
     for (const s of terrainSolids()) { const d = s.n.distanceTo(me.n) * TR; if (d < s.r) me.n.addScaledVector(tmp.b.copy(me.n).sub(s.n).normalize(), (s.r - d) / TR).normalize(); }
     // walked up to a real landmark? tell the kid about it
@@ -345,6 +365,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     for (const h of homeSpots) if (tmp.a.copy(h.p).normalize().distanceTo(me.n) * TR < 3.6) n = h.own ? `home:${h.id}` : `lot:${h.id}`;
     for (const f of friendSpots) if (tmp.a.copy(f.p).normalize().distanceTo(me.n) * TR < 3.4) n = `friend:${f.id}`;
     if (teleV.distanceTo(me.n) * TR < 2.4) n = 'tele';
+    for (const d of cDoors) if (d.dv.distanceTo(me.n) * TR < 2.2) { n = d.id; if (d.lot.k === 'gas' || d.lot.k === 'diner' || d.lot.k === 'cinema') cityEntry.current = { out: d.ov, center: d.cv }; }
+    if (isEarth && !n?.startsWith('city:')) cityEntry.current = null; // (only remembered while you're at a city shop's door)
     if (!riding && parkedV && parkedV.distanceTo(me.n) * TR < 2.6) n = 'car';
     if (n !== near.current) { near.current = n; ev.onNear(n as Parameters<TownEvents['onNear']>[0]); }
     spotV.forEach((p, i) => { if (!gotRef.current.has(i) && tmp.a.copy(p).normalize().distanceTo(me.n) * TR < 1.6 + me.up * 0.3) ev.onSpot(i); });
@@ -353,7 +375,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     if (online) sendMove([me.n.x * TR, me.n.y * TR, me.n.z * TR, me.f.x, me.f.y, me.f.z, me.up, (me.walk.current > 0.5 ? 1 : 0) + 2 * rideCodeRef.current]);
     // camera behind and above
     // behind and above you; drag the screen to swing the camera around, or higher and lower
-    camF.copy(me.f).applyAxisAngle(me.n, drag.yaw); const ca = 0.6 + drag.pitch;
+    camF.copy(me.f).applyAxisAngle(me.n, drag.yaw); const ca = 0.6 + drag.pitch + (inCity.current ? 0.3 : 0); // (a little higher in Earth's cities, over the rooftops)
     want.copy(me.n).multiplyScalar(TR + Math.sin(ca) * 11.5 + me.up * 0.5).addScaledVector(camF, -Math.cos(ca) * 11.5);
     look2.copy(me.n).multiplyScalar(TR + 1.4 + me.up).addScaledVector(camF, 2);
     if (DEV_VIEW) { const base = TR + me.up; want.copy(me.n).multiplyScalar(base + DEV_VIEW).addScaledVector(me.f, -DEV_VIEW * 0.9); look2.copy(me.n).multiplyScalar(base).addScaledVector(me.f, DEV_VIEW * 0.5); }
@@ -376,6 +398,15 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       const hit = bpts.some((b) => b.id !== 'npc' && by(b.p, 3.4)) || homeSpots.some((x) => x.own && by(x.p, 2.8));
       if (!hit) break; want.lerp(camP0, 0.3);
     }
+    // in Earth's cities: when the camera would be inside a building, swing it up over your head instead
+    if (cBlocks.length) {
+      camP1.copy(me.n).multiplyScalar(TR + 10.5 + me.up).addScaledVector(camF, -2.5);
+      for (let i = 0; i < 6; i++) {
+        camTmp.copy(want).normalize(); const h = want.length() - TR;
+        if (!cBlocks.some((b) => h < b.h + 0.8 && camTmp.distanceTo(camTmp2.copy(b.n)) * TR < b.r + 0.5)) break;
+        want.lerp(camP1, 0.35);
+      }
+    }
     if (first.current) { camPos.copy(want); first.current = false; } else camPos.lerp(want, 1 - Math.exp(-dt * 5));
     camera.position.copy(camPos); camera.up.copy(me.n); camera.lookAt(look2);
   });
@@ -385,7 +416,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const pad = useMemo(() => glow('#ffd23f', 1.5), []);
   return (
     <>
-      {inside && <Interior kind={inside} look={look} pet={pet} petWear={petWear} input={input} active={active} vehicle={myRide} ownsVehicle={ownsVehicle} spec={spec} mods={mods} rockets={rockets} seen={seen} brands={brands} ev={iev} origin={ROOM_AT} />}
+      {inside && <Interior kind={inside} look={look} pet={pet} petWear={petWear} input={input} active={active} vehicle={myRide} ownsVehicle={ownsVehicle} spec={spec} mods={mods} rockets={rockets} seen={seen} brands={brands} ev={iev} origin={ROOM_AT} title={insideTitle} />}
       <group visible={!inside}>
       <TerrainSky b={body} />
       <ambientLight intensity={airless(body.id) ? 0.32 : 0.6} />
@@ -407,6 +438,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       <OnGround p={TELE_POINT}><Teleporter /></OnGround>
       {holi && <HolidayDecor h={holi} />}
       {season && <SeasonDecor season={season} />}
+      {isEarth && !filmCam && <EarthCities me={where} season={season} />}
       {lots.map((h) => h.own
         ? <React.Fragment key={h.id}><OnGround p={homePoint(h.slot)}><Home name={h.name} emoji={h.emoji} /></OnGround><OnGround p={carportPoint(h.slot)}><Carport /></OnGround></React.Fragment>
         : <OnGround key={h.id} p={homePoint(h.slot)}><ForSale name={h.name} emoji={h.emoji} price={h.price} /></OnGround>)}

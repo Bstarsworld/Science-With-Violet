@@ -47,7 +47,7 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
     lens: new THREE.MeshPhysicalMaterial({ color: '#b6ecff', roughness: 0.05, transmission: 0.6, thickness: 0.2, transparent: true, opacity: 0.55, clearcoat: 1 }),
     rim: soft(look.goggles === 'star' ? '#ffd23f' : '#ff5fa2', 0.3, { clearcoat: 1 }),
     band: soft('#2a1166', 0.6),
-    hat: soft(look.hat === 'crown' ? '#ffd23f' : look.hat === 'helmet' ? '#ffffff' : look.hatColor || (look.hat === 'cap' ? '#46c2ff' : look.hat === 'durag' ? '#22183a' : look.hat === 'hijab' ? '#b07cff' : '#ff5fa2'), look.hat === 'durag' ? 0.25 : 0.35, { clearcoat: look.hat === 'crown' ? 1 : look.hat === 'durag' ? 0.8 : 0.3, metalness: look.hat === 'crown' ? 0.6 : 0, side: look.hat === 'hijab' ? THREE.DoubleSide : THREE.FrontSide }),
+    hat: soft(look.hat === 'crown' || look.hat === 'tiara' && !look.hatColor ? '#ffd23f' : look.hat === 'helmet' ? '#ffffff' : look.hatColor || (look.hat === 'cap' ? '#46c2ff' : look.hat === 'durag' ? '#22183a' : look.hat === 'hijab' ? '#b07cff' : '#ff5fa2'), look.hat === 'durag' ? 0.25 : 0.35, { clearcoat: look.hat === 'crown' ? 1 : look.hat === 'durag' ? 0.8 : 0.3, metalness: look.hat === 'crown' ? 0.6 : 0, side: look.hat === 'hijab' ? THREE.DoubleSide : THREE.FrontSide }),
     button: soft('#c9b3ff', 0.3, { clearcoat: 1 }),
     suit: soft('#f4f3ee', 0.75),
     suitGrey: soft('#9aa3ad', 0.6),
@@ -253,6 +253,10 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
             <mesh material={m.hat}><cylinderGeometry args={[0.5, 0.63, 0.42, 32]} /></mesh>
             <mesh material={m.hat} position={[0, -0.2, 0]}><cylinderGeometry args={[0.66, 0.92, 0.1, 32]} /></mesh>
           </group>)}
+          {look.hat === 'beret' && (<group position={[0.04, 0.5, -0.02]} rotation={[0.12, 0, 0.3]}><mesh material={m.hat} scale={[1.05, 0.45, 1.05]}><sphereGeometry args={[0.64, 28, 14]} /></mesh><mesh material={m.hat} position={[0, 0.3, 0]}><cylinderGeometry args={[0.035, 0.035, 0.14, 8]} /></mesh></group>)}
+          {look.hat === 'bow' && (<group position={[0.26, 0.74, 0.2]} rotation={[0.25, 0, -0.35]}>{[-1, 1].map((s) => <mesh key={s} material={m.hat} position={[s * 0.23, 0, 0]} rotation={[0, 0, s * Math.PI / 2]} scale={[1, 1, 0.45]}><coneGeometry args={[0.21, 0.42, 4]} /></mesh>)}<mesh material={m.hat}><sphereGeometry args={[0.1, 12, 10]} /></mesh></group>)}
+          {look.hat === 'flowers' && (<group position={[0, 0.3, -0.02]} rotation={[Math.PI / 2 - 0.42, 0, 0]}>{Array.from({ length: 9 }, (_, k) => { const a = (k / 9) * Math.PI * 2; return <mesh key={k} material={k % 3 === 0 ? m.white : m.hat} position={[Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0]}><icosahedronGeometry args={[0.09, 0]} /></mesh>; })}<mesh material={m.hat}><torusGeometry args={[0.6, 0.025, 6, 40]} /></mesh></group>)}
+          {look.hat === 'tiara' && (<group position={[0, 0.5, 0.3]} rotation={[-0.3, 0, 0]}><mesh material={m.hat}><torusGeometry args={[0.46, 0.04, 8, 30, Math.PI]} /></mesh><mesh material={m.hat} position={[0, 0.6, 0]}><octahedronGeometry args={[0.15, 0]} /></mesh>{[-1, 1].map((s) => <mesh key={s} material={m.hat} position={[s * 0.3, 0.44, 0]}><octahedronGeometry args={[0.1, 0]} /></mesh>)}</group>)}
           {look.hat === 'crown' && (<group position={[0, 0.5, 0]}><mesh material={m.hat}><cylinderGeometry args={[0.34, 0.34, 0.18, 6, 1, true]} /></mesh>{[0, 1, 2, 3, 4, 5].map((k) => <mesh key={k} material={m.hat} position={[Math.cos(k * 1.047) * 0.34, 0.16, Math.sin(k * 1.047) * 0.34]}><coneGeometry args={[0.07, 0.18, 4]} /></mesh>)}</group>)}
           {suitUp && (<group position={[0, 0.06, 0.02]}>
             <mesh material={m.bubble}><sphereGeometry args={[0.98, 32, 24]} /></mesh>

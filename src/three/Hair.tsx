@@ -228,6 +228,33 @@ export const HairModel: React.FC<{ style: HairStyle; color: string; tips?: strin
         <mesh material={pp.dark} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.08, 0.04, 8, 18]} /></mesh>
         <mesh material={mat} position={[sx * 0.04, -0.26, 0]} castShadow><capsuleGeometry args={[0.11, 0.34, 6, 14]} /></mesh>
       </group>))}</group>);
+    // ---- newer styles
+    case 'mohawk': return (<group><Fade {...pp} top={false} />
+      <mesh material={mat} rotation={[0, Math.PI / 2, 0]} position={[0, 0.02, 0]} scale={[1, 1, 0.32]}><sphereGeometry args={[0.66, 28, 16, 0, Math.PI * 2, 0, 1.75]} /></mesh>
+      {Array.from({ length: 8 }, (_, i) => { const a = -0.75 + (i / 7) * 2.2, r = 0.72; return <mesh key={i} material={mat} position={[0, Math.cos(a) * r, -Math.sin(a) * r]} rotation={[-a, 0, 0]} castShadow><coneGeometry args={[0.13, 0.42, 10]} /></mesh>; })}</group>);
+    case 'pixie': return (<group><Cap mat={mat} r={0.62} theta={1.3} />
+      <mesh material={mat} position={[-0.14, 0.4, 0.4]} rotation={[0.5, 0, 0.5]} scale={[1.3, 0.38, 0.7]} castShadow><sphereGeometry args={[0.28, 20, 14]} /></mesh></group>);
+    case 'highpuff': return (<group><Cap mat={pp.coil} r={0.615} />
+      <mesh material={pp.dark} position={[0, 0.6, -0.14]} rotation={[0.3, 0, 0]}><torusGeometry args={[0.15, 0.05, 8, 20]} /></mesh>
+      <mesh material={pp.coil} position={[0, 0.84, -0.2]} castShadow><sphereGeometry args={[0.34, 24, 18]} /></mesh></group>);
+    case 'bantu': return (<group><Cap mat={mat} r={0.612} />
+      {[[0, 0.62, 0.05], [0.34, 0.5, 0.06], [-0.34, 0.5, 0.06], [0.2, 0.5, -0.34], [-0.2, 0.5, -0.34], [0.45, 0.2, -0.3], [-0.45, 0.2, -0.3]].map((p, i) => (
+        <group key={i} position={p as [number, number, number]}><mesh material={pp.coil} scale={[1, 0.8, 1]}><sphereGeometry args={[0.12, 14, 12]} /></mesh><mesh material={pp.coil} position={[0, 0.07, 0]}><sphereGeometry args={[0.07, 10, 8]} /></mesh></group>))}</group>);
+    case 'topknot': return (<group><Cap mat={mat} r={0.615} />
+      <mesh material={pp.dark} position={[0, 0.64, -0.06]}><torusGeometry args={[0.1, 0.04, 8, 18]} /></mesh>
+      <mesh material={mat} position={[0, 0.78, -0.06]} castShadow><sphereGeometry args={[0.18, 18, 14]} /></mesh></group>);
+    case 'spacebuns': return (<group><Cap mat={mat} r={0.615} />
+      {[-1, 1].map((sx) => (<group key={sx} position={[sx * 0.33, 0.6, -0.08]}>
+        <mesh material={pp.dark} rotation={[Math.PI / 2, 0, sx * 0.5]}><torusGeometry args={[0.13, 0.04, 8, 18]} /></mesh>
+        <mesh material={mat} position={[sx * 0.04, 0.13, 0]} castShadow><sphereGeometry args={[0.2, 18, 14]} /></mesh></group>))}</group>);
+    case 'sidepony': return (<group><Cap mat={mat} r={0.615} tilt={0.3} />
+      <group position={[0.56, 0.2, -0.16]} rotation={[0.25, 0, -0.5]}>
+        <mesh material={pp.dark} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.1, 0.05, 8, 18]} /></mesh>
+        <mesh material={mat} position={[0.06, -0.14, 0]}><sphereGeometry args={[0.17, 16, 12]} /></mesh>
+        <mesh material={mat} position={[0.1, -0.52, 0.06]} rotation={[0.2, 0, 0.35]} castShadow><capsuleGeometry args={[0.16, 0.62, 6, 14]} /></mesh></group></group>);
+    case 'wavylong': return (<group><Cap mat={pp.wave} r={0.615} tilt={0.4} />
+      <mesh material={pp.side} position={[0, -0.38, -0.06]} castShadow><cylinderGeometry args={[0.61, 0.8, 1.06, 40, 1, true, Math.PI - 2, 4]} /></mesh>
+      {Array.from({ length: 9 }, (_, i) => { const a = Math.PI - 2 + (i / 8) * 4; return <mesh key={i} material={mat} position={[Math.sin(a) * 0.78, -0.9, Math.cos(a) * 0.78 - 0.06]}><sphereGeometry args={[0.11, 10, 8]} /></mesh>; })}</group>);
     default: return null;
   }
 };

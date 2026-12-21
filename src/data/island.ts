@@ -86,21 +86,22 @@ export const PANTS = ['#3a2a78', '#22183a', '#2f4f8f', '#5a6b8f', '#6b7280', '#c
 export const SHOES = ['#ffffff', '#22183a', '#ff4d4d', '#ff5fa2', '#46c2ff', '#ffd23f', '#3ee0b5', '#8d5532'];
 export const HAT_COLORS = ['#ff5fa2', '#7c4dff', '#46c2ff', '#3ee0b5', '#ffd23f', '#ff7a3d', '#ff4d4d', '#22183a', '#ffffff', '#2f9e57'];
 export const HAIR_GROUPS: { name: string; styles: Look['hairStyle'][] }[] = [
-  { name: 'Short', styles: ['buzz', 'fade', 'waves', 'crop', 'swoop', 'fringe', 'spiky', 'bald'] },
-  { name: 'Curly & coily', styles: ['curlytop', 'minifro', 'afro', 'frohawk', 'twists', 'puffs', 'curls', 'curlyback'] },
-  { name: 'Braids & locs', styles: ['cornrows', 'braids', 'locs'] },
-  { name: 'Long & tied', styles: ['long', 'ponytail', 'pigtails', 'bob', 'bun'] },
+  { name: 'Short', styles: ['buzz', 'fade', 'waves', 'crop', 'swoop', 'fringe', 'spiky', 'mohawk', 'pixie', 'bald'] },
+  { name: 'Curly & coily', styles: ['curlytop', 'minifro', 'afro', 'frohawk', 'twists', 'puffs', 'highpuff', 'curls', 'curlyback'] },
+  { name: 'Braids & locs', styles: ['cornrows', 'braids', 'locs', 'bantu'] },
+  { name: 'Long & tied', styles: ['long', 'wavylong', 'ponytail', 'sidepony', 'pigtails', 'spacebuns', 'topknot', 'bob', 'bun'] },
 ];
 export const HAIR_NAMES: Record<Look['hairStyle'], string> = {
   buzz: 'Buzz cut', fade: 'Fade', waves: '360 waves', crop: 'Short & neat', swoop: 'Swoop', fringe: 'Bangs', spiky: 'Spiky', bald: 'Shaved',
   curlytop: 'Curly top', minifro: 'Short afro', afro: 'Big afro', frohawk: 'Frohawk', twists: 'Twists', puffs: 'Puffs', curls: 'Curls', curlyback: 'Curly halo',
   cornrows: 'Cornrows', braids: 'Box braids', locs: 'Locs', long: 'Long', ponytail: 'Ponytail', pigtails: 'Pigtails', bob: 'Bob', bun: 'Bun',
+  mohawk: 'Mohawk', pixie: 'Pixie cut', highpuff: 'High puff', bantu: 'Bantu knots', wavylong: 'Long waves', sidepony: 'Side ponytail', spacebuns: 'Space buns', topknot: 'Top knot',
 };
 export const HAIR_STYLES: Look['hairStyle'][] = HAIR_GROUPS.flatMap((g) => g.styles);
-export const BOY_HAIR: Look['hairStyle'][] = ['fade', 'waves', 'crop', 'swoop', 'fringe', 'spiky', 'buzz', 'curlytop', 'minifro', 'afro', 'frohawk', 'twists', 'cornrows', 'braids', 'locs'];
-export const GIRL_HAIR: Look['hairStyle'][] = ['puffs', 'curls', 'curlyback', 'afro', 'twists', 'braids', 'locs', 'long', 'ponytail', 'pigtails', 'bob', 'bun', 'cornrows', 'fringe'];
+export const BOY_HAIR: Look['hairStyle'][] = ['fade', 'waves', 'crop', 'swoop', 'fringe', 'spiky', 'buzz', 'curlytop', 'minifro', 'afro', 'frohawk', 'twists', 'cornrows', 'braids', 'locs', 'mohawk', 'topknot'];
+export const GIRL_HAIR: Look['hairStyle'][] = ['puffs', 'curls', 'curlyback', 'afro', 'twists', 'braids', 'locs', 'long', 'ponytail', 'pigtails', 'bob', 'bun', 'cornrows', 'fringe', 'spacebuns', 'sidepony', 'highpuff', 'bantu', 'wavylong', 'pixie'];
 export const GOGGLES: Look['goggles'][] = ['none', 'round', 'lab', 'star'];
-export const HATS: Look['hat'][] = ['none', 'beanie', 'cap', 'bucket', 'headband', 'durag', 'hijab', 'helmet', 'crown'];
+export const HATS: Look['hat'][] = ['none', 'beanie', 'cap', 'bucket', 'beret', 'headband', 'bow', 'flowers', 'durag', 'hijab', 'helmet', 'tiara', 'crown'];
 export const PETS: Look['pet'][] = ['none', 'robot', 'cat', 'dino', 'alien'];
 
 // starter scientists to tap and then make your own

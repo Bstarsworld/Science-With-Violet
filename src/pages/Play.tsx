@@ -168,7 +168,7 @@ const Creator: React.FC<{ initial: Look; onDone: (l: Look) => void }> = ({ initi
             </>)}
             {tab === 'goggles' && <Choices list={GOGGLES} value={look.goggles} field="goggles" names={{ none: 'None', round: 'Round', lab: 'Lab', star: 'Star ⭐' }} />}
             {tab === 'hat' && (<>
-              <Choices list={HATS} value={look.hat} field="hat" names={{ none: 'None', beanie: 'Beanie', cap: 'Cap', bucket: 'Bucket hat', headband: 'Headband', durag: 'Durag', hijab: 'Hijab', helmet: 'Space helmet', crown: 'Crown 👑' }} />
+              <Choices list={HATS} value={look.hat} field="hat" names={{ none: 'None', beanie: 'Beanie', cap: 'Cap', bucket: 'Bucket hat', headband: 'Headband', durag: 'Durag', hijab: 'Hijab', helmet: 'Space helmet', crown: 'Crown 👑', beret: 'Beret', bow: 'Big bow', flowers: 'Flower crown', tiara: 'Star tiara' }} />
               {!['none', 'helmet', 'crown'].includes(look.hat) && (<><Label>Color</Label><Swatches list={HAT_COLORS} value={look.hatColor} field="hatColor" /></>)}
             </>)}
             {tab === 'pet' && <Choices list={PETS} value={look.pet} field="pet" names={{ none: 'None', robot: 'Robot 🤖', cat: 'Cat 🐱', dino: 'Dino 🦕', alien: 'Alien 👽' }} />}

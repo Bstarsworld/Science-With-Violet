@@ -14,6 +14,7 @@ import { candy } from './Toys';
 import { planetTexture, ringTexture, glowTexture, milkyWayTexture } from './planetLook';
 import { BODIES, SATS, ZONES, bodyById, mapPos, arriveDist, N_JUNK, N_ROCKS, type Body, type Sat } from '../data/universe';
 import { halleyAt, halleyNow, halleyPath } from '../data/halley';
+import { STATIONS, type Station } from '../data/business';
 import { ROCKETS, type RocketSpec } from '../data/galaxy';
 import { SKY, type SkyThing } from '../data/sky';
 import type { Mods } from '../data/rocketParts';
@@ -32,6 +33,7 @@ export type SpaceEvents = {
   onHit: (what: 'rock' | 'sun') => void;
   onComet: () => void; // flew close to Halley's Comet
   onFuel: (used: number) => void;
+  onStation?: (id: string | null) => void; // pulled up at a space gas station
 };
 type Props = {
   start: string; dest: string | null; auto: boolean; input: React.MutableRefObject<SpaceInput>; ev: SpaceEvents; nav: React.MutableRefObject<Nav>;
@@ -171,6 +173,28 @@ const Station: React.FC = () => {
     </group>
   );
 };
+/** a space gas station: a spinning ring, a hub with fuel tanks, a docking pad with blinking lights and a big sign */
+const GasStation: React.FC<{ g: Station }> = ({ g }) => {
+  const ring = useRef<THREE.Group>(null), blink = useRef<THREE.MeshStandardMaterial>(null);
+  const m = useMemo(() => ({ hull: candy('#e8e4f4', { metalness: 0.4 }), trim: candy(g.color), tank: candy('#ffffff', { metalness: 0.3 }), dark: candy('#3a3a5a') }), [g.color]);
+  useFrame(({ clock }, dt) => { if (ring.current) ring.current.rotation.y += dt * 0.25; if (blink.current) blink.current.emissiveIntensity = 0.6 + (Math.floor(clock.elapsedTime * 2) % 2) * 2.2; });
+  return (
+    <group position={[g.x, 0.6, g.z]}>
+      <group ref={ring}>
+        <mesh material={m.hull} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[3.2, 0.35, 10, 40]} /></mesh>
+        {[0, 1, 2, 3].map((i) => <mesh key={i} material={m.dark} rotation={[0, (i * Math.PI) / 2, 0]} position={[0, 0, 0]}><boxGeometry args={[6.2, 0.14, 0.14]} /></mesh>)}
+        {Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return <mesh key={i} position={[Math.cos(a) * 3.2, 0.36, Math.sin(a) * 3.2]}><sphereGeometry args={[0.12, 8, 6]} /><meshStandardMaterial ref={i === 0 ? blink : undefined} color={g.color} emissive={g.color} emissiveIntensity={1.5} toneMapped={false} /></mesh>; })}
+      </group>
+      <mesh material={m.hull}><cylinderGeometry args={[1.1, 1.3, 1.2, 20]} /></mesh>
+      <mesh material={m.trim} position={[0, 0.75, 0]}><cylinderGeometry args={[0.9, 1.1, 0.3, 20]} /></mesh>
+      {[-1, 1].map((k) => <mesh key={k} material={m.tank} position={[k * 1.6, 0.1, 0]} rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[0.35, 0.9, 6, 12]} /></mesh>)}
+      <mesh material={m.dark} position={[0, -0.4, 1.9]}><boxGeometry args={[1.6, 0.12, 1.4]} /></mesh>
+      <Tag y={2.4} size={0.75} color="#ffe680">{`${g.emoji} ${g.name}`}</Tag>
+      <Tag y={1.6} size={0.45} color="#ffffff">⛽ Fuel · 🍿 Snacks · 🎁 Souvenirs</Tag>
+    </group>
+  );
+};
+
 const SatModel: React.FC<{ s: Sat }> = ({ s }) => {
   const [x, z] = SPOS[s.id];
   const m = useMemo(() => ({ body: candy(s.model === 'voyager' ? '#e8e4f0' : '#d9d4cc', { metalness: 0.4 }), gold: candy('#ffd23f', { metalness: 0.7, roughness: 0.25 }), panel: new THREE.MeshStandardMaterial({ color: '#2a4aa8', metalness: 0.4, roughness: 0.3 }) }), [s.model]);
@@ -259,7 +283,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
   const guide = useRef<THREE.Group>(null);
   const dots = useRef<THREE.InstancedMesh>(null);
   const power = useRef(0.3);
-  const st = useMemo(() => { const [x, z, h] = startPoint(start); return { x, z, h, v: 0, near: null as string | null, sat: null as string | null, zone: null as string | null, sunAt: 0, fireAt: 0, flash: 0, comet: false }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useMemo(() => { const [x, z, h] = startPoint(start); return { x, z, h, v: 0, near: null as string | null, sat: null as string | null, gas: null as string | null, zone: null as string | null, sunAt: 0, fireAt: 0, flash: 0, comet: false }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const field = useMemo(makeField, []);
   const junkMesh = useRef<THREE.InstancedMesh>(null), rockMesh = useRef<THREE.InstancedMesh>(null), boltMesh = useRef<THREE.InstancedMesh>(null);
   const deadAt = useMemo(() => ({ junk: new Float64Array(N_JUNK), rocks: new Float64Array(N_ROCKS) }), []);
@@ -338,6 +362,9 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
     let sat: string | null = null;
     for (const s of SATS) { const p = SPOS[s.id]; if (Math.hypot(st.x - p[0], st.z - p[1]) < 4) sat = s.id; }
     if (sat !== st.sat) { st.sat = sat; ev.onSat(sat); }
+    let gas: string | null = null;
+    for (const g of STATIONS) if (Math.hypot(st.x - g.x, st.z - g.z) < 7) gas = g.id;
+    if (gas !== st.gas) { st.gas = gas; ev.onStation?.(gas); }
     // ---- zones
     const rs = Math.hypot(st.x, st.z), [ex, ez] = BPOS.earth;
     const zone = Math.hypot(st.x - ex, st.z - ez) < 14 ? 'junk' : rs > ZONES[1].inner && rs < ZONES[1].outer ? 'belt' : rs > ZONES[2].inner ? 'kuiper' : null;
@@ -470,6 +497,7 @@ const Flight: React.FC<Props> = ({ start, dest, auto, input, ev, nav, spec, mods
       <Orbits />
       {BODIES.map((b) => <Planet key={b.id} b={b} />)}
       {SATS.map((s) => <SatModel key={s.id} s={s} />)}
+      {STATIONS.map((g) => <GasStation key={g.id} g={g} />)}
       <instancedMesh ref={junkMesh} args={[new THREE.BoxGeometry(1, 0.5, 0.7), m.junk, N_JUNK]} frustumCulled={false} />
       <instancedMesh ref={rockMesh} args={[rockGeo, m.rock, N_ROCKS]} frustumCulled={false} />
       <primitive object={kuiper} />

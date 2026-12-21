@@ -7,6 +7,7 @@ import { Billboard, OrbitControls, Stars } from '@react-three/drei';
 import { FastCanvas } from './FastCanvas';
 import { Label } from './Label';
 import { SLOTS, rideById, type RideId } from '../data/park';
+import { STANDS } from '../data/business';
 
 const RING = 14;
 const slotAt = (k: number) => { const a = (k / SLOTS) * Math.PI * 2, x = Math.cos(a) * RING, z = Math.sin(a) * RING; return { x, z, rot: Math.atan2(-x, -z) }; };
@@ -108,7 +109,25 @@ const Guests: React.FC<{ n: number }> = ({ n }) => {
   return <instancedMesh ref={m} args={[undefined, undefined, N]} frustumCulled={false}><capsuleGeometry args={[0.22, 0.5, 4, 8]} /><meshStandardMaterial /></instancedMesh>;
 };
 
-const Scene: React.FC<{ slots: (RideId | null)[]; picked: number | null; onPick: (k: number) => void; riding: { slot: number; at: number } | null; guests: number }> = ({ slots, picked, onPick, riding, guests }) => {
+/** a little snack cart: striped umbrella, counter and a spinning sign */
+const Stand: React.FC<{ k: number; emoji: string; name: string }> = ({ k, emoji, name }) => {
+  const sign = useRef<THREE.Group>(null);
+  useFrame((_, dt) => { if (sign.current) sign.current.rotation.y += dt; });
+  const c = [M.pink, M.blue, M.yellow][k % 3];
+  return (
+    <group>
+      <mesh material={M.white} position={[0, 0.5, 0]}><boxGeometry args={[1.8, 1, 1]} /></mesh>
+      <mesh material={c} position={[0, 1.04, 0]}><boxGeometry args={[1.9, 0.08, 1.1]} /></mesh>
+      {[-1, 1].map((s) => <mesh key={s} material={M.dark} position={[s * 0.6, 0.12, 0.55]}><cylinderGeometry args={[0.16, 0.16, 0.12, 12]} /></mesh>)}
+      <mesh material={M.metal} position={[0, 1.8, 0]}><cylinderGeometry args={[0.04, 0.04, 1.6, 6]} /></mesh>
+      {Array.from({ length: 8 }, (_, i) => <mesh key={i} material={i % 2 ? M.white : c} position={[0, 2.55, 0]} rotation={[0, (i / 8) * Math.PI * 2, 0]}><coneGeometry args={[1.3, 0.5, 8, 1, true, 0, Math.PI / 4]} /></mesh>)}
+      <group ref={sign} position={[0, 3.3, 0]}><Billboard><Label fontSize={0.8}>{emoji}</Label></Billboard></group>
+      <Billboard position={[0, 4.1, 0]}><Label fontSize={0.42}>{name}</Label></Billboard>
+    </group>
+  );
+};
+
+const Scene: React.FC<{ slots: (RideId | null)[]; picked: number | null; onPick: (k: number) => void; riding: { slot: number; at: number } | null; guests: number; onStand?: (id: string) => void }> = ({ slots, picked, onPick, riding, guests, onStand }) => {
   const { camera } = useThree();
   const clock = useRef(0), groups = useRef<(THREE.Group | null)[]>([]);
   const tmp = useMemo(() => ({ p: new THREE.Vector3(), l: new THREE.Vector3() }), []);
@@ -143,12 +162,17 @@ const Scene: React.FC<{ slots: (RideId | null)[]; picked: number | null; onPick:
           {id && <Billboard position={[0, id === 'drop' ? 11.5 : id === 'ferris' ? 8.4 : 6.2, 0]}><Label fontSize={0.6}>{`${rideById(id)!.emoji} ${rideById(id)!.name}`}</Label></Billboard>}
         </group>); })}
       <Guests n={Math.min(70, guests)} />
+      {/* food stands on the path: tap one for snacks (or to buy the stand) */}
+      {STANDS.map((st, k) => { const a = ([1, 7, 11][k] * Math.PI) / 8, x = Math.cos(a) * 11, z = Math.sin(a) * 11; return (
+        <group key={st.id} position={[x, 0, z]} rotation={[0, Math.atan2(-x, -z), 0]} onClick={(e) => { e.stopPropagation(); if (!riding) onStand?.(st.id); }}>
+          <Stand k={k} emoji={st.emoji} name={st.name} />
+        </group>); })}
       {!riding && <OrbitControls ref={ctl} enablePan={false} minDistance={12} maxDistance={48} maxPolarAngle={1.35} />}
     </>
   );
 };
 
-export default function ParkScene(props: { slots: (RideId | null)[]; picked: number | null; onPick: (k: number) => void; riding: { slot: number; at: number } | null; guests: number }) {
+export default function ParkScene(props: { slots: (RideId | null)[]; picked: number | null; onPick: (k: number) => void; riding: { slot: number; at: number } | null; guests: number; onStand?: (id: string) => void }) {
   return (
     <FastCanvas loading="Opening Starland…" dpr={[1, 1.5]} camera={{ position: [0, 22, 30], fov: 55, near: 0.1, far: 800 }} gl={{ antialias: true }}>
       <Scene {...props} />

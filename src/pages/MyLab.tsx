@@ -3,7 +3,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import { Link } from '../router';
 import { useProgress, getProgress, spend, wallet, addOnce, addStars, DEFAULT_LOOK } from '../store/progress';
 import { useLabs, getLabs, updateLab, addInv, takeInv, nextUid, setLabs, type Placed, type LabState } from '../store/labs';
-import { PLOTS, plotById, ITEMS, itemById, BLOCK_COLORS, BLOCK_KINDS, WALLS, FLOORS, labResearch, type Plot, type ItemCat } from '../data/labs';
+import { PLOTS, plotById, ITEMS, itemById, BLOCK_COLORS, BLOCK_KINDS, WALLS, FLOORS, labResearch, STORY, MAX_STORIES, STORY_PRICE, floorOf, storiesOf, type Plot, type ItemCat } from '../data/labs';
 import { bodyById } from '../data/universe';
 import type { Cell, Ghost, LabProps } from '../three/LabBuilder';
 import { soundFx } from '../utils/audio';
@@ -20,11 +20,11 @@ const isBlock = (id: string) => id === 'block' || id === 'glass' || id === 'glow
 const dimsOf = (id: string, r: number) => { const it = itemById(id); const w = it?.w || 1, d = it?.d || 1; return r % 2 ? [d, w] : [w, d]; };
 
 // what's under each floor square: how high you can build there, and whether something is in the way
-function layout(lab: LabState, N: number, skip?: number) {
-  const top = Array.from({ length: N }, () => new Array(N).fill(0));
+function layout(lab: LabState, N: number, skip?: number, level = 0) {
+  const top = Array.from({ length: N }, () => new Array(N).fill(level * STORY)); // (each floor starts at its own height)
   const blocked = Array.from({ length: N }, () => new Array(N).fill(false));
   for (const it of lab.items) {
-    if (it.wall || it.u === skip) continue;
+    if (it.wall || it.u === skip || floorOf(it.y) !== level) continue;
     const info = itemById(it.id); const [w, d] = dimsOf(it.id, it.r);
     for (let x = it.x; x < it.x + w; x++) for (let z = it.z; z < it.z + d; z++) {
       if (x >= N || z >= N) continue;
@@ -199,6 +199,17 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
   const hop = useRef(0);
   const w = wallet(p);
+  // upstairs: which floor you're on, and how many your home has
+  const stories = storiesOf(lab, labs.stories?.[plot.id] || 1);
+  const [level, setLevel] = useState(0);
+  const base = level * STORY;
+  const goFloor = (k: number) => { setLevel(k); setHand(null); setSelected(null); soundFx.playWhoosh?.(); if (mode === 'explore') walkTarget.current = { x: 0.5, y: k * STORY, z: N / 2 - 1.5 }; };
+  const addStory = () => {
+    const price = STORY_PRICE[stories] || 0; if (stories >= MAX_STORIES) return;
+    if (!spend(price)) { toast(`You need ${price - wallet(getProgress())} more Science Coins to build another floor`, '🪙'); return; }
+    setLabs((L) => ({ stories: { ...(L.stories || {}), [plot.id]: stories + 1 } })); soundFx.playFanfare?.();
+    toast(`You built floor ${stories + 1}! Head upstairs and decorate it.`, '🏠'); goFloor(stories);
+  };
   const research = labResearch(lab, plot);
   const canCollect = research > 0 && lab.collected !== today();
 
@@ -209,18 +220,18 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
     if (wallItem) {
       if (!hover.wall) return null;
       const iw = info!.w; const x = Math.min(hover.x, N - iw);
-      const clash = lab.items.some((it) => it.wall === hover.wall && it.x < x + iw && x < it.x + (itemById(it.id)?.w || 1));
-      return { id: hand, x, z: 0, y: 0, r: 0, wall: hover.wall, ok: !clash };
+      const clash = lab.items.some((it) => it.wall === hover.wall && floorOf(it.y) === level && it.x < x + iw && x < it.x + (itemById(it.id)?.w || 1));
+      return { id: hand, x, z: 0, y: base, r: 0, wall: hover.wall, ok: !clash };
     }
     if (hover.wall) return null;
     const [iw, id] = dimsOf(hand, rot);
     const x = Math.min(hover.x, N - iw), z = Math.min(hover.z, N - id);
-    const { top, blocked } = layout(lab, N);
-    let y = 0, flat = true, free = true; const first = top[x][z];
+    const { top, blocked } = layout(lab, N, undefined, level);
+    let y = base, flat = true, free = true; const first = top[x][z];
     for (let i = x; i < x + iw; i++) for (let k = z; k < z + id; k++) { y = Math.max(y, top[i][k]); if (top[i][k] !== first) flat = false; if (blocked[i][k]) free = false; }
-    return { id: hand, x, z, y, r: rot, c: isBlock(hand) || hand === 'beanbag' || hand === 'rug' ? color : undefined, ok: free && flat && y < 6 };
+    return { id: hand, x, z, y, r: rot, c: isBlock(hand) || hand === 'beanbag' || hand === 'rug' ? color : undefined, ok: free && flat && y - base < (level < stories - 1 ? 4 : 6) };
   };
-  const ghost = useMemo(() => ghostAt(hover), [hand, hover, rot, lab, N, mode, color]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ghost = useMemo(() => ghostAt(hover), [hand, hover, rot, lab, N, mode, color, level, stories]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // place where you tapped (phones have no hover, so work it out from the tap itself)
   const place = (c: Cell | null) => {
@@ -244,7 +255,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
     if (it.wall) return false;
     const info = itemById(it.id); const h = isBlock(it.id) ? 1 : info?.surface; if (!h) return false;
     const [iw, id] = dimsOf(it.id, it.r);
-    return lab.items.some((o) => o.u !== it.u && !o.wall && o.y >= it.y + h - 0.01 && (() => { const [ow, od] = dimsOf(o.id, o.r); return o.x < it.x + iw && it.x < o.x + ow && o.z < it.z + id && it.z < o.z + od; })());
+    return lab.items.some((o) => o.u !== it.u && !o.wall && floorOf(o.y) === floorOf(it.y) && o.y >= it.y + h - 0.01 && (() => { const [ow, od] = dimsOf(o.id, o.r); return o.x < it.x + iw && it.x < o.x + ow && o.z < it.z + id && it.z < o.z + od; })());
   };
   const remove = (it: Placed, toHand = false) => {
     if (holdsUp(it)) { toast('Take the things on top off first', '🧱'); return; }
@@ -257,15 +268,42 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
     if (it.wall) return;
     const r = (it.r + 1) % 4; const [iw, id] = dimsOf(it.id, r);
     if (it.x + iw > N || it.z + id > N) { toast('No room to turn it here', '↪️'); return; }
-    const { blocked } = layout({ ...lab, items: lab.items.filter((x) => x.u !== it.u) }, N);
+    const { blocked } = layout({ ...lab, items: lab.items.filter((x) => x.u !== it.u) }, N, undefined, floorOf(it.y));
     for (let i = it.x; i < it.x + iw; i++) for (let k = it.z; k < it.z + id; k++) if (blocked[i][k]) { toast('Something is in the way', '↪️'); return; }
     updateLab(plot.id, (l) => ({ items: l.items.map((x) => (x.u === it.u ? { ...x, r } : x)) })); soundFx.playPop?.(1.2);
   };
 
+  // Toca Boca style: press on anything and drag it somewhere new (let go where it can't fit and it hops back)
+  const drag = useRef<{ it: Placed; x: number; y: number; on: boolean } | null>(null);
+  const hoverRef = useRef(hover); hoverRef.current = hover;
+  const ghostAtRef = useRef(ghostAt); ghostAtRef.current = ghostAt;
+  const holdsUpRef = useRef(holdsUp); holdsUpRef.current = holdsUp;
+  const grab = (it: Placed, e: PointerEvent) => { drag.current = { it, x: e.clientX, y: e.clientY, on: false }; };
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = drag.current; if (!d || d.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+      if (holdsUpRef.current(d.it)) { drag.current = null; toast('Take the things on top off first', '🧱'); return; }
+      d.on = true; // pick it up
+      updateLab(plot.id, (l) => ({ items: l.items.filter((x) => x.u !== d.it.u) }));
+      setHand(d.it.id); setRot(d.it.r); if (d.it.c) setColor(d.it.c); setSelected(null); soundFx.playPop?.(1.3);
+    };
+    const up = () => {
+      const d = drag.current; drag.current = null; if (!d?.on) return;
+      const g = ghostAtRef.current(hoverRef.current), ok = !!g && g.ok;
+      const { wall: _w, ...rest } = d.it; void _w; // eslint-disable-line @typescript-eslint/no-unused-vars
+      const back: Placed = ok ? { ...rest, x: g!.x, z: g!.z, y: g!.y, r: g!.r, ...(g!.wall ? { wall: g!.wall } : {}) } : d.it;
+      updateLab(plot.id, (l) => ({ items: [...l.items, back] }));
+      setHand(null); setSelected(back.u); soundFx.playPop?.(ok ? 1 : 0.7);
+      if (!ok) toast('No room there, so it hopped back', '↩️');
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  }, [plot.id]);
+
   const onCell = (c: Cell) => {
     if (mode === 'explore') {
       if (c.wall) return;
-      const { top, blocked } = layout(lab, N);
+      const { top, blocked } = layout(lab, N, undefined, level);
       if (blocked[c.x][c.z]) return;
       walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 };
       return;
@@ -325,7 +363,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const here = mmo.world?.w === 'lab' && mmo.world.key === `lab:${mmo.me?.id}:${plot.id}`;
   useEffect(() => { if (!here) return; for (const id of waiting) invite(id); waiting.clear(); }, [here]);
   useEffect(() => { if (!shared) return; const t = setTimeout(() => shareLab(plot.id, lab), 1500); return () => clearTimeout(t); }, [lab, shared]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop, online: shared && mmo.world?.w === 'lab' };
+  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop, online: shared && mmo.world?.w === 'lab', level, stories, onItemDown: mode === 'build' && !hand ? grab : undefined };
   return (
     <>
       <section data-game className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="Your 3D lab">
@@ -348,6 +386,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
                 <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); setFact(null); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🚶 Explore'}</button>
               ))}
             </div>
+            <FloorPicker level={level} stories={stories} onPick={goFloor} onAdd={stories < MAX_STORIES && mode === 'build' ? addStory : undefined} price={STORY_PRICE[stories]} />
           </div>
           <div className="pointer-events-auto flex items-center gap-2">
             {research > 0 && <button onClick={collect} disabled={!canCollect} className={`rounded-2xl px-3 py-2 font-display text-sm shadow-[0_4px_0_rgba(0,0,0,.2)] ${canCollect ? 'bg-mint text-grape animate-bounce' : 'bg-white/80 text-grape/60'}`}>🔬 {canCollect ? <>Collect {research}<span className="hidden sm:inline"> discoveries</span></> : <>Tomorrow<span className="hidden sm:inline">: more discoveries</span></>}</button>}
@@ -364,6 +403,9 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
             <button className="btn btn-sun btn-sm" onClick={() => remove(sel, true)}>✋ Move</button>
             <button className="btn btn-white btn-sm" onClick={() => remove(sel)}>{isBlock(sel.id) ? '🗑️ Remove' : '📦 Put away'}</button>
           </div>
+        )}
+        {mode === 'build' && !hand && !sel && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] bg-white/85 text-grape rounded-2xl px-3 py-1.5 text-xs font-semibold pointer-events-none">✋ Press and drag anything to move it · tap it to turn or put it away</div>
         )}
         {mode === 'build' && hand && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] bg-white/95 text-grape rounded-2xl px-3 py-2 flex items-center gap-2 text-sm shadow-[0_6px_0_rgba(0,0,0,.2)]">
@@ -434,6 +476,20 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   );
 };
 
+// ---------------- the floors of a home ----------------
+const FloorPicker: React.FC<{ level: number; stories: number; onPick: (k: number) => void; onAdd?: () => void; price?: number }> = ({ level, stories, onPick, onAdd, price }) => {
+  if (stories < 2 && !onAdd) return null;
+  return (
+    <div className="flex items-center bg-white/95 rounded-2xl p-1 shadow-[0_4px_0_rgba(0,0,0,.2)] pointer-events-auto" role="group" aria-label="Floors">
+      <span className="px-1.5 text-xs font-display text-grape/70">Floor</span>
+      {Array.from({ length: stories }, (_, k) => (
+        <button key={k} onClick={() => onPick(k)} aria-pressed={level === k} className={`min-w-9 px-2.5 py-1.5 rounded-xl font-display text-sm ${level === k ? 'bg-violet text-white' : 'text-grape'}`}>{k === 0 ? '1' : k === 1 ? '⬆ 2' : '⬆ 3'}</button>
+      ))}
+      {onAdd && <button onClick={onAdd} className="ml-1 px-2.5 py-1.5 rounded-xl bg-sun text-grape font-display text-xs whitespace-nowrap" title="Build another floor">➕ Floor · 🪙 {price}</button>}
+    </div>
+  );
+};
+
 // ---------------- online: homes are private; invite friends in, visit when a friend invites you ----------------
 const waiting = new Set<number>(); // friends to invite as soon as my door is open
 const InviteButton: React.FC<{ plotId: string; lab: LabState }> = ({ plotId, lab }) => {
@@ -499,6 +555,7 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
   const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
   const hop = useRef(0);
   const [fact, setFact] = useState<{ name: string; text: string } | null>(null);
+  const [level, setLevel] = useState(0);
   useEffect(() => { autoConnect(); }, []);
   const ok = labAllowed(id);
   useEffect(() => { if (ok && mmo.status === 'online' && (!mmo.visit || mmo.visit.owner !== id)) visitLab(id); }, [mmo.status, id, ok]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -513,9 +570,10 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
     </section>
   );
   const N = plot.size;
+  const stories = storiesOf(lab);
   const sceneProps: LabProps = {
-    plot, lab, look, mode: 'explore', ghost: null, selected: null, onHover: () => {}, hop, walkTarget, online: mmo.world?.w === 'lab',
-    onCell: (c) => { if (c.wall) return; const { top, blocked } = layout(lab, N); if (blocked[c.x]?.[c.z]) return; walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 }; },
+    plot, lab, look, mode: 'explore', ghost: null, selected: null, onHover: () => {}, hop, walkTarget, online: mmo.world?.w === 'lab', level: Math.min(level, stories - 1), stories,
+    onCell: (c) => { if (c.wall) return; const { top, blocked } = layout(lab, N, undefined, level); if (blocked[c.x]?.[c.z]) return; walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 }; },
     onItem: (it) => { const info = itemById(it.id); if (it.id === 'trampoline') { hop.current++; soundFx.playBubble?.(); } else soundFx.playChime?.(); if (info?.fact) setFact({ name: info.name, text: info.fact }); },
   };
   return (
@@ -527,6 +585,7 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
           <div className="font-display text-lg leading-tight">{v.nick}’s lab · {plot.emoji} {plot.name}</div>
         </div>
         <button className="btn btn-white btn-sm" onClick={onBack}>← My labs</button>
+        <FloorPicker level={Math.min(level, stories - 1)} stories={stories} onPick={(k) => { setLevel(k); walkTarget.current = { x: 0.5, y: k * STORY, z: N / 2 - 1.5 }; soundFx.playWhoosh?.(); }} />
         {(v.plots?.length || 0) > 1 && <div className="flex flex-wrap gap-1.5">{v.plots!.map((pid) => { const pp = plotById(pid); return pp ? <button key={pid} className={`btn btn-sm ${pid === v.plot ? 'btn-sun' : 'btn-white'}`} onClick={() => visitLab(id, pid)}>{pp.emoji} {pp.name}</button> : null; })}</div>}
       </div>
       <TalkBar className="absolute z-10 left-3 sm:left-5 bottom-24" />
