@@ -87,6 +87,13 @@ export function useHoliday(): Holiday | null {
   }, []);
   return h;
 }
+/** winter on the kid's clock (December, January, February): snow falls on Earth */
+export const winterAt = (ms: number) => { const m = new Date(ms).getMonth(); return m === 11 || m <= 1; };
+export function useWinter() {
+  const [w, setW] = useState(() => winterAt(nowMs()));
+  useEffect(() => { const t = setInterval(() => setW(winterAt(nowMs())), 60000); return () => clearInterval(t); }, []);
+  return w;
+}
 /** a clock that ticks every second (for the countdown) */
 export function useNow(every = 1000) {
   const [t, setT] = useState(nowMs);

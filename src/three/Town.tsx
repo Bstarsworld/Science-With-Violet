@@ -26,8 +26,8 @@ import { Model } from './Furniture';
 import type { RealRocket } from '../data/realRockets';
 import type { LabItem } from '../data/labs';
 import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
-import { HolidayDecor } from './Holiday';
-import { useHoliday } from '../data/holidays';
+import { HolidayDecor, Snow } from './Holiday';
+import { useHoliday, useWinter } from '../data/holidays';
 
 export const TR = 26; // town planet radius
 export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go before survival (angle)
@@ -114,7 +114,7 @@ const Ground: React.FC<{ b: Body; snowy?: boolean }> = ({ b, snowy }) => {
   const L = b.land!; const pal = L.palette;
   return (
     <>
-      <Terrain b={b} />
+      <Terrain b={b} snowy={snowy} />
       {/* the town square: a big flat pad around the landing spot */}
       <OnGround p={[0, TR, 0]} lift={0.02}><mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[TR * Math.sin(BPOLAR) + 2.6, 48]} /><meshStandardMaterial color={L.surface === 'cloud' ? '#e8e4f4' : '#ffffff'} transparent opacity={L.surface === 'earth' ? 0.0 : 0.32} roughness={0.6} /></mesh></OnGround>
       {L.surface === 'cloud' && <CloudPuffs color={pal.ground} />}
@@ -312,6 +312,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const marks = useMemo(() => terrainMarks().map((m) => ({ m: { name: m.name!, fact: m.fact!, kind: m.kind as string }, n: markDir(m), r: (m.solid || 0) + 3.2 })), [body.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearMark = useRef<string | null>(null);
   const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
+  const winter = useWinter() && body.id === 'earth' && !filmCam; // it snows on Earth in Dec, Jan and Feb
   const holiday = useHoliday(), holi = body.id === 'earth' && !filmCam ? holiday : null; // Violet Town dresses up for the holidays
   const holiRef = useRef(holi); holiRef.current = holi;
   const holiV = useMemo(() => new THREE.Vector3(...HOLI_POINT).normalize(), []);
@@ -414,7 +415,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       <ambientLight intensity={airless(body.id) ? 0.32 : 0.6} />
       <hemisphereLight args={[pal.light, pal.ground2, airless(body.id) ? 0.6 : 1.1]} />
       <directionalLight position={[30, 60, 20]} intensity={sunlight(body.id)} color={pal.light} />
-      <Ground b={body} snowy={holi?.id === 'xmas'} />
+      <Ground b={body} snowy={winter} />
       {/* the landing pad and your rocket */}
       <OnGround p={[0, TR, 0]}>
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[2.4, 2.8, 48]} /><primitive object={pad} attach="material" /></mesh>
@@ -429,6 +430,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       {BUILDINGS.filter((b) => b.id !== 'npc').map((b) => <OnGround key={b.id} p={buildingPoint(b.az)}><Building {...b} locked={!free} /></OnGround>)}
       <OnGround p={TELE_POINT}><Teleporter /></OnGround>
       {holi && <HolidayDecor h={holi} />}
+      {winter && <Snow />}
       {lots.map((h) => h.own
         ? <React.Fragment key={h.id}><OnGround p={homePoint(h.slot)}><Home name={h.name} emoji={h.emoji} /></OnGround><OnGround p={carportPoint(h.slot)}><Carport /></OnGround></React.Fragment>
         : <OnGround key={h.id} p={homePoint(h.slot)}><ForSale name={h.name} emoji={h.emoji} price={h.price} /></OnGround>)}

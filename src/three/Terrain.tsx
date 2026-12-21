@@ -218,7 +218,14 @@ function lumpy(detail = 1, seed = 3, squash = 0.8) {
 }
 
 const ROCKY = ['regolith', 'rust', 'comet', 'sulfur'];
-export const Terrain: React.FC<{ b: Body }> = ({ b }) => {
+/** winter: dry land turns mostly white, in soft patches (the sea stays blue) */
+const SNOW = new THREE.Color('#f4f8ff');
+function snowOn(n: THREE.Vector3, c: THREE.Color) {
+  if (terrainHeight(n) < -0.05) return; // the sea
+  const patch = 0.5 + 0.5 * Math.sin(n.x * 9.1 + Math.cos(n.z * 7.3) * 2) * Math.cos(n.y * 8.7 - n.z * 5.2);
+  c.lerp(SNOW, 0.72 + 0.25 * patch);
+}
+export const Terrain: React.FC<{ b: Body; snowy?: boolean }> = ({ b, snowy }) => {
   const w = setTerrainWorld(b.id), s = w.s;
   const geo = useMemo(() => {
     const cloud = flatCloud(s.pattern);
@@ -229,11 +236,11 @@ export const Terrain: React.FC<{ b: Body }> = ({ b }) => {
       if (perFace) {
         cen.set(0, 0, 0); for (let k = 0; k < 3; k++) cen.add(v.fromBufferAttribute(pos, i + k)); cen.normalize(); paint(w, cen, c);
         for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
-      } else for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); paint(w, v, c); col.set([c.r, c.g, c.b], (i + k) * 3); }
+      } else for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); paint(w, v, c); if (snowy) snowOn(v, c); col.set([c.r, c.g, c.b], (i + k) * 3); }
       for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); const h = cloud ? -0.3 : terrainHeight(v); v.multiplyScalar(TR + h); pos.setXYZ(i + k, v.x, v.y, v.z); }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
-  }, [w, s]);
+  }, [w, s, snowy]);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 - (s.shine || 0) * 0.65, metalness: s.pattern === 'deck' ? 0.4 : 0, flatShading: ROCKY.includes(s.pattern) || s.pattern === 'grooves' }), [s]);
   return (
     <>

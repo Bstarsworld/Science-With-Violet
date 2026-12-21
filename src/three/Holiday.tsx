@@ -3,7 +3,7 @@
 // data/holidays.ts (it changes by itself with the date).
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Sparkles } from '@react-three/drei';
 import { Label } from './Label';
 import { candy } from './Toys';
@@ -46,7 +46,6 @@ export const HolidayDecor: React.FC<{ h: Holiday }> = ({ h }) => {
       <ShopLights colors={kit.lights} />
       <OnGround p={HOLI_POINT}><Centerpiece h={h} kit={kit} /></OnGround>
       {SPOTS.map(([p, a], i) => <OnGround key={i} p={townPoint(p * deg, a * deg)}><PropModel kind={kit.props[i % kit.props.length]} color={kit.lights[i % kit.lights.length]} seed={i} /></OnGround>)}
-      {kit.snow && <Sparkles count={220} scale={[70, 34, 70]} position={[0, TR + 8, 0]} size={7} speed={0.5} color="#ffffff" />}
       {kit.fall?.map((c) => <Sparkles key={c} count={Math.round(120 / kit.fall!.length)} scale={[60, 30, 60]} position={[0, TR + 8, 0]} size={5} speed={0.6} color={c} />)}
       {kit.fireworks && <Fireworks colors={kit.fireworks} />}
     </>
@@ -215,6 +214,43 @@ const PropModel: React.FC<{ kind: Prop; color: string; seed: number }> = ({ kind
     case 'pie': return <group><mesh material={mat('#e0a04a')} position={[0, 0.15, 0]}><cylinderGeometry args={[0.5, 0.42, 0.3, 18]} /></mesh><Billboard position={[0, 0.9, 0]}><Label fontSize={0.5} color="#ffd23f" outlineWidth={0.06} outlineColor="#1d0b4f">π</Label></Billboard></group>;
   }
   return null;
+};
+
+// ---------------------------------------------------------------- winter snow, falling around wherever you are
+export const Snow: React.FC = () => {
+  const N = 900, R = 24, H = 18;
+  const { camera } = useThree();
+  const f = useMemo(() => {
+    const pos = new Float32Array(N * 3), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d')!;
+    const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.5, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+    const m = new THREE.PointsMaterial({ size: 0.22, map: new THREE.CanvasTexture(c), color: '#ffffff', transparent: true, alphaTest: 0.2, depthWrite: false, toneMapped: false });
+    const sp = Float32Array.from({ length: N }, () => 1.1 + Math.random() * 1.1), ph = Float32Array.from({ length: N }, () => Math.random() * 6.283);
+    return { pos, geo, m, sp, ph, ready: false, n: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), p: new THREE.Vector3(), d: new THREE.Vector3() };
+  }, []);
+  const drop = (i: number, high: boolean) => { // a new flake somewhere above the ground near the camera
+    const r = Math.sqrt(Math.random()) * R, t = Math.random() * 6.283, h = high ? H * (0.7 + Math.random() * 0.3) : Math.random() * H;
+    f.p.copy(f.n).multiplyScalar(TR + h).addScaledVector(f.a, Math.cos(t) * r).addScaledVector(f.b, Math.sin(t) * r);
+    f.pos[i * 3] = f.p.x; f.pos[i * 3 + 1] = f.p.y; f.pos[i * 3 + 2] = f.p.z;
+  };
+  useFrame((st, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05), time = st.clock.elapsedTime;
+    f.n.copy(camera.position).normalize();
+    f.a.set(0, 1, 0); if (Math.abs(f.n.y) > 0.9) f.a.set(1, 0, 0); f.a.cross(f.n).normalize(); f.b.crossVectors(f.n, f.a);
+    if (!f.ready) { for (let i = 0; i < N; i++) drop(i, false); f.ready = true; }
+    for (let i = 0; i < N; i++) {
+      f.p.set(f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2]);
+      const len = f.p.length(); f.d.copy(f.p).divideScalar(len);
+      // drift down toward the ground, swaying a little side to side
+      f.p.addScaledVector(f.d, -f.sp[i] * dt).addScaledVector(f.a, Math.sin(time * 0.9 + f.ph[i]) * 0.5 * dt).addScaledVector(f.b, Math.cos(time * 0.7 + f.ph[i]) * 0.4 * dt);
+      if (len < TR - 0.2) { drop(i, true); continue; } // landed: start again at the top
+      if (f.d.distanceTo(f.n) * TR > R + 4) { drop(i, false); continue; } // left behind as you walk: move it near you
+      f.pos[i * 3] = f.p.x; f.pos[i * 3 + 1] = f.p.y; f.pos[i * 3 + 2] = f.p.z;
+    }
+    (f.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+  });
+  return <points geometry={f.geo} material={f.m} frustumCulled={false} />;
 };
 
 // ---------------------------------------------------------------- fireworks over the town
