@@ -87,12 +87,18 @@ export function useHoliday(): Holiday | null {
   }, []);
   return h;
 }
-/** winter on the kid's clock (December, January, February): snow falls on Earth */
-export const winterAt = (ms: number) => { const m = new Date(ms).getMonth(); return m === 11 || m <= 1; };
-export function useWinter() {
-  const [w, setW] = useState(() => winterAt(nowMs()));
-  useEffect(() => { const t = setInterval(() => setW(winterAt(nowMs())), 60000); return () => clearInterval(t); }, []);
-  return w;
+/** the season on the kid's clock (northern half of the world): winter Dec–Feb, spring Mar–May, summer Jun–Aug, fall Sep–Nov */
+export type Season = 'winter' | 'spring' | 'summer' | 'fall';
+const FORCE_SEASON = (qs?.get('season') || null) as Season | null; // dev only: ?season=fall
+export const seasonAt = (ms: number): Season => {
+  if (FORCE_SEASON) return FORCE_SEASON;
+  const m = new Date(ms).getMonth();
+  return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'fall';
+};
+export function useSeason(): Season {
+  const [v, setV] = useState(() => seasonAt(nowMs()));
+  useEffect(() => { const t = setInterval(() => setV(seasonAt(nowMs())), 60000); return () => clearInterval(t); }, []);
+  return v;
 }
 /** a clock that ticks every second (for the countdown) */
 export function useNow(every = 1000) {

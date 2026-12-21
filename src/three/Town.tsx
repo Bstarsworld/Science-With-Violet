@@ -26,8 +26,9 @@ import { Model } from './Furniture';
 import type { RealRocket } from '../data/realRockets';
 import type { LabItem } from '../data/labs';
 import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
-import { HolidayDecor, Snow } from './Holiday';
-import { useHoliday, useWinter } from '../data/holidays';
+import { HolidayDecor } from './Holiday';
+import { SeasonDecor } from './Season';
+import { useHoliday, useSeason, type Season } from '../data/holidays';
 
 export const TR = 26; // town planet radius
 export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go before survival (angle)
@@ -110,16 +111,16 @@ export const OnGround: React.FC<{ p: [number, number, number]; lift?: number; fa
 };
 
 // ---------------------------------------------------------------- the ground
-const Ground: React.FC<{ b: Body; snowy?: boolean }> = ({ b, snowy }) => {
+const Ground: React.FC<{ b: Body; season?: Season }> = ({ b, season }) => {
   const L = b.land!; const pal = L.palette;
   return (
     <>
-      <Terrain b={b} snowy={snowy} />
+      <Terrain b={b} season={season} />
       {/* the town square: a big flat pad around the landing spot */}
       <OnGround p={[0, TR, 0]} lift={0.02}><mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[TR * Math.sin(BPOLAR) + 2.6, 48]} /><meshStandardMaterial color={L.surface === 'cloud' ? '#e8e4f4' : '#ffffff'} transparent opacity={L.surface === 'earth' ? 0.0 : 0.32} roughness={0.6} /></mesh></OnGround>
       {L.surface === 'cloud' && <CloudPuffs color={pal.ground} />}
       {L.surface === 'station' && <SolarWings />}
-      {L.surface === 'earth' && <Trees snowy={snowy} />}
+      {L.surface === 'earth' && <Trees season={season} />}
     </>
   );
 };
@@ -132,8 +133,16 @@ const SolarWings: React.FC = () => {
   const m = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2a4aa8', metalness: 0.5, roughness: 0.3, emissive: '#0a1a5a' }), []);
   return <>{[0, 90, 180, 270].map((az) => <OnGround key={az} p={townPoint(Math.PI / 2, (az * Math.PI) / 180)}><mesh material={m} position={[0, 6, 0]}><boxGeometry args={[4, 12, 0.2]} /></mesh></OnGround>)}</>;
 };
-const Trees: React.FC<{ snowy?: boolean }> = ({ snowy }) => {
-  const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: ['#3ee0b5', '#7bdc5a', '#2f9e57'].map((c) => candy(c)), snow: candy('#ffffff', { roughness: 0.7 }) }), []);
+const LEAVES: Record<Season | 'any', string[]> = {
+  any: ['#3ee0b5', '#7bdc5a', '#2f9e57'],
+  winter: ['#3ee0b5', '#7bdc5a', '#2f9e57'], // evergreen under the snow
+  spring: ['#ffb3d1', '#ffd6e8', '#8fe06a'], // cherry blossoms
+  summer: ['#2fb84f', '#4fd46a', '#1f8f45'],
+  fall: ['#ff8a2a', '#e8452c', '#ffc93c'],
+};
+const Trees: React.FC<{ season?: Season }> = ({ season }) => {
+  const snowy = season === 'winter';
+  const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: LEAVES[season || 'any'].map((c) => candy(c)), snow: candy('#ffffff', { roughness: 0.7 }) }), [season]);
   const t = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ p: townPoint((38 + (i * 29) % 110) * Math.PI / 180, i * 1.9), c: i % 3, s: 0.8 + (i % 4) * 0.2 }))
     .filter((q) => { const n = new THREE.Vector3(...q.p).normalize(); return terrainHeight(n) > -0.05 && !terrainSolids().some((x) => x.n.distanceTo(n) * TR < x.r + 1); }), []); // not in the sea or inside a mountain
   return <>{t.map((q, i) => <OnGround key={i} p={q.p}><group scale={q.s}><mesh material={m.trunk} position={[0, 0.6, 0]}><cylinderGeometry args={[0.15, 0.2, 1.2, 8]} /></mesh><mesh material={m.leaf[q.c]} position={[0, 1.6, 0]}><sphereGeometry args={[0.8, 14, 10]} /></mesh>{snowy && <mesh material={m.snow} position={[0, 1.95, 0]} scale={[1, 0.55, 1]}><sphereGeometry args={[0.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>}</group></OnGround>)}</>;
@@ -312,7 +321,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const marks = useMemo(() => terrainMarks().map((m) => ({ m: { name: m.name!, fact: m.fact!, kind: m.kind as string }, n: markDir(m), r: (m.solid || 0) + 3.2 })), [body.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearMark = useRef<string | null>(null);
   const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
-  const winter = useWinter() && body.id === 'earth' && !filmCam; // it snows on Earth in Dec, Jan and Feb
+  const seasonNow = useSeason(), season = body.id === 'earth' && !filmCam ? seasonNow : undefined; // Earth follows the real seasons (snow in winter, blossoms in spring…)
   const holiday = useHoliday(), holi = body.id === 'earth' && !filmCam ? holiday : null; // Violet Town dresses up for the holidays
   const holiRef = useRef(holi); holiRef.current = holi;
   const holiV = useMemo(() => new THREE.Vector3(...HOLI_POINT).normalize(), []);
@@ -415,7 +424,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       <ambientLight intensity={airless(body.id) ? 0.32 : 0.6} />
       <hemisphereLight args={[pal.light, pal.ground2, airless(body.id) ? 0.6 : 1.1]} />
       <directionalLight position={[30, 60, 20]} intensity={sunlight(body.id)} color={pal.light} />
-      <Ground b={body} snowy={winter} />
+      <Ground b={body} season={season} />
       {/* the landing pad and your rocket */}
       <OnGround p={[0, TR, 0]}>
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[2.4, 2.8, 48]} /><primitive object={pad} attach="material" /></mesh>
@@ -430,7 +439,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       {BUILDINGS.filter((b) => b.id !== 'npc').map((b) => <OnGround key={b.id} p={buildingPoint(b.az)}><Building {...b} locked={!free} /></OnGround>)}
       <OnGround p={TELE_POINT}><Teleporter /></OnGround>
       {holi && <HolidayDecor h={holi} />}
-      {winter && <Snow />}
+      {season && <SeasonDecor season={season} />}
       {lots.map((h) => h.own
         ? <React.Fragment key={h.id}><OnGround p={homePoint(h.slot)}><Home name={h.name} emoji={h.emoji} /></OnGround><OnGround p={carportPoint(h.slot)}><Carport /></OnGround></React.Fragment>
         : <OnGround key={h.id} p={homePoint(h.slot)}><ForSale name={h.name} emoji={h.emoji} price={h.price} /></OnGround>)}

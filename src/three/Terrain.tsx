@@ -5,6 +5,7 @@
 import { ArenaBuilding, ParkLand, Lander } from './Attractions';
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import type { Season } from '../data/holidays';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Stars } from '@react-three/drei';
 import { Label } from './Label';
@@ -218,14 +219,17 @@ function lumpy(detail = 1, seed = 3, squash = 0.8) {
 }
 
 const ROCKY = ['regolith', 'rust', 'comet', 'sulfur'];
-/** winter: dry land turns mostly white, in soft patches (the sea stays blue) */
-const SNOW = new THREE.Color('#f4f8ff');
-function snowOn(n: THREE.Vector3, c: THREE.Color) {
+/** the season paints the dry land (the sea stays blue): white snow in winter, fresh green in spring, deep green in summer, gold and orange in fall */
+const SNOW = new THREE.Color('#f4f8ff'), SPRING = new THREE.Color('#a6ec72'), SUMMER = new THREE.Color('#36b848'), GOLD = new THREE.Color('#e8b03c'), RUST = new THREE.Color('#d0662a'), tint = new THREE.Color();
+function seasonOn(season: Season, n: THREE.Vector3, c: THREE.Color) {
   if (terrainHeight(n) < -0.05) return; // the sea
   const patch = 0.5 + 0.5 * Math.sin(n.x * 9.1 + Math.cos(n.z * 7.3) * 2) * Math.cos(n.y * 8.7 - n.z * 5.2);
-  c.lerp(SNOW, 0.72 + 0.25 * patch);
+  if (season === 'winter') c.lerp(SNOW, 0.72 + 0.25 * patch);
+  else if (season === 'spring') c.lerp(SPRING, 0.25);
+  else if (season === 'summer') c.lerp(SUMMER, 0.22);
+  else c.lerp(tint.copy(GOLD).lerp(RUST, patch), 0.4 + 0.2 * patch);
 }
-export const Terrain: React.FC<{ b: Body; snowy?: boolean }> = ({ b, snowy }) => {
+export const Terrain: React.FC<{ b: Body; season?: Season }> = ({ b, season }) => {
   const w = setTerrainWorld(b.id), s = w.s;
   const geo = useMemo(() => {
     const cloud = flatCloud(s.pattern);
@@ -236,11 +240,11 @@ export const Terrain: React.FC<{ b: Body; snowy?: boolean }> = ({ b, snowy }) =>
       if (perFace) {
         cen.set(0, 0, 0); for (let k = 0; k < 3; k++) cen.add(v.fromBufferAttribute(pos, i + k)); cen.normalize(); paint(w, cen, c);
         for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
-      } else for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); paint(w, v, c); if (snowy) snowOn(v, c); col.set([c.r, c.g, c.b], (i + k) * 3); }
+      } else for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); paint(w, v, c); if (season) seasonOn(season, v, c); col.set([c.r, c.g, c.b], (i + k) * 3); }
       for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); const h = cloud ? -0.3 : terrainHeight(v); v.multiplyScalar(TR + h); pos.setXYZ(i + k, v.x, v.y, v.z); }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
-  }, [w, s, snowy]);
+  }, [w, s, season]);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 - (s.shine || 0) * 0.65, metalness: s.pattern === 'deck' ? 0.4 : 0, flatShading: ROCKY.includes(s.pattern) || s.pattern === 'grooves' }), [s]);
   return (
     <>
