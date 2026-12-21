@@ -49,7 +49,7 @@ export const myPlanet = (): string | null => { const w = getMmo().world; if (w?.
 
 // ---------------------------------------------------------------- tiny stores
 type Card = { id: number; nick: string } | null;
-type Offer = { id: number; nick: string; code: string; at: number };
+type Offer = { id: number; nick: string; code: string; at: number; req?: boolean /* a waiting friend request (answer it, don't send a new one) */ };
 type Tele = { planet: string; to?: number; n: number } | null;
 let card: Card = null, offers: Offer[] = [], tele: Tele = null, finder = false;
 const subs = new Set<() => void>();
@@ -88,21 +88,37 @@ export function teleportToFriend(f: FriendInfo): boolean {
 }
 
 // ---------------------------------------------------------------- friend invites by tapping
-const asked = new Map<number, number>(); // kids I invited, and when
+// kids I invited, and when (kept for a day, even if the page reloads, so their yes still finds me)
+const ASK_KEY = 'swv-asked-v1', DAY = 24 * 3600 * 1000;
+const asked = new Map<number, number>((() => { try { return (JSON.parse(localStorage.getItem(ASK_KEY) || '[]') as [number, number][]).filter(([, t]) => Date.now() - t < DAY); } catch { return []; } })());
+function saveAsked() { try { localStorage.setItem(ASK_KEY, JSON.stringify([...asked].filter(([, t]) => Date.now() - t < DAY))); } catch { /* private mode */ } }
 export function offerFriend(id: number): boolean {
   const s = getMmo(), me = s.me, r = remotes.get(id);
+  // they already asked me? then this is a yes
+  if (s.reqs.some((q) => q.id === id)) { answerFriend(id, true); offers = offers.filter((x) => x.id !== id); emit(); soundFx.playFanfare?.(); return true; }
   if (!me || !r) { toast('They left before you could ask. Try again!', '🪐'); return false; }
   if (s.friends.some((f) => f.id === id)) { toast(`You and ${r.nick} are already friends!`, '🤝'); return false; }
   const last = asked.get(id); if (last && Date.now() - last < 15000) { toast(`You asked ${r.nick} already. Wait for them to say yes!`, '💌'); return false; }
   const n = codeToNum(me.code), body = n === null ? null : enc26(n, 9);
   if (!body || !sendSide('f', id, body)) { toast('Couldn’t send that. Try again!', '🪐'); return false; }
-  asked.set(id, Date.now());
+  asked.set(id, Date.now()); saveAsked();
   toast(`Friend invite sent to ${r.nick}!`, '💌');
   return true;
 }
 export const hasAsked = (id: number) => { const t = asked.get(id); return !!t && Date.now() - t < 10 * 60000; };
-export function acceptOffer(o: Offer) { addFriend(o.code); offers = offers.filter((x) => x.id !== o.id); emit(); soundFx.playFanfare?.(); }
-export function declineOffer(o: Offer) { offers = offers.filter((x) => x.id !== o.id); emit(); }
+/** say yes: if they already sent me a friend request, accept it; otherwise send mine (their device says yes right away) */
+export function acceptOffer(o: Offer) {
+  if (o.req || getMmo().reqs.some((q) => q.id === o.id)) answerFriend(o.id, true);
+  else { asked.set(o.id, Date.now()); saveAsked(); addFriend(o.code); }
+  offers = offers.filter((x) => x.id !== o.id); emit(); soundFx.playFanfare?.();
+  toast(`You said yes to ${o.nick}! 🤝`, '🤝');
+}
+/** "No thanks" on a waiting request answers it; on an invite it just closes the note */
+export function declineOffer(o: Offer) { if (o.req) answerFriend(o.id, false); offers = offers.filter((x) => x.id !== o.id); emit(); }
+/** hide the pop-up note but keep the request waiting in the phone */
+export function laterOffer(o: Offer) { offers = offers.filter((x) => x.id !== o.id); emit(); }
+/** answer a waiting friend request from the phone */
+export function answerRequest(id: number, yes: boolean) { answerFriend(id, yes); offers = offers.filter((x) => x.id !== id); emit(); if (yes) soundFx.playFanfare?.(); }
 
 // ---------------------------------------------------------------- gifts between friends
 export type Gift = { i: number; label: string; emoji: string; coins?: number; item?: string };
@@ -172,9 +188,13 @@ onSide((m) => {
   }
 });
 // a kid I invited said yes: their device sends a friend request, and mine says yes right away
-setFreqHook((id) => {
-  const t = asked.get(id); if (!t || Date.now() - t > 10 * 60000) return false;
-  asked.delete(id); answerFriend(id, true); return true;
+// (anyone else's request pops up with Yes / No, and waits in the 📱 phone until it's answered)
+setFreqHook((id, nick) => {
+  const t = asked.get(id);
+  if (t && Date.now() - t < DAY) { asked.delete(id); saveAsked(); answerFriend(id, true); return true; }
+  offers = [...offers.filter((o) => o.id !== id), { id, nick, code: '', at: Date.now(), req: true }].slice(-3); emit();
+  soundFx.playChime?.(1.3);
+  return true;
 });
 
 // ---------------------------------------------------------------- "your friend logged in!"
@@ -198,6 +218,8 @@ subscribeMmo(() => {
   const now = new Map(s.friends.map((f) => [f.id, f]));
   if (prev === null) {
     prev = now;
+    // friend requests waiting from before: pop them up (they stay in the 📱 phone too)
+    if (s.reqs.length) { offers = [...offers.filter((o) => !s.reqs.some((q) => q.id === o.id)), ...s.reqs.map((q) => ({ id: q.id, nick: q.nick, code: '', at: Date.now(), req: true }))].slice(-3); emit(); }
     const on = s.friends.filter((f) => f.on);
     if (on.length === 1) toast(`Your friend ${on[0].nick} is online! ${whereIs(on[0]).text}.`, '🤝');
     else if (on.length > 1) toast(`${on.length} friends are online: ${friendSummary(s.friends)}.`, '🤝');

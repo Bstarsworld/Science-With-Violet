@@ -6,7 +6,7 @@ import { soundFx } from '../utils/audio';
 import { toast, setNavOnline } from '../ui';
 import {
   useMmo, useFamily, getFamily, setFamily, connect, disconnect, talk, addFriend, answerFriend, removeFriend, invite, block, report,
-  rename, updateSettings, requestData, deleteEverything, randomPick, minutesLeft, dismissInvite, goWorld, visitLab, setRaceWith, setMissionWith,
+  rename, updateSettings, requestData, deleteEverything, randomPick, minutesLeft, dismissInvite, labAllowed, type MmoState, goWorld, visitLab, setRaceWith, setMissionWith,
   PHRASES, EMOTES, REPORT_REASONS, NICK_A, NICK_N, CONSENT_VERSION, type Family, type FriendInfo,
 } from '../net/mmo';
 import { whereIs, teleportToFriend, friendSummary, openFinder } from '../net/social';
@@ -72,29 +72,37 @@ export const TalkBar: React.FC<{ className?: string }> = ({ className = '' }) =>
 // ---------------------------------------------------------------- invites from friends
 const Invites: React.FC = () => {
   const s = useMmo();
-  const fresh = s.invites.filter((i) => Date.now() - i.at < 120000);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const fresh = s.invites.filter((i) => Date.now() - i.at < 120000 && !hidden.includes(`${i.id}:${i.w}:${i.at}`));
   if (!fresh.length) return null;
-  const accept = (i: (typeof fresh)[number]) => {
-    dismissInvite(i.id);
-    if (i.w === 'island') { goWorld('island', i.id); if (location.pathname !== '/play/') navigate('/play/'); }
-    else if (i.w === 'lab') { const f = s.friends.find((x) => x.id === i.id); if (f) openFriendLab(f.id); }
-    else if (i.w === 'mission') { setMissionWith(i.id); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#mission-with-${i.id}`); }
-    else { setRaceWith(i.id); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#race-with-${i.id}`); }
-  };
+  const accept = acceptInvite;
   return (
-    <div className="fixed left-1/2 -translate-x-1/2 top-20 z-[60] flex flex-col gap-2 w-[min(94vw,420px)]">
+    <div className="fixed left-1/2 -translate-x-1/2 top-20 z-[45] flex flex-col gap-2 w-[min(94vw,420px)]">
       {fresh.map((i) => (
         <div key={i.id} className="pop-in card-solid text-grape px-4 py-3 flex items-center gap-3">
           <span className="text-2xl">💌</span>
-          <div className="flex-1 min-w-0 text-sm"><b>{i.nick}</b> invited you to {i.w === 'race' ? 'a rocket race' : i.w === 'lab' ? 'their lab' : i.w === 'mission' ? 'their team mission' : 'Space Explorers'}!</div>
-          <button className="btn btn-sun btn-sm" onClick={() => accept(i)}>Go!</button>
-          <button className="text-grape/50 text-lg" aria-label="No thanks" onClick={() => dismissInvite(i.id)}>✕</button>
+          <div className="flex-1 min-w-0 text-sm"><b>{i.nick}</b> invited you to {i.w === 'race' ? 'a rocket race' : i.w === 'lab' ? 'their home' : i.w === 'mission' ? 'their team mission' : 'Space Explorers'}!</div>
+          <button className="btn btn-sun btn-sm" onClick={() => accept(i)}>{i.w === 'lab' ? '🏡 Visit' : 'Go!'}</button>
+          <button className="text-grape/50 text-lg" aria-label="Later" title="It waits in your phone" onClick={() => setHidden((h) => [...h, `${i.id}:${i.w}:${i.at}`])}>✕</button>
         </div>
       ))}
     </div>
   );
 };
-export function openFriendLab(id: number) { visitLab(id); navigate(`/my-lab/#visit-${id}`); }
+export type Invite = MmoState['invites'][number];
+/** say yes to an invite: go where your friend is */
+export function acceptInvite(i: Invite) {
+  dismissInvite(i.id, i.w);
+  if (i.w === 'island') { goWorld('island', i.id); if (location.pathname !== '/play/') navigate('/play/'); }
+  else if (i.w === 'lab') openFriendLab(i.id);
+  else if (i.w === 'mission') { setMissionWith(i.id); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#mission-with-${i.id}`); }
+  else { setRaceWith(i.id); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#race-with-${i.id}`); }
+}
+/** a friend's home opens only after they invite you */
+export function openFriendLab(id: number) {
+  if (!labAllowed(id)) { toast('Homes are private. When your friend invites you, it shows up in your 📱 phone!', '🔒'); return; }
+  visitLab(id); navigate(`/my-lab/#visit-${id}`);
+}
 
 // ---------------------------------------------------------------- the host (mounted once in App)
 export const OnlineHost: React.FC = () => {
@@ -156,9 +164,7 @@ const Panel: React.FC<{ tab: Tab }> = ({ tab: start }) => {
 const where = (f: FriendInfo) => { const w = whereIs(f); return f.on ? `${w.emoji} ${w.text}` : 'Offline'; };
 const Friends: React.FC = () => {
   const s = useMmo(), fam = useFamily()!;
-  const [gate, setGate] = useState<number | null>(null);
-  const yes = (id: number) => { if (fam.approveFriends) setGate(id); else { answerFriend(id, true); soundFx.playFanfare?.(); } };
-  if (gate !== null) return <GrownUpGate why="Your grown-up asked to say yes to new friends." onPass={() => { answerFriend(gate, true); setGate(null); soundFx.playFanfare?.(); }} onCancel={() => setGate(null)} />;
+  const yes = (id: number) => { answerFriend(id, true); soundFx.playFanfare?.(); };
   return (
     <div className="space-y-3">
       {s.reqs.length > 0 && (
@@ -189,7 +195,7 @@ const Friends: React.FC = () => {
           {f.on && f.w === 'mission' && <button className="btn btn-sun btn-sm" onClick={() => { setMissionWith(f.id); closeOnline(); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#mission-with-${f.id}`); }}>🛰️ Join</button>}
           {f.on && f.w === 'island' && <button className="btn btn-sun btn-sm" onClick={() => { goWorld('island', f.id); closeOnline(); if (location.pathname !== '/play/') navigate('/play/'); }}>🏝️ Join</button>}
           {f.on && f.race && <button className="btn btn-sun btn-sm" onClick={() => { closeOnline(); setRaceWith(f.id); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#race-with-${f.id}`); }}>🏁 Race</button>}
-          {(f.lab || !!f.labs?.length) && <button className="btn btn-sky btn-sm" onClick={() => { closeOnline(); openFriendLab(f.id); }}>🏡 Lab</button>}
+          {(f.lab || !!f.labs?.length) && labAllowed(f.id) && <button className="btn btn-sky btn-sm" onClick={() => { closeOnline(); openFriendLab(f.id); }}>🏡 Visit home</button>}
           {f.on && s.world && <button className="btn btn-white btn-sm" onClick={() => invite(f.id)}>💌 Invite</button>}
           <button className="text-xs text-grape/40 hover:text-candy" title="Remove friend" onClick={() => { if (confirm(`Remove ${f.nick} from your friends?`)) removeFriend(f.id); }}>✕</button>
         </div>
@@ -282,7 +288,7 @@ const Check: React.FC<{ on: boolean; set: (v: boolean) => void; children: React.
 const Setup: React.FC = () => {
   const [step, setStep] = useState<'ask' | 'gate' | 'consent' | 'nick'>('ask');
   const [agree, setAgree] = useState({ parent: false, notice: false, phrases: false, terms: false });
-  const [fo, setFo] = useState(false), [races, setRaces] = useState(true), [approve, setApprove] = useState(true), [mins, setMins] = useState<number>(60);
+  const [fo, setFo] = useState(false), [races, setRaces] = useState(true), [mins, setMins] = useState<number>(60);
   const all = agree.parent && agree.notice && agree.phrases && agree.terms;
   if (step === 'ask') return (
     <Shell title="🌍 Play online with friends!">
@@ -323,7 +329,6 @@ const Setup: React.FC = () => {
             ))}
           </div>
         </div>
-        <Check on={approve} set={setApprove}>A grown-up has to say yes to each new friend</Check>
         <Check on={races} set={setRaces}>Allow online rocket races</Check>
         <div className="flex flex-wrap items-center gap-2 text-sm"><span className="font-semibold">Online time each day:</span>{MINUTES.map(([m, l]) => <button key={m} onClick={() => setMins(m)} className={`rounded-lg px-2.5 py-1 font-semibold ${mins === m ? 'bg-violet text-white' : 'bg-white'}`}>{l}</button>)}</div>
       </div>
@@ -332,7 +337,7 @@ const Setup: React.FC = () => {
     </Shell>
   );
   return <NickPicker onDone={(pick) => {
-    setFamily({ cv: CONSENT_VERSION, at: new Date().toISOString(), settings: { fo, races }, approveFriends: approve, minutes: mins, pick });
+    setFamily({ cv: CONSENT_VERSION, at: new Date().toISOString(), settings: { fo, races }, approveFriends: false, minutes: mins, pick });
     offline = false; connect(); closeOnline(); soundFx.playFanfare?.(); toast('Online play is on! Have fun, scientist!', '🌍');
   }} />;
 };
@@ -386,7 +391,6 @@ export const ParentControls: React.FC = () => {
           <label key={t} className="flex gap-2 items-center"><input type="radio" checked={fam.settings.fo === v} onChange={() => save({ settings: { ...fam.settings, fo: v } })} className="accent-[#7c4dff]" />{t}</label>
         ))}
       </div>
-      <Check on={fam.approveFriends} set={(v) => save({ approveFriends: v })}>A grown-up has to say yes to each new friend</Check>
       <Check on={fam.settings.races} set={(v) => save({ settings: { ...fam.settings, races: v } })}>Allow online rocket races</Check>
       <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">Online time each day:</span>{MINUTES.map(([m, l]) => <button key={m} onClick={() => save({ minutes: m })} className={`rounded-lg px-2.5 py-1 font-semibold ${fam.minutes === m ? 'bg-violet text-white' : 'bg-[#f1ebff]'}`}>{l}</button>)}</div>
       <div className="pt-2 flex flex-wrap gap-2">

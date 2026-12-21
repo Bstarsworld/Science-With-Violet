@@ -4,12 +4,13 @@ import React, { useEffect, useState } from 'react';
 import { navigate } from '../router';
 import { soundFx } from '../utils/audio';
 import { RANKS } from '../data/ranks';
-import { useMmo, useFamily, talk, block, report, goWorld, setMissionWith, setRaceWith, remotes, rankOfLook, PHRASES, EMOTES, REPORT_REASONS, type FriendInfo } from '../net/mmo';
+import { useMmo, useFamily, getMmo, subscribeMmo, phoneInvites, dismissInvite, talk, block, report, goWorld, setMissionWith, setRaceWith, remotes, rankOfLook, PHRASES, EMOTES, REPORT_REASONS, type FriendInfo } from '../net/mmo';
 import {
-  usePlayerCard, closePlayer, useOffers, acceptOffer, declineOffer, offerFriend, hasAsked, myGifts, giveGift, giftsLeft,
+  usePlayerCard, closePlayer, useOffers, acceptOffer, declineOffer, laterOffer, answerRequest, offerFriend, hasAsked, myGifts, giveGift, giftsLeft,
   useFinder, closeFinder, PLACES, whereIs, friendsByPlanet, friendSummary, teleportTo, teleportToFriend, myPlanet, type Gift, type Offer,
 } from '../net/social';
-import { GrownUpGate, openOnline } from './Online';
+import { openOnline, acceptInvite } from './Online';
+import { setBellExtra, bumpBell } from '../ui';
 
 const Sheet: React.FC<{ children: React.ReactNode; onClose: () => void; wide?: boolean }> = ({ children, onClose, wide }) => (
   <div className="fixed inset-0 z-[75] bg-night/55 backdrop-blur-[2px] grid place-items-center p-3 overflow-y-auto"
@@ -24,16 +25,15 @@ const Sheet: React.FC<{ children: React.ReactNode; onClose: () => void; wide?: b
 // ---------------------------------------------------------------- tapping another kid
 const QUICK = [0, 2, 3, 4, 11, 17]; // Hi! Follow me! Over here! Let's do science! Thank you! Bye!
 const PlayerCard: React.FC<{ id: number; nick: string }> = ({ id, nick }) => {
-  const s = useMmo(), fam = useFamily();
-  const [view, setView] = useState<'main' | 'gift' | 'gate' | 'report'>('main');
+  const s = useMmo();
+  const [view, setView] = useState<'main' | 'gift' | 'report'>('main');
   const [, bump] = useState(0);
   const friend = s.friends.some((f) => f.id === id);
   const here = s.roster.some((r) => r.id === id);
   const rank = rankOfLook(remotes.get(id)?.look);
   useEffect(() => { if (!here) closePlayer(); }, [here]);
-  const ask = () => { if (fam?.approveFriends) setView('gate'); else if (offerFriend(id)) bump((n) => n + 1); };
+  const ask = () => { if (offerFriend(id)) bump((n) => n + 1); };
   const say = (i: number) => { talk('say', i); soundFx.playPop?.(1.2); closePlayer(); };
-  if (view === 'gate') return <Sheet onClose={closePlayer}><GrownUpGate why="Your grown-up asked to say yes to new friends." onPass={() => { offerFriend(id); setView('main'); }} onCancel={() => setView('main')} /></Sheet>;
   if (view === 'report') return (
     <Sheet onClose={closePlayer}>
       <p className="font-display text-lg pr-10">What happened with {nick}?</p>
@@ -87,17 +87,15 @@ const PlayerCard: React.FC<{ id: number; nick: string }> = ({ id, nick }) => {
 
 // ---------------------------------------------------------------- "wants to be friends!"
 const OfferNote: React.FC<{ o: Offer }> = ({ o }) => {
-  const fam = useFamily();
-  const [gate, setGate] = useState(false);
-  useEffect(() => { const t = setTimeout(() => declineOffer(o), 5 * 60000); return () => clearTimeout(t); }, [o]);
-  if (gate) return <Sheet onClose={() => setGate(false)}><GrownUpGate why={`${o.nick} wants to be friends. Your grown-up asked to say yes to new friends.`} onPass={() => acceptOffer(o)} onCancel={() => setGate(false)} /></Sheet>;
+  useEffect(() => { const t = setTimeout(() => laterOffer(o), 5 * 60000); return () => clearTimeout(t); }, [o]);
   return (
     <div className="pointer-events-auto pop-in w-[min(92vw,360px)] rounded-3xl bg-white text-grape p-3 shadow-[0_6px_0_#b9a3ff] ring-2 ring-[#e3d6ff]">
       <div className="font-display text-lg leading-tight">🤝 {o.nick} wants to be friends!</div>
       <p className="text-[11px] text-grape/60 mt-0.5">Only say yes to kids you know.</p>
       <div className="mt-2 flex gap-2">
-        <button className="btn btn-mint btn-sm" onClick={() => (fam?.approveFriends ? setGate(true) : acceptOffer(o))}>Yes!</button>
+        <button className="btn btn-mint btn-sm" onClick={() => acceptOffer(o)}>Yes!</button>
         <button className="btn btn-white btn-sm" onClick={() => declineOffer(o)}>No thanks</button>
+        <button className="btn btn-white btn-sm" onClick={() => laterOffer(o)} title="It waits in your phone">Later 📱</button>
       </div>
     </div>
   );
@@ -165,3 +163,43 @@ export const SocialHost: React.FC = () => {
     {offers.length > 0 && <div className="fixed left-1/2 -translate-x-1/2 top-[68px] z-[74] flex flex-col gap-2 pointer-events-none">{offers.map((o) => <OfferNote key={o.id} o={o} />)}</div>}
   </>);
 };
+
+// ---------------------------------------------------------------- 📱 the phone: friend requests wait here until you answer them
+const INV_WHAT: Record<string, string> = { lab: 'invited you to their home', island: 'invited you to Science Island', race: 'invited you to a rocket race', mission: 'invited you to their team mission', planet: 'invited you to come play' };
+const INV_GO: Record<string, string> = { lab: '🏡 Visit', island: '🏝️ Go', race: '🏁 Race', mission: '🛰️ Join', planet: '✨ Go' };
+const PhoneRequests: React.FC<{ close: () => void }> = ({ close }) => {
+  const s = useMmo();
+  const inv = phoneInvites();
+  if (!s.reqs.length && !inv.length) return null;
+  return (
+    <>
+    {inv.length > 0 && (
+      <div className="mb-1 rounded-xl bg-[#fff6d6] p-2">
+        <div className="px-1 font-display">💌 Invites</div>
+        {inv.slice().reverse().map((i) => (
+          <div key={`${i.id}:${i.w}`} className="flex items-center gap-2 px-1 py-1.5 border-t border-white text-sm">
+            <div className="flex-1"><b>{i.nick}</b> {INV_WHAT[i.w] || 'invited you'}</div>
+            <button className="btn btn-sun btn-sm" onClick={() => { close(); acceptInvite(i); }}>{INV_GO[i.w] || 'Go!'}</button>
+            <button className="btn btn-white btn-sm" aria-label="No thanks" onClick={() => dismissInvite(i.id, i.w)}>✕</button>
+          </div>
+        ))}
+      </div>
+    )}
+    {s.reqs.length > 0 && (
+    <div className="mb-1 rounded-xl bg-[#effff7] p-2">
+      <div className="px-1 font-display">🤝 Friend requests</div>
+      {s.reqs.map((q) => (
+        <div key={q.id} className="flex items-center gap-2 px-1 py-1.5 border-t border-white text-sm">
+          <div className="flex-1"><b>{q.nick}</b> wants to be friends</div>
+          <button className="btn btn-mint btn-sm" onClick={() => answerRequest(q.id, true)}>Yes!</button>
+          <button className="btn btn-white btn-sm" onClick={() => answerRequest(q.id, false)}>No</button>
+        </div>
+      ))}
+      <p className="px-1 pt-1 text-[11px] text-grape/60">Only say yes to kids you know.</p>
+    </div>
+    )}
+    </>
+  );
+};
+setBellExtra({ count: () => getMmo().reqs.length + phoneInvites().length, Panel: PhoneRequests });
+subscribeMmo(() => bumpBell());

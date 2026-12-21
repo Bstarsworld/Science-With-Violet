@@ -11,7 +11,7 @@ import { say } from '../utils/voice';
 import { toast, VioletFace } from '../ui';
 import { MissionsButton } from '../components/Missions';
 import { TalkBar, autoConnect, openFriendLab, openOnline } from '../components/Online';
-import { useMmo, useFamily, getFamily, shareLab, unshareLab, goMyLab, leaveWorld, visitLab } from '../net/mmo';
+import { useMmo, useFamily, getFamily, getMmo, shareLab, unshareLab, goMyLab, leaveWorld, visitLab, invite, setHosting, labAllowed } from '../net/mmo';
 import { useGameLock } from '../utils/fullscreen';
 
 const LabBuilder = lazy(() => import('../three/LabBuilder'));
@@ -319,6 +319,11 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const shared = !!fam && mmo.sharedLabs.includes(plot.id);
   useEffect(() => { autoConnect(); }, []);
   useEffect(() => { if (shared && mmo.status === 'online') goMyLab(plot.id); return () => { if (shared) leaveWorld(); }; }, [shared, mmo.status, plot.id]);
+  // homes are private: when I leave (or switch homes) the door closes and visiting friends head home
+  useEffect(() => { const pid = plot.id; return () => { setHosting(null); waiting.clear(); if (getMmo().sharedLabs.includes(pid)) unshareLab(pid); }; }, [plot.id]);
+  // invites wait until I'm standing in my open home, then go out to each friend's 📱
+  const here = mmo.world?.w === 'lab' && mmo.world.key === `lab:${mmo.me?.id}:${plot.id}`;
+  useEffect(() => { if (!here) return; for (const id of waiting) invite(id); waiting.clear(); }, [here]);
   useEffect(() => { if (!shared) return; const t = setTimeout(() => shareLab(plot.id, lab), 1500); return () => clearTimeout(t); }, [lab, shared]); // eslint-disable-line react-hooks/exhaustive-deps
   const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop, online: shared && mmo.world?.w === 'lab' };
   return (
@@ -337,7 +342,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
             </div>
             <button className="btn btn-white btn-sm" onClick={onRealty} title="Buy land">🏡<span className="hidden sm:inline"> Buy land</span></button>
             <MissionsButton />
-            <ShareButton plotId={plot.id} lab={lab} />
+            <InviteButton plotId={plot.id} lab={lab} />
             <div className="flex bg-white/95 rounded-2xl p-1 shadow-[0_4px_0_rgba(0,0,0,.2)]">
               {(['build', 'explore'] as const).map((m) => (
                 <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); setFact(null); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🚶 Explore'}</button>
@@ -423,25 +428,51 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
       <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-white">
         <h1 className="font-display text-3xl sm:text-4xl">Build your own science lab</h1>
         <p className="mt-3 text-white/80 text-lg">Every Science with Violet explorer can buy a lot on a planet and build a lab of their own. Place microscopes, telescopes, Tesla coils, fish tanks and robots, then decorate with posters, rugs, couches and free building blocks. Science gear makes discoveries every day that turn into Science Coins, so the more you build, the more you earn.</p>
-        <p className="mt-3 text-white/60 text-sm">Your lab is saved on this device. If a grown-up turns on online play, you can share one lab with friends who have your friend code. There are no accounts, no free chat and no ads.</p>
+        <p className="mt-3 text-white/60 text-sm">Your lab is saved on this device. If a grown-up turns on online play, you can invite your friends to visit your homes. Homes are private: friends can only come in when you invite them. There are no accounts, no free chat and no ads.</p>
       </section>
     </>
   );
 };
 
-// ---------------- online: share my lab, visit friends' labs ----------------
-const ShareButton: React.FC<{ plotId: string; lab: LabState }> = ({ plotId, lab }) => {
+// ---------------- online: homes are private; invite friends in, visit when a friend invites you ----------------
+const waiting = new Set<number>(); // friends to invite as soon as my door is open
+const InviteButton: React.FC<{ plotId: string; lab: LabState }> = ({ plotId, lab }) => {
   const mmo = useMmo(), fam = useFamily();
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState<number[]>([]);
   if (!fam || mmo.status !== 'online') return null;
   const on = mmo.sharedLabs.includes(plotId);
+  const here = mmo.world?.w === 'lab' && mmo.world.key === `lab:${mmo.me?.id}:${plotId}`;
+  const ask = (id: number, nick: string) => {
+    setHosting(plotId);
+    if (here) invite(id); else { waiting.add(id); if (!on) shareLab(plotId, lab); }
+    setSent((s) => [...s, id]); soundFx.playChime?.(1.3);
+    toast(`Invite sent to ${nick}'s 📱 phone!`, '💌');
+  };
+  const friends = [...mmo.friends].sort((x, y) => Number(y.on) - Number(x.on));
   return (
-    <button className={`btn btn-sm ${on ? 'btn-mint' : 'btn-white'}`} title={on ? 'Friends can visit this lab' : 'Let friends visit this lab'}
-      onClick={() => {
-        if (on) { unshareLab(plotId); toast('This home is private again', '🔒'); return; }
-        shareLab(plotId, lab); soundFx.playFanfare?.(); toast('Friends can visit this home now! Invite them from 🌍 Online.', '🤝');
-      }}>
-      {on ? '🤝' : '🔓'}<span className="hidden sm:inline">{on ? ' Friends can visit' : ' Share with friends'}</span>
-    </button>
+    <div className="relative pointer-events-auto">
+      <button className={`btn btn-sm ${on ? 'btn-mint' : 'btn-sun'}`} onClick={() => setOpen((o) => !o)} aria-label="Invite friends to my home">💌 Invite<span className="hidden sm:inline"> friends</span></button>
+      {open && (
+        <div className="pop-in absolute right-0 top-12 z-30 w-[min(86vw,300px)] rounded-2xl bg-white text-grape p-3 shadow-[0_8px_0_#d9c9ff]">
+          <div className="font-display text-lg leading-tight">💌 Invite a friend over</div>
+          <p className="text-[11px] text-grape/60">Your home is private. Only friends you invite can come in, and only while you're home.</p>
+          <div className="mt-2 flex flex-col gap-1.5 max-h-[40svh] overflow-y-auto">
+            {friends.length === 0 && <div className="text-sm">Make some friends first! Tap another explorer and ask “Be friends?”</div>}
+            {friends.map((f) => (
+              <div key={f.id} className="flex items-center gap-2 rounded-xl bg-[#f6f2ff] px-2 py-1.5">
+                <span className={`w-2.5 h-2.5 rounded-full ${f.on ? 'bg-mint' : 'bg-grape/25'}`} />
+                <span className="flex-1 font-semibold text-sm">{f.nick}</span>
+                {!f.on ? <span className="text-[11px] text-grape/50">offline</span>
+                  : sent.includes(f.id) ? <span className="text-[12px] text-grape/60">Sent ✓</span>
+                  : <button className="btn btn-sun btn-sm" onClick={() => ask(f.id, f.nick)}>Invite</button>}
+              </div>
+            ))}
+          </div>
+          {on && <button className="mt-2 text-xs underline" onClick={() => { unshareLab(plotId); setHosting(null); setSent([]); setOpen(false); toast('Door closed. Your home is private.', '🔒'); }}>🔒 Close my door</button>}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -449,13 +480,13 @@ const FriendsLabs: React.FC = () => {
   const mmo = useMmo(), fam = useFamily();
   useEffect(() => { autoConnect(); }, []);
   if (!fam) return null;
-  const labs = mmo.friends.filter((f) => f.lab || f.labs?.length);
+  const labs = mmo.friends.filter((f) => (f.lab || f.labs?.length) && labAllowed(f.id));
   return (
     <div className="mt-6 card p-4 flex flex-wrap items-center gap-2">
-      <span className="font-display text-lg mr-1">🤝 Friends’ labs</span>
-      {mmo.status !== 'online' ? <span className="text-white/70 text-sm">Go online to visit your friends’ labs.</span>
-        : labs.length ? labs.map((f) => <button key={f.id} className="btn btn-sky btn-sm" onClick={() => openFriendLab(f.id)}>{f.on ? '🟢 ' : ''}{f.nick}{(f.labs?.length || 0) > 1 ? ` · ${f.labs!.length} homes` : ''}</button>)
-        : <span className="text-white/70 text-sm">None of your friends shared a lab yet.</span>}
+      <span className="font-display text-lg mr-1">🤝 Friends’ homes</span>
+      {mmo.status !== 'online' ? <span className="text-white/70 text-sm">Go online to visit your friends’ homes.</span>
+        : labs.length ? labs.map((f) => <button key={f.id} className="btn btn-sky btn-sm" onClick={() => openFriendLab(f.id)}>🏡 {f.nick}</button>)
+        : <span className="text-white/70 text-sm">Homes are private. When a friend invites you over, it shows up in your 📱 phone.</span>}
       <button className="btn btn-white btn-sm ml-auto" onClick={() => openOnline('friends')}>🌍 Friends</button>
     </div>
   );
@@ -469,13 +500,15 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
   const hop = useRef(0);
   const [fact, setFact] = useState<{ name: string; text: string } | null>(null);
   useEffect(() => { autoConnect(); }, []);
-  useEffect(() => { if (mmo.status === 'online' && (!mmo.visit || mmo.visit.owner !== id)) visitLab(id); }, [mmo.status, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ok = labAllowed(id);
+  useEffect(() => { if (ok && mmo.status === 'online' && (!mmo.visit || mmo.visit.owner !== id)) visitLab(id); }, [mmo.status, id, ok]); // eslint-disable-line react-hooks/exhaustive-deps
   const v = mmo.visit && mmo.visit.owner === id ? mmo.visit : null;
   const plot = v ? plotById(v.plot) : undefined;
   const lab = (v?.lab || { wall: 'lilac', floor: 'wood', items: [] }) as LabState;
   if (!v || !plot) return (
     <section className="relative h-[100svh] min-h-[560px] grid place-items-center text-center text-white bg-gradient-to-b from-[#2a1166] to-night">
-      <div><div className="text-6xl bob">🏡</div><div className="font-display text-2xl mt-3">{getFamily() ? (mmo.status === 'online' ? 'Flying to your friend’s lab…' : 'Connecting to Planet Violet…') : 'Online play is off on this device.'}</div>
+      <div><div className="text-6xl bob">{ok ? '🏡' : '🔒'}</div><div className="font-display text-2xl mt-3">{!getFamily() ? 'Online play is off on this device.' : mmo.status !== 'online' ? 'Connecting to Planet Violet…' : !ok ? 'This home is private.' : 'Flying to your friend’s home…'}</div>
+        {getFamily() && mmo.status === 'online' && !ok && <p className="mt-2 text-white/80">Ask your friend to invite you. Invites show up in your 📱 phone.</p>}
         <button className="btn btn-white mt-5" onClick={onBack}>← My labs</button></div>
     </section>
   );

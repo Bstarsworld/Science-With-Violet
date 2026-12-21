@@ -69,6 +69,8 @@ let S: MmoState = BASE;
 const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
 function set(p: Partial<MmoState>) { S = { ...S, ...p, v: S.v + 1 }; emit(); }
+// dev only: lets a test fill in pretend friend requests
+if (import.meta.env.DEV && typeof window !== 'undefined') setTimeout(() => Object.assign(window, { __mmoSet: set, __mmoMsg: onMsg }));
 export const getMmo = () => S;
 export const subscribeMmo = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const useMmo = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => S, () => BASE);
@@ -169,6 +171,19 @@ function countTime() {
 }
 
 let freqHook: ((id: number, nick: string) => boolean) | null = null;
+// ---------------------------------------------------------------- private homes: friends come in only when you invite them
+// A home is opened on the server only while its owner is inside it and has invited someone; leaving closes it again.
+// A visitor's device only opens a friend's home after that friend sent an invite (kept for 3 hours).
+let hosting: string | null = null;
+/** the home I'm inside with my door open to invited friends (null when I leave) */
+export const setHosting = (plot: string | null) => { hosting = plot; };
+const LAB_INVITE_MS = 3 * 3600 * 1000;
+const labOk = new Map<number, number>();
+/** did this friend invite me to their home? */
+export const labAllowed = (id: number) => { const t = labOk.get(id); return !!t && Date.now() - t < LAB_INVITE_MS && S.friends.some((f) => f.id === id); };
+/** invites to show in the phone: lab invites last 3 hours, the rest 15 minutes */
+export const phoneInvites = () => S.invites.filter((i) => Date.now() - i.at < (i.w === 'lab' ? LAB_INVITE_MS : 15 * 60000));
+
 /** social.ts answers friend requests from kids I just invited by tapping them */
 export const setFreqHook = (f: (id: number, nick: string) => boolean) => { freqHook = f; };
 
@@ -180,6 +195,8 @@ function onMsg(m: ServerMsg) {
       const f = getFamily(); if (f && m.tok) setFamily({ ...f, tok: m.tok });
       set({ status: 'online', msg: '', me: { id: m.id, nick: m.nick, code: m.code }, friends: m.friends, reqs: m.reqs, sharedLab: m.lab, sharedLabs: m.labs || [] });
       if (m.note) toast(m.note, '📣');
+      // homes stay private: close any left open from before (except the one I'm in with friends right now)
+      for (const p of m.labs || []) if (p !== hosting) send({ t: 'unlab', plot: p });
       if (wantMission) send({ t: 'mgo', p: wantMission.p, to: wantMission.to });
       else if (wantWorld) { if (wantWorld.w === 'planet' && wantWorld.at && wantWorld.to === undefined) { const f = m.friends.find((x) => x.on && x.w === 'planet' && x.at === wantWorld!.at); if (f) { wantWorld.to = f.id; wantWorld.auto = true; } } send({ t: 'go', w: wantWorld.w, to: wantWorld.to, at: wantWorld.at }); }
       return;
@@ -197,7 +214,7 @@ function onMsg(m: ServerMsg) {
     case 'say': case 'emo': { const r = remotes.get(m.id); if (r) r.talk = { kind: m.t, i: m.i, at: performance.now() }; else if (S.me && m.id === S.me.id) myTalk.current = { kind: m.t, i: m.i, at: performance.now() }; talkListeners.forEach((l) => l(m.id, m.t, m.i)); return; }
     case 'friends': set({ friends: m.friends, reqs: m.reqs }); return;
     case 'freq': if (!freqHook?.(m.id, m.nick)) toast(`${m.nick} wants to be friends! Open 🌍 Online to say yes.`, '💌'); return;
-    case 'inv': set({ invites: [...S.invites.filter((i) => i.id !== m.id), { id: m.id, nick: m.nick, w: m.w, at: Date.now() }].slice(-4) }); toast(`${m.nick} invited you to ${m.w === 'race' ? 'a rocket race' : m.w === 'lab' ? 'their lab' : m.w === 'mission' ? 'their team mission' : 'Space Explorers'}!`, '💌'); return;
+    case 'inv': if (m.w === 'lab') labOk.set(m.id, Date.now()); set({ invites: [...S.invites.filter((i) => !(i.id === m.id && i.w === m.w)), { id: m.id, nick: m.nick, w: m.w, at: Date.now() }].slice(-6) }); toast(`${m.nick} invited you to ${m.w === 'race' ? 'a rocket race' : m.w === 'lab' ? 'their home! Open your 📱 to visit' : m.w === 'mission' ? 'their team mission' : 'Space Explorers'}!`, '💌'); return;
     case 'mst': set({ mission: { p: m.p, got: m.got, done: m.done, by: m.by, i: m.i, at: Date.now() } }); return;
     case 'lab': set({ visit: { owner: m.owner, nick: m.nick, plot: m.plot, lab: m.lab, plots: m.plots } }); return;
     case 'rlobby': set({ lobby: { n: m.n, max: m.max, startsIn: m.startsIn, at: Date.now(), owner: m.owner, team: m.team, members: m.members }, end: null }); return;
@@ -220,6 +237,10 @@ function onMsg(m: ServerMsg) {
         const auto = wantWorld.auto; wantWorld = { w: 'planet', at: wantWorld.at }; send({ t: 'go', w: 'planet', at: wantWorld.at });
         if (auto) return;
       }
+      // the friend I'm visiting went home and closed the door: their invite is used up
+      if (m.code === 'closed') { if (S.visit) labOk.delete(S.visit.owner); wantWorld = null; remotes.clear(); set({ world: null, roster: [], visit: null }); toast('Your friend closed their door. Thanks for visiting!', '🏡'); return; }
+      // a friend's home that isn't open: their door is closed (homes open only while the owner is inside)
+      if (m.code === 'lab' && /hasn.t shared/.test(m.msg)) { toast('Your friend’s door is closed right now. Wait for a new invite in your 📱!', '🔒'); return; }
       toast(m.msg, '🪐'); return;
     }
     case 'note': toast(m.msg, '📣'); return;
@@ -288,7 +309,7 @@ export const missionHome = () => send({ t: 'mhome' });
 export const leaveMission = () => { wantMission = null; send({ t: 'off' }); remotes.clear(); set({ world: null, roster: [], mission: null }); };
 export const setMissionWith = (id: number | null) => set({ missionWith: id });
 export const requestData = () => { set({ data: null }); send({ t: 'export' }); };
-export const dismissInvite = (id: number) => set({ invites: S.invites.filter((i) => i.id !== id) });
+export const dismissInvite = (id: number, w?: string) => set({ invites: S.invites.filter((i) => !(i.id === id && (!w || i.w === w))) });
 export function deleteEverything(): Promise<void> {
   return new Promise((done) => {
     if (S.status === 'online' && ws) { send({ t: 'del' }); setTimeout(() => { disconnect(); setFamily(null); done(); }, 600); }

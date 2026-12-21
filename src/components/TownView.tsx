@@ -19,7 +19,7 @@ import { toast } from '../ui';
 import { Joystick, HoldButton } from './Joystick';
 import { Modal, BackpackPanel, PetsPanel, coarse, FILM, type UniverseProps } from './Universe';
 import { RankChip, openMissionLog } from './SpaceMissions';
-import { getFamily, enterPlanet, leaveWorld, useMmo } from '../net/mmo';
+import { getFamily, enterPlanet, leaveWorld, useMmo, labAllowed } from '../net/mmo';
 import { openFriendLab } from './Online';
 import { HolidayBanner } from './HolidayBanner';
 import { TeleportPanel } from './Social';
@@ -85,7 +85,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   // the neighborhood: every home on this world has its own lot (yours, or for sale), and friends live next door
   const lots = useMemo<Lot[]>(() => PLOTS.filter((x) => x.planet === body.id).map((x, i) => ({ id: x.id, name: x.name, emoji: x.emoji, price: x.price, slot: i, own: p.plots.includes(x.id) })), [body.id, p.plots]);
   const mmo = useMmo();
-  const friends = useMemo<FriendHouse[]>(() => (online ? mmo.friends.filter((f) => f.labs?.some((id) => plotById(id)?.planet === body.id)).slice(0, 3).map((f, j) => ({ id: f.id, nick: f.nick, j })) : []), [online, mmo.friends, body.id]);
+  const friends = useMemo<FriendHouse[]>(() => (online ? mmo.friends.filter((f) => labAllowed(f.id) && f.labs?.some((id) => plotById(id)?.planet === body.id)).slice(0, 3).map((f, j) => ({ id: f.id, nick: f.nick, j })) : []), [online, mmo.friends, body.id]);
   // walk-in shops
   const [inside, setInside] = useState<RoomId | null>(null);
   const [hot, setHot] = useState<Hot | null>(null);
