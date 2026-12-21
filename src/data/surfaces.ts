@@ -9,8 +9,11 @@ export type Pattern =
 export type MarkKind =
   | 'mountain' | 'shield' | 'mesa' | 'plume' | 'lavalake' | 'apollo' | 'philae' | 'huygens' | 'rover'
   | 'devil' | 'balloon' | 'blocks' | 'icecone' | 'scarp' | 'lobe' | 'geyser' | 'lake' | 'storm' | 'saltspot'
-  | 'cliff' | 'tree' | 'pebbles' | 'rim' | 'arena' | 'park' | 'lander';
-export type Mark = { kind: MarkKind; polar: number; az: number; size: number; color?: string; color2?: string; name?: string; fact?: string; solid?: number; shape?: 'legs' | 'panels' | 'sphere' | 'capsule' | 'orbiter' | 'rover' | 'vega' };
+  | 'cliff' | 'tree' | 'pebbles' | 'rim' | 'arena' | 'park' | 'lander'
+  | 'fact'; // (an Earth science spot: drawn by EarthCities, not the terrain)
+export type Mark = { kind: MarkKind; polar: number; az: number; size: number; color?: string; color2?: string; name?: string; fact?: string; solid?: number; shape?: 'legs' | 'panels' | 'sphere' | 'capsule' | 'orbiter' | 'rover' | 'vega';
+  look?: 'amazon' | 'sahara' | 'volcano' | 'ice' | 'pangaea' | 'layers' | 'reef' | 'patch' | 'arctic' | 'trench'; // what an Earth science spot looks like
+  emoji?: string };
 export type SkyThing = { id?: string; color?: string; color2?: string; name?: string; size: number; az: number; el: number; rings?: boolean };
 export type SurfaceSpec = {
   pattern: Pattern;
@@ -76,16 +79,27 @@ export const SURF: Record<string, SurfaceSpec> = {
     pattern: 'grass', ground: ['#6fd06a', '#3fae5a', '#a8e27a'], accent: '#2f8de0', rough: 0.3, shine: 0.1,
     sky: { top: '#3f9cff', horizon: '#c9ecff', sun: 1, stars: false, extras: ['clouds'] },
     marks: [
-      { kind: 'lander', polar: 58, az: 140, size: 1, shape: 'capsule', name: 'OSIRIS-REx capsule', fact: 'On September 24, 2023, NASA’s OSIRIS-REx dropped this capsule into the Utah desert. Inside were about 120 grams of rocks and dust from asteroid Bennu!', solid: 1.6 },
-      { kind: 'lander', polar: 58, az: 300, size: 1, shape: 'capsule', name: 'Hayabusa2 capsule', fact: 'In December 2020, Japan’s Hayabusa2 dropped this capsule in the Australian desert. Inside were about 5 grams of dust and pebbles from asteroid Ryugu!', solid: 1.6 },
-      { kind: 'mountain', polar: 68, az: 30, size: 1.2, color: '#7a8a9a', color2: '#ffffff', name: 'Snowy mountains', fact: 'Mountains form when huge pieces of Earth’s crust, called plates, push into each other.', solid: 6 },
-      { kind: 'mountain', polar: 76, az: 52, size: 0.9, color: '#8a98a6', color2: '#ffffff', solid: 5 },
-      { kind: 'lake', polar: 70, az: 214, size: 1.3, color: '#2f8de0', solid: 7.2, name: 'The sea', fact: 'Oceans cover about 71% of Earth. Earth is the only planet we know with liquid water on its surface.' },
+      // the two real asteroid sample capsules, where they really landed: Utah (North America) and the Australian outback
+      { kind: 'lander', polar: 89, az: 27, size: 1, shape: 'capsule', name: 'OSIRIS-REx capsule', fact: 'On September 24, 2023, NASA’s OSIRIS-REx dropped this capsule into the Utah desert. Inside were about 120 grams of rocks and dust from asteroid Bennu!', solid: 1.6 },
+      { kind: 'lander', polar: 122, az: 301, size: 1, shape: 'capsule', name: 'Hayabusa2 capsule', fact: 'In December 2020, Japan’s Hayabusa2 dropped this capsule in the Australian desert. Inside were about 5 grams of dust and pebbles from asteroid Ryugu!', solid: 1.6 },
+      { kind: 'mountain', polar: 89, az: 51, size: 0.55, color: '#7a8a9a', color2: '#ffffff', name: 'Rocky Mountains', fact: 'The Rockies stretch about 4,800 km across North America. They were pushed up when pieces of Earth’s crust, called plates, crashed together.', solid: 2.6 },
+      { kind: 'mountain', polar: 84, az: 228, size: 0.6, color: '#8a98a6', color2: '#ffffff', name: 'Mount Everest', fact: 'Mount Everest in the Himalayas, Asia, is the tallest mountain above the sea: 8,849 meters! India is still pushing into Asia, so it grows a few millimeters every year.', solid: 2.8 },
+      // Earth science spots: how the planet works, and the damage people have done (and how kids can help)
+      { kind: 'fact', look: 'amazon', emoji: '🌳', polar: 146, az: 38, size: 1, name: 'The Amazon Rainforest', fact: 'The Amazon is the biggest rainforest on Earth. Its trees soak up carbon dioxide and make rain. But lots of it has been cut down for farms and wood. Protecting forests and planting trees helps!', solid: 1.2 },
+      { kind: 'fact', look: 'sahara', emoji: '🐪', polar: 124, az: 211, size: 1, name: 'The Sahara Desert', fact: 'The Sahara is the biggest hot desert on Earth, almost as big as the USA. About 6,000 years ago it was green, with lakes, grass and hippos!', solid: 1.2 },
+      { kind: 'fact', look: 'volcano', emoji: '🌋', polar: 119, az: 231, size: 1, name: 'The Ring of Fire', fact: 'About 3 out of every 4 volcanoes on Earth are around the Pacific Ocean, in the Ring of Fire. That’s where Earth’s plates crash and slide past each other.', solid: 2.2 },
+      { kind: 'fact', look: 'ice', emoji: '🧊', polar: 166, az: 90, size: 1, name: 'Antarctica’s melting ice', fact: 'Antarctica’s ice is almost 5 km thick in places. As Earth gets warmer, some of it melts into the sea and the oceans rise. Saving energy helps keep the ice frozen.', solid: 1.4 },
+      { kind: 'fact', look: 'pangaea', emoji: '🧩', polar: 39, az: 130, size: 1, name: 'Pangaea', fact: 'Earth’s continents move about as fast as your fingernails grow! About 300 million years ago they were all stuck together in one giant supercontinent called Pangaea.', solid: 1.4 },
+      { kind: 'fact', look: 'layers', emoji: '🌍', polar: 39, az: 262, size: 1, name: 'Earth’s layers', fact: 'Earth has layers like a peach: a thin rocky crust, a hot gooey mantle, and a metal core about as hot as the surface of the Sun!', solid: 1.4 },
+      { kind: 'fact', look: 'reef', emoji: '🪸', polar: 138, az: 340, size: 1, name: 'The Great Barrier Reef', fact: 'Coral reefs are alive, built by tiny animals! When the ocean gets too warm, corals turn white (that’s called bleaching) and can die. Cleaner, cooler oceans help them grow back.', solid: 0.5 },
+      { kind: 'fact', look: 'patch', emoji: '🗑️', polar: 100, az: 310, size: 1, name: 'The Great Pacific Garbage Patch', fact: 'Ocean currents swirl floating trash into giant patches. The biggest one, in the Pacific, is about twice the size of Texas! Scoop up ocean trash with a boat and recycle it.', solid: 0.5 },
+      { kind: 'fact', look: 'arctic', emoji: '🐻‍❄️', polar: 63, az: 120, size: 1, name: 'Arctic sea ice', fact: 'The ice floating on the Arctic Ocean is shrinking. In summer there is much less of it than 40 years ago. Polar bears need sea ice to hunt seals.', solid: 0.5 },
+      { kind: 'fact', look: 'trench', emoji: '🌊', polar: 115, az: 322, size: 1, name: 'The Mariana Trench', fact: 'The deepest place in the ocean is almost 11 km down. Even there, explorers have found a plastic bag! That’s how far our trash travels.', solid: 0.5 },
     ],
     title: 'Home sweet home',
     facts: [
       'Earth is the only planet we know with oceans of liquid water and living things.',
-      'About 71% of Earth is covered by oceans.',
+      'About 71% of Earth is covered by oceans, and there are 7 continents: North America, South America, Europe, Asia, Africa, Australia and Antarctica.',
       'Earth’s air is mostly nitrogen and oxygen, and it keeps us warm and safe from space rocks.',
     ],
   },

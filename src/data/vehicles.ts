@@ -18,6 +18,8 @@ const EXTRA: Record<string, Row[]> = {
     ['bobsled', 'Bobsled', '🛷', 'bobsled', '#e8202a', '#ffffff', 45, 2.6, 'Only in winter! Bobsleds slide on ice at up to 150 km/h.', 'winter'],
     ['snow-cat', 'Snowcat', '❄️', 'crawler', '#ff7a1a', '#ffffff', 55, 1.9, 'Only in winter! Wide tracks keep it on top of deep snow.', 'winter'],
     ['beach-buggy', 'Beach Buggy', '🏖️', 'kart', '#ffd23f', '#46c2ff', 50, 2.3, 'Only in summer! Big soft tires float over sand.', 'summer'],
+    ['biplane', 'Biplane', '🛩️', 'plane', '#ff3b3b', '#ffd23f', 120, 3.0, 'Two wings stacked up give lots of lift. The Wright brothers’ first airplane, in 1903, was a biplane. Fly it over the oceans to any continent!'],
+    ['sailboat', 'Sailboat', '⛵', 'sailboat', '#ffffff', '#46c2ff', 65, 2.3, 'The wind pushes on the sail, so it needs no fuel at all. Sail it across the oceans to other continents!'],
   ],
   mercury: [
     ['sun-shade-car', 'Sun Shade Car', '🚗', 'car', '#c0c0c0', '#ffd23f', 45, 2.0, 'Shiny paint bounces back Mercury’s fierce sunlight.'],

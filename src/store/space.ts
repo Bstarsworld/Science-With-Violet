@@ -83,7 +83,7 @@ export const bagSize = (s: Space) => BACKPACK[Math.min(s.bagLvl, BACKPACK.length
 /** put something in the backpack; false when it's full */
 export function stash(id: string, n = 1): boolean {
   const s = getSpace(); if (bagCount(s) + n > bagSize(s)) return false;
-  if (id !== 'rock') once('junkLog', id);
+  if (id !== 'rock' && !id.startsWith('o-')) once('junkLog', id); // (ocean trash has its own Ocean Log)
   setSpace((q) => ({ bag: { ...q.bag, [id]: (q.bag[id] || 0) + n } })); return true;
 }
 /** the Recycling Center: everything in the backpack turns into coins */

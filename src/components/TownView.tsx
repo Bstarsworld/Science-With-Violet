@@ -3,7 +3,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../router';
 import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
-import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, logProbe, bagCount, bagSize, seeRocket, parkVehicle, learnFact, chooseRide } from '../store/space';
+import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, logProbe, bagCount, bagSize, seeRocket, parkVehicle, learnFact, chooseRide, stash } from '../store/space';
 import { ridesFor, rideById, type Ride } from '../data/vehicles';
 import { seasonAt, nowMs } from '../data/holidays';
 import { SURF, PROBE_KINDS, PROBE_SITES } from '../data/surfaces';
@@ -26,10 +26,12 @@ import { openFriendLab } from './Online';
 import { HolidayBanner } from './HolidayBanner';
 import { TeleportPanel } from './Social';
 import { takeTeleport, openFinder } from '../net/social';
-import { townPoint, BUILDINGS, homePoint, carportPoint, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse } from '../three/Town';
+import { townPoint, BUILDINGS, lotPoint, lotCarport, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse, type Trip } from '../three/Town';
 import { roomName, type Hot, type InteriorEvents, type RoomId } from '../three/Interior';
 import { CityShopPanel, SouvenirPanel, CityBanner, MyBusinesses, visitCity, LANDMARK_FACTS } from './CityShops';
-import { cityById, type City } from '../data/earth';
+import { cityById, PORTS, portById, airports, continentById, OCEANS, landSdf, deckAt, type City } from '../data/earth';
+import { oceanTrash, OCEAN_TRASH } from '../data/ocean';
+import { useOcean, scoop } from '../store/ocean';
 import { boostLeft } from '../store/boost';
 const ArenaView = lazy(() => import('./ArenaView').then((m) => ({ default: m.ArenaView })));
 const ParkView = lazy(() => import('./ParkView').then((m) => ({ default: m.ParkView })));
@@ -67,12 +69,12 @@ export const FriendsButton: React.FC = () => {
 export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => void }> = ({ body, onTakeOff, onChallenge, onMission, onHangar }) => {
   const L = body.land!;
   const p = useProgress();
-  const sp = useSpace();
+  const sp = useSpace(), ocean = useOcean();
   const free = sp.survived.includes(body.id) || !L.survival || !!FILM;
   const online = !FILM && !!getFamily();
   useEffect(() => { const to = takeTeleport(body.id); if (!online) return; enterPlanet(body.id, to); return () => leaveWorld(); }, [online, body.id]);
   const [near, setNear] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | BuildingId | RoomId | 'bag' | 'pets' | 'home' | 'ground' | 'tele' | 'souvenir'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
+  const [panel, setPanel] = useState<null | BuildingId | RoomId | 'bag' | 'pets' | 'home' | 'ground' | 'tele' | 'souvenir' | 'harbor' | 'airport'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
   const markAt = useRef<Record<string, number>>({});
   const [attr, setAttr] = useState<'arena' | 'park' | null>(null); // standing at the BattleBot Arena or Starland Park
   const [inAttr, setInAttr] = useState<'arena' | 'park' | null>(null);
@@ -93,11 +95,12 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const spec = rocketById(p.rocket), mods = modsFor(p.fit, p.paint, p.raceNo);
   const homes = PLOTS.filter((x) => x.planet === body.id && p.plots.includes(x.id)).map((x) => ({ id: x.id, name: x.name, emoji: x.emoji }));
   // the neighborhood: every home on this world has its own lot (yours, or for sale), and friends live next door
-  const lots = useMemo<Lot[]>(() => PLOTS.filter((x) => x.planet === body.id).map((x, i) => ({ id: x.id, name: x.name, emoji: x.emoji, price: x.price, slot: i, own: p.plots.includes(x.id) })), [body.id, p.plots]);
+  const lots = useMemo<Lot[]>(() => PLOTS.filter((x) => x.planet === body.id).map((x, i) => ({ id: x.id, name: x.name, emoji: x.emoji, price: x.price, slot: i, own: p.plots.includes(x.id), at: x.at })), [body.id, p.plots]);
   const mmo = useMmo();
   const friends = useMemo<FriendHouse[]>(() => (online ? mmo.friends.filter((f) => labAllowed(f.id) && f.labs?.some((id) => plotById(id)?.planet === body.id)).slice(0, 3).map((f, j) => ({ id: f.id, nick: f.nick, j })) : []), [online, mmo.friends, body.id]);
   // walk-in shops
   const [inside, setInside] = useState<RoomId | null>(null);
+  const [onLand, setOnLand] = useState(''); // Earth: the continent or ocean you're on, for the title line
   const [place, setPlace] = useState<{ title?: string; city?: string }>({}); // which city shop you're in (Earth)
   const [city, setCity] = useState<string | null>(null), [banner, setBanner] = useState<City | null>(null);
   const [boosting, setBoosting] = useState(0);
@@ -110,10 +113,10 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const where = useRef<[number, number, number]>([0, TR, 0]);
   const [borrowSpot, setBorrowSpot] = useState<[number, number, number] | null>(null);
   const ownHere = ownedRides.length > 0;
-  const homeSlot = lots.find((l) => l.own)?.slot;
+  const homeLot = lots.find((l) => l.own && !l.at) || lots.find((l) => l.own); // (your Violet Town home first)
   const garageAz = BUILDINGS.find((b) => b.id === 'garage')!.az;
   const parked: [number, number, number] | null = !ownsVehicle ? null : !ownHere ? borrowSpot
-    : sp.parked[body.id] || (homeSlot !== undefined ? carportPoint(homeSlot) : (() => { const v = doorPoint(garageAz, 2.6).multiplyScalar(TR); return [v.x, v.y, v.z] as [number, number, number]; })());
+    : sp.parked[body.id] || (homeLot ? lotCarport(homeLot) : (() => { const v = doorPoint(garageAz, 2.6).multiplyScalar(TR); return [v.x, v.y, v.z] as [number, number, number]; })());
 
   useEffect(() => {
     const dn = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); input.current.keys[k] = true; if (k === 'e') { if (insideRef.current) useHot(); else if (nearRef.current) openNear(); } };
@@ -163,7 +166,11 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const hopOff = () => {
     // park in your carport if you're home, otherwise right where you are
     const w = where.current; let spot: [number, number, number] = w;
-    for (const l of lots) if (l.own) { const h = homePoint(l.slot); if (Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]) < 7) { spot = carportPoint(l.slot); toast(`Parked in your carport at ${l.name}!`, V.emoji); break; } }
+    if (body.id === 'earth') { // (no hopping out of a plane in the sky, or a boat in the middle of the ocean)
+      if ((input.current.alt || 0) > 0.6) { toast('Land first! Stop flying forward and your plane glides down.', '🛩️'); return; }
+      const n = { x: w[0], y: w[1], z: w[2] }; if (landSdf(n) < -0.6 && deckAt(n) < -1) { toast('You can’t hop off in the middle of the ocean! Sail to a harbor or a beach first.', '🌊'); return; }
+    }
+    for (const l of lots) if (l.own) { const h = lotPoint(l); if (Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]) < 7) { spot = lotCarport(l); toast(`Parked in your carport at ${l.name}!`, V.emoji); break; } }
     park(spot); setRiding(false); soundFx.playPop?.(0.9);
   };
   const useHot = () => {
@@ -187,6 +194,22 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       setTimeout(() => toast(fact, '🔬'), 1500); learnFact(fact);
       if (visitCity(C.id)) setTimeout(() => toast(`First visit to ${C.name}! +10 Science Coins`, '🗺️'), 3000);
     },
+    onPlace: (kind, id) => {
+      if (kind === 'continent') { const c = continentById(id); setOnLand(id === 'home' || !c ? '' : `${c.emoji} ${c.name}`); } else { const o = OCEANS[id]; setOnLand(o ? `🌊 ${o.name}` : ''); }
+      const now = Date.now(), k = `${kind}:${id}`; if (id === 'home' || now - (markAt.current[k] || 0) < 90000) return; markAt.current[k] = now;
+      if (kind === 'continent') { const c = continentById(id); if (c) { soundFx.playChime?.(1.2); toast(`${c.emoji} Welcome to ${c.name}! ${c.hello}`, '🗺️'); } return; }
+      const o = OCEANS[id]; if (o) { learnFact(o.fact); toast(`You’re on the ${o.name}! ${o.fact}`, '🌊'); }
+    },
+    onSea: () => toast('Too deep to walk! Take a ferry from a harbor ⚓, fly from an airport ✈️, or get a boat or biplane at the Vehicle Dealership.', '🌊'),
+    onTrash: (i) => {
+      const t = TRASH[i]; if (!t) return true;
+      if (!stash(t.item.id)) { const now = Date.now(); if (now - (markAt.current.full || 0) > 8000) { markAt.current.full = now; toast('Your backpack is full! Empty it at a harbor’s ♻️ bin or the Recycling Center.', '🎒'); } return false; }
+      const isNew = scoop(i, t.item.id); soundFx.playCollect?.();
+      if (isNew) { learnFact(t.item.fact); toast(`New in your Ocean Log: ${t.item.name}! ${t.item.fact}`, t.item.emoji); }
+      else toast(`Scooped up a ${t.item.name}! Recycle it for coins.`, t.item.emoji);
+      return true;
+    },
+    onTrip: (t, arrived) => { soundFx.playWhoosh?.(); toast(arrived ? `Welcome to ${t.name}!` : t.kind === 'boat' ? `All aboard! Sailing to ${t.name}…` : `Takeoff! Flying to ${t.name}…`, t.kind === 'boat' ? '⛴️' : '✈️'); },
     onNear: (b) => {
       setNear(b);
       const a = actRef.current; const s = a?.q.steps[a.i];
@@ -227,6 +250,9 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     if (n.startsWith('lot:')) { setPanel('realty'); soundFx.playPop?.(1.1); return; }
     if (n === 'npc') { setPanel('npc'); soundFx.playPop?.(1.1); return; }
     if (n === 'tele') { setPanel('tele'); soundFx.playWhoosh?.(); return; }
+    if (n.startsWith('harbor:')) { setPlace({ city: n.slice(7) }); setPanel('harbor'); soundFx.playPop?.(1.1); return; }
+    if (n.startsWith('airport:')) { setPlace({ city: n.slice(8) }); setPanel('airport'); soundFx.playPop?.(1.1); return; }
+    if (n.startsWith('bin:')) { setPanel('recycle'); soundFx.playPop?.(1.1); return; }
     if (n.startsWith('city:')) {
       const [, cid, li] = n.split(':'), C = cityById(cid), l = C?.lots[Number(li)]; if (!C || !l) return;
       if (l.k === 'gas' || l.k === 'diner' || l.k === 'cinema') { enter(l.k, `${l.emoji} ${l.name}`, C.id); return; }
@@ -240,6 +266,9 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     : near.startsWith('friend:') ? `🤝 Visit ${friends.find((f) => `friend:${f.id}` === near)?.nick}’s house`
     : near.startsWith('lot:') ? `🪧 ${lots.find((l) => `lot:${l.id}` === near)?.name} is for sale · Look`
     : near === 'tele' ? '🌀 Teleport Center · Beam anywhere'
+    : near.startsWith('harbor:') ? `⚓ ${portById(near.slice(7))?.name} Harbor · Ferries + boat trips`
+    : near.startsWith('airport:') ? `✈️ ${airports().find((a) => a.id === near.slice(8))?.name} · Flights`
+    : near.startsWith('bin:') ? '♻️ Recycling bin · Recycle your trash'
     : near.startsWith('city:') ? (() => { const [, cid, li] = near.split(':'), l = cityById(cid)?.lots[Number(li)]; return !l ? '' : `${l.emoji} ${l.name} · ${l.k === 'landmark' ? 'Read about it' : l.k === 'shop' ? 'Shop' : 'Go in'}`; })()
     : near === 'npc' ? `💬 Talk to ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name} · Go in`; })();
   const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${V.emoji} Hop in and drive it out!` : `${V.emoji} ${rides.length} rides for sale · Look`)
@@ -253,7 +282,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {inAttr === 'park' && <Suspense fallback={null}><ParkView onExit={() => setInAttr(null)} /></Suspense>}
       {!inAttr && <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
         <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
-          riding={riding && ownsVehicle ? V : null} myRide={V} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
+          riding={riding && ownsVehicle ? V : null} myRide={V} trashGot={ocean.got} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
           npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
           lots={lots} friends={friends} parked={parked} where={where} inside={inside} insideTitle={place.title} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
       </Suspense>}
@@ -271,7 +300,8 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         <div className="bg-black/45 backdrop-blur rounded-2xl px-3 py-1.5 text-white">
           {inside && <div className="font-display text-lg leading-tight">{place.title || roomName(inside)}</div>}
           {inside === 'garage' && <div className="text-[11px] text-white/80">🚀 Real rockets seen: {sp.seenRockets.length}/18 · each world shows different ones!</div>}
-          {!inside && <div className="font-display text-lg leading-tight">{city && cityById(city) ? `${cityById(city)!.emoji} ${cityById(city)!.name}` : `${body.emoji} ${L.town}`} · {body.name.replace('The ', '')}</div>}
+          {!inside && <div className="font-display text-lg leading-tight">{city && cityById(city) ? `${cityById(city)!.emoji} ${cityById(city)!.name}` : onLand || `${body.emoji} ${L.town}`} · {body.name.replace('The ', '')}</div>}
+          {!inside && body.id === 'earth' && ocean.total > 0 && <div className="text-[11px] text-white/80">🌊 Ocean cleanup: {ocean.got.length} today · {ocean.total} in all</div>}
           {boosting > 0 && <div className="text-[11px] text-sun font-bold">⚡ Snack zoom! {boosting}s</div>}
           <div className="text-[11px] text-white/80">🪙 {wallet(p)} · 🪶 Gravity {L.gravity}× Earth{L.gravity < 0.5 ? ' (jump!)' : L.gravity > 1.5 ? ' (heavy!)' : ''}</div>
         </div>
@@ -320,6 +350,9 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {/* ---------- windows ---------- */}
       {panel === 'npc' && <GuidePanel body={body} free={free} act={act} onStart={start} onClose={() => setPanel(null)} onChallenge={onChallenge} onMission={onMission} />}
       {panel === 'recycle' && <RecyclePanel onClose={() => setPanel(null)} />}
+      {(panel === 'harbor' || panel === 'airport') && place.city && <TripPanel kind={panel === 'harbor' ? 'boat' : 'plane'} from={place.city} own={!!riding && ownsVehicle && (panel === 'harbor' ? V.model === 'boat' || V.model === 'sailboat' : V.model === 'plane')}
+        onRecycle={() => setPanel('recycle')} onClose={() => setPanel(null)}
+        onGo={(t) => { if (riding && !t.own) hopOff(); input.current.trip = t; setPanel(null); }} />}
       {panel === 'mechanic' && <MechanicPanel onClose={() => setPanel(null)} onHangar={onHangar} />}
       {panel === 'shop' && <ShopPanel body={body} onClose={() => setPanel(null)} />}
       {panel === 'realty' && <RealtyPanel body={body} onClose={() => setPanel(null)} />}
@@ -439,19 +472,45 @@ const QuizPanel: React.FC<{ step: Extract<Step, { k: 'quiz' }>; seed: string; st
 const Price: React.FC<{ n: number }> = ({ n }) => <span className="whitespace-nowrap">🪙 {n}</span>;
 const buyMsg = () => toast('Not enough Science Coins yet. Do missions, recycle junk and open your daily gift!', '🪙');
 
+const TRASH = oceanTrash();
+export const FERRY_COST = 3, FLIGHT_COST = 5;
+/** a harbor's ferries (or an airport's flights): pick where to go. Free on your own boat or biplane (on autopilot) */
+const TripPanel: React.FC<{ kind: 'boat' | 'plane'; from: string; own: boolean; onGo: (t: Trip) => void; onRecycle: () => void; onClose: () => void }> = ({ kind, from, own, onGo, onRecycle, onClose }) => {
+  const p = useProgress(); const cost = own ? 0 : kind === 'boat' ? FERRY_COST : FLIGHT_COST;
+  const here = kind === 'boat' ? portById(from) : airports().find((a) => a.id === from);
+  const list = kind === 'boat'
+    ? PORTS.filter((x) => x.id !== from).map((x) => ({ id: x.id, emoji: x.emoji, name: x.name, where: continentById(x.continent)?.name || '' }))
+    : airports().filter((a) => a.id !== from).map((a) => { const c = portById(a.port); return { id: a.id, emoji: c?.emoji || '✈️', name: a.name, where: c ? `near ${c.name}` : '' }; });
+  const go = (x: (typeof list)[number]) => {
+    if (cost && !spend(cost)) { toast(`A ticket costs ${cost} Science Coins. Do missions to earn more!`, '🪙'); return; }
+    soundFx.playWhoosh?.(); onGo({ kind, to: x.id, name: x.name, own });
+  };
+  const hereName = !here ? '' : 'port' in here ? here.name : `${here.name} Harbor`;
+  return (
+    <Modal title={kind === 'boat' ? `⚓ ${hereName}` : `✈️ ${hereName}`} kicker={own ? (kind === 'boat' ? 'Your own boat: pick a harbor and it sails there by itself (or steer it yourself!)' : 'Your own biplane: pick an airport and it flies there by itself (or fly it yourself!)') : kind === 'boat' ? `Ferry tickets: ${FERRY_COST} Science Coins` : `Plane tickets: ${FLIGHT_COST} Science Coins`} onClose={onClose}>
+      <p className="text-sm text-grape/80 mb-3">{kind === 'boat' ? 'Oceans cover about 71% of Earth, so ships carry most of the world’s goods. Where to?' : 'Planes fly about 10 km high, above most of the clouds and weather. Where to?'} 🪙 You have {wallet(p)}.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[48vh] overflow-y-auto pr-1">
+        {list.map((x) => <button key={x.id} className="card-solid text-left px-3 py-2 hover:scale-[1.02] transition" onClick={() => go(x)}>
+          <div className="font-display text-base">{x.emoji} {x.name}</div><div className="text-xs text-grape/70">{x.where}{cost ? ` · 🪙 ${cost}` : ' · free'}</div>
+        </button>)}
+      </div>
+      {kind === 'boat' && <button className="btn btn-sun btn-sm mt-3" onClick={onRecycle}>♻️ Recycle my trash here</button>}
+    </Modal>
+  );
+};
 const RecyclePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const sp = useSpace(); const n = bagCount(sp);
-  const [tab, setTab] = useState<'bag' | 'log' | 'facts'>('bag');
+  const [tab, setTab] = useState<'bag' | 'log' | 'ocean' | 'facts'>('bag'); const ocean = useOcean();
   const [done, setDone] = useState<{ id: string; n: number }[] | null>(null);
   const items = Object.entries(sp.bag).filter(([, k]) => k > 0);
   const info = (id: string) => (id === 'rock' ? { ...ROCK, kind: 'Space rock', into: 'gravel for moon roads', coins: 1, year: undefined, rare: false } : junkById(id));
   const go = () => { const list = items.map(([id, k]) => ({ id, n: k })); const r = recycleAll(); if (r.pieces) { soundFx.playFanfare?.(); setDone(list); toast(`Recycled ${r.pieces} pieces for ${r.coins} Science Coins!`, '♻️'); } };
   return (
     <Modal title="♻️ Recycling Center" kicker="What is space junk, really?" onClose={onClose} wide>
-      <div className="flex gap-2 mb-3">{([['bag', `🎒 My junk (${n})`], ['log', `📖 Junk Logbook ${sp.junkLog.length}/${JUNK.length}`], ['facts', '🧠 Junk facts']] as const).map(([k, l]) => <button key={k} className={`btn btn-sm ${tab === k ? 'btn-sun' : 'btn-white'}`} onClick={() => { setTab(k); setDone(null); }}>{l}</button>)}</div>
+      <div className="flex flex-wrap gap-2 mb-3">{([['bag', `🎒 My junk (${n})`], ['log', `📖 Junk Logbook ${sp.junkLog.length}/${JUNK.length}`], ['ocean', `🌊 Ocean Log ${ocean.log.length}/${OCEAN_TRASH.length}`], ['facts', '🧠 Junk facts']] as const).map(([k, l]) => <button key={k} className={`btn btn-sm ${tab === k ? 'btn-sun' : 'btn-white'}`} onClick={() => { setTab(k); setDone(null); }}>{l}</button>)}</div>
       {tab === 'bag' && !done && (<>
-        <p className="text-sm">Space junk is anything people sent to space that doesn’t work anymore: dead satellites, old rocket parts, crash pieces, even tools astronauts dropped! Here’s what you scooped up:</p>
-        {!items.length && <p className="mt-3 rounded-2xl bg-[#f1ebff] p-3">Your backpack is empty. Fly through the junk cloud around Earth to scoop some up!</p>}
+        <p className="text-sm">Space junk is anything people sent to space that doesn’t work anymore: dead satellites, old rocket parts, crash pieces, even tools astronauts dropped! On Earth you can also scoop up trash floating in the oceans with a boat. Here’s what you scooped up:</p>
+        {!items.length && <p className="mt-3 rounded-2xl bg-[#f1ebff] p-3">Your backpack is empty. Fly through the junk cloud around Earth to scoop some up, or sail Earth’s oceans and pick up floating trash!</p>}
         <div className="mt-3 grid gap-2 max-h-[46vh] overflow-y-auto pr-1">{items.map(([id, k]) => { const x = info(id); if (!x) return null; return (
           <div key={id} className={`rounded-2xl p-3 flex gap-3 items-start ${x.rare ? 'bg-[#fff2c2] ring-2 ring-sun' : 'bg-[#f1ebff]'}`}>
             <div className="text-4xl">{x.emoji}</div>
@@ -472,6 +531,15 @@ const RecyclePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <button className="btn btn-white mt-3 w-full" onClick={() => setDone(null)}>Back</button>
         </div>
       )}
+      {tab === 'ocean' && (<>
+        <p className="text-sm mb-2">About 8 million tons of plastic wash into the oceans every year. Sail or fly low over floating trash on Earth to scoop it up. It drifts back in every day, so keep cleaning! 🌊 You’ve cleaned up {ocean.total} pieces.</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[46vh] overflow-y-auto pr-1">{OCEAN_TRASH.map((x) => { const got = ocean.log.includes(x.id); return (
+          <div key={x.id} className={`rounded-2xl p-2 text-center ${got ? 'bg-[#e9f6ff]' : 'bg-[#eee] opacity-70'}`} title={got ? x.fact : 'Not found yet'}>
+            <div className="text-3xl">{got ? x.emoji : '❔'}</div>
+            <div className="font-display text-sm leading-tight mt-1">{got ? x.name : 'Not found yet'}</div>
+            {got && <div className="text-[11px]">♻️ {x.into}</div>}
+          </div>); })}</div>
+      </>)}
       {tab === 'log' && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[52vh] overflow-y-auto pr-1">{JUNK.map((x) => { const got = sp.junkLog.includes(x.id); return (
           <div key={x.id} className={`rounded-2xl p-2 text-center ${got ? (x.rare ? 'bg-[#fff2c2]' : 'bg-[#f1ebff]') : 'bg-[#eee] opacity-70'}`} title={got ? x.fact : 'Not found yet'}>

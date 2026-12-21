@@ -12,7 +12,7 @@ import { Label } from './Label';
 import { planetTexture, ringTexture, glowTexture } from './planetLook';
 import { bodyById, type Body } from '../data/universe';
 import { SURF, type SurfaceSpec, type Mark, type SkyThing } from '../data/surfaces';
-import { earthWild } from '../data/earth';
+import { earthWild, landSdf, biomeAt, WATER_H } from '../data/earth';
 
 
 const TR = 26; // the town planet's radius (same as Town.tsx)
@@ -87,6 +87,12 @@ const tv = new THREE.Vector3();
 export function terrainHeight(nIn: { x: number; y: number; z: number }): number {
   const w = cur; if (!w || flatCloud(w.s.pattern)) return 0;
   const n = tv.set(nIn.x, nIn.y, nIn.z).normalize();
+  if (w.id === 'earth') { // Earth: continents stand out of the oceans, with sandy beaches between
+    const s = landSdf(n);
+    if (s < -0.3) return -0.42 - 0.8 * smooth(0, 4, -s - 0.3); // the sea floor gets deeper away from the coast
+    const base = -0.42 * (1 - smooth(-0.3, 1.4, s));
+    return s > 1.4 ? Math.max(WATER_H + 0.08, base + wildness(w, n) * w.s.rough * w.N(n, 2.2) * smooth(1.4, 3.5, s)) : base;
+  }
   const m = wildness(w, n);
   let h = m * w.s.rough * w.N(n, 2.2);
   if (w.s.pattern === 'dunes') h += m * 0.4 * Math.max(0, Math.sin(n.dot(w.duneDir) * 70 + w.N(n, 3) * 2));
@@ -102,7 +108,7 @@ export function terrainHeight(nIn: { x: number; y: number; z: number }): number 
 const C = (h: string) => new THREE.Color(h);
 function paint(w: World, n: THREE.Vector3, out: THREE.Color) {
   const s = w.s, N = w.N, [c0, c1, c2] = s.ground.map(C), acc = C(s.accent || s.ground[1]), acc2 = C(s.accent2 || s.ground[2]);
-  const m = wildness(w, n), polar = Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R;
+  const m = w.id === 'earth' ? 0 : wildness(w, n), polar = Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R; // (Earth's colors come from its map below)
   const a = N(n, 2.5), b = N(n, 6, 3), big = N(n, 0.9, 11);
   out.copy(c0).lerp(c1, smooth(0.05, 0.8, a) * 0.7).lerp(c2, smooth(0.1, 0.8, -a) * 0.5);
   switch (s.pattern) {
@@ -182,6 +188,18 @@ function paint(w: World, n: THREE.Vector3, out: THREE.Color) {
       break;
     }
     case 'grass': {
+      if (w.id === 'earth') { // Earth's real places: beaches, the sea floor, deserts, rainforest, red outback, ice
+        const sd = landSdf(n);
+        if (sd < 0.75) { out.copy(C('#ecd9a0')).lerp(C('#3f8fb0'), smooth(-0.3, -3.5, sd)).lerp(C('#1d4f8a'), smooth(-3, -8, sd)); break; }
+        const bio = biomeAt(n);
+        if (bio === 'beach') { out.copy(C('#f0dc9a')).lerp(c0, smooth(0.9, 1.2, sd) * 0.6); break; }
+        if (bio === 'ice') { out.copy(C('#f4faff')).lerp(C('#cfe6ff'), smooth(0.2, 0.9, a) * 0.6); break; }
+        if (bio === 'desert') { out.copy(C('#ecd08a')).lerp(C('#d9b066'), smooth(0, 0.9, b) * 0.6); break; }
+        if (bio === 'outback') { out.copy(C('#c8643a')).lerp(C('#e08a4a'), smooth(0, 0.9, b) * 0.5); break; }
+        if (bio === 'jungle') { out.copy(C('#2a8a4a')).lerp(C('#1f6e3a'), smooth(0, 0.9, a) * 0.6); break; }
+        if (b > 0.6) out.lerp(C('#ffe680'), 0.25);
+        break;
+      }
       if (m > 0.01 && N(n, 1, 7) < -0.38) { out.copy(C(s.accent || '#2f8de0')).lerp(C('#1f5fd6'), smooth(-0.4, -0.8, N(n, 1, 7))); break; }
       if (m > 0.01 && N(n, 1, 7) < -0.3) { out.copy(C('#e8d08a')); break; } // beach sand
       if (b > 0.6) out.lerp(C('#ffe680'), 0.25);
@@ -236,15 +254,25 @@ export const Terrain: React.FC<{ b: Body; season?: Season }> = ({ b, season }) =
   const w = setTerrainWorld(b.id), s = w.s;
   const geo = useMemo(() => {
     const cloud = flatCloud(s.pattern);
-    const g = new THREE.IcosahedronGeometry(TR, 34); const pos = g.attributes.position as THREE.BufferAttribute;
+    const g = new THREE.IcosahedronGeometry(TR, b.id === 'earth' ? 44 : 34); const pos = g.attributes.position as THREE.BufferAttribute; // (Earth: finer, for smooth coastlines)
     const col = new Float32Array(pos.count * 3), v = new THREE.Vector3(), c = new THREE.Color(), cen = new THREE.Vector3();
+    const seen = new Map<string, [number, number, number, number]>(); // each corner is shared by ~6 triangles: work it out once
     const perFace = ROCKY.includes(s.pattern); // rocky worlds get crisp facets; ice, clouds and grass get smooth color
     for (let i = 0; i < pos.count; i += 3) {
       if (perFace) {
         cen.set(0, 0, 0); for (let k = 0; k < 3; k++) cen.add(v.fromBufferAttribute(pos, i + k)); cen.normalize(); paint(w, cen, c);
         for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
-      } else for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); paint(w, v, c); if (season) seasonOn(season, v, c); col.set([c.r, c.g, c.b], (i + k) * 3); }
-      for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, i + k).normalize(); const h = cloud ? -0.3 : terrainHeight(v); v.multiplyScalar(TR + h); pos.setXYZ(i + k, v.x, v.y, v.z); }
+      } else for (let k = 0; k < 3; k++) {
+        v.fromBufferAttribute(pos, i + k); const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`, got = seen.get(key);
+        if (got) { col.set([got[0], got[1], got[2]], (i + k) * 3); continue; }
+        v.normalize(); paint(w, v, c); if (season) seasonOn(season, v, c); col.set([c.r, c.g, c.b], (i + k) * 3); seen.set(key, [c.r, c.g, c.b, NaN]);
+      }
+      for (let k = 0; k < 3; k++) {
+        v.fromBufferAttribute(pos, i + k); const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`, got = seen.get(key);
+        let h = got && !Number.isNaN(got[3]) ? got[3] : NaN;
+        v.normalize(); if (Number.isNaN(h)) { h = cloud ? -0.3 : terrainHeight(v); if (got) got[3] = h; else seen.set(key, [0, 0, 0, h]); }
+        v.multiplyScalar(TR + h); pos.setXYZ(i + k, v.x, v.y, v.z);
+      }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
   }, [w, s, season]);

@@ -183,6 +183,10 @@ export const LANDMARK_FACTS: Record<string, string> = {
   wheel: 'The London Eye is 135 meters tall. One full turn takes about 30 minutes, slow enough to step on while it moves.',
   tokyotower: 'Tokyo Tower is 333 meters tall, painted orange and white so airplanes can see it. It was inspired by the Eiffel Tower.',
   pagoda: 'A torii gate marks the entrance to a Shinto shrine in Japan. Many are painted bright vermilion red.',
+  christ: 'Christ the Redeemer was finished in 1931. Its outstretched arms are 28 meters wide, and lightning hits it a few times every year!',
+  pyramid: 'The Great Pyramid of Giza was built about 4,500 years ago. For about 3,800 years it was the tallest thing people had ever built.',
+  opera: 'The Sydney Opera House roofs look like sails. They are covered with more than a million shiny tiles that clean themselves in the rain.',
+  station: 'Scientists at Antarctic stations study ice, weather, penguins and even space. In winter the Sun doesn’t rise for months!',
 };
 
 /** a space gas station between the planets: fill up, fix up, grab a snack and a souvenir, or buy the whole station */

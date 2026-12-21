@@ -2,6 +2,7 @@
 // space pets and their outfits, trinkets from every planet (they go in your labs), space junk, and daily rewards.
 // Prices are set so a few missions buy something fun, and the coolest things take a while.
 import type { LabItem } from './labs';
+import { oceanTrashById, type OceanTrash } from './ocean';
 
 // ------------------------------------------------------------------ space pets (they follow you everywhere)
 export type PetKind = 'robo' | 'comet' | 'blip' | 'bunny' | 'rocky' | 'jelly' | 'ringcat' | 'waterbear' | 'owl' | 'starfish';
@@ -108,6 +109,26 @@ export const CITY_SOUVENIRS: Record<string, ReturnType<typeof t>[]> = {
     t({ id: 'sv-tky-cat', name: 'Lucky Waving Cat', emoji: '🐱', price: 20, planet: 'city', rarity: 'common', research: 1, fact: 'Tokyo is the biggest city in the world, with about 37 million people around it.' }),
     t({ id: 'sv-tky-robot', name: 'Pocket Robot', emoji: '🤖', price: 70, planet: 'city', rarity: 'legendary', research: 4, fact: 'Japan has more industrial robots working in factories than almost any other country.' }),
   ],
+  rio: [
+    t({ id: 'sv-rio-christ', name: 'Mini Christ the Redeemer', emoji: '🗿', price: 30, planet: 'city', rarity: 'common', research: 1, fact: 'Christ the Redeemer is made of concrete covered in thousands of tiny soapstone tiles.' }),
+    t({ id: 'sv-rio-toucan', name: 'Toucan Plush', emoji: '🦜', price: 25, planet: 'city', rarity: 'common', research: 1, fact: 'A toucan’s giant beak is light because it is full of air pockets. It even helps the bird cool off!' }),
+    t({ id: 'sv-rio-leaf', name: 'Amazon Leaf Press', emoji: '🍃', price: 55, planet: 'city', rarity: 'rare', research: 3, fact: 'Scientists find new kinds of plants and animals in the Amazon almost every few days.' }),
+  ],
+  cairo: [
+    t({ id: 'sv-cai-pyramid', name: 'Mini Pyramid', emoji: '🔺', price: 30, planet: 'city', rarity: 'common', research: 1, fact: 'The Great Pyramid is made of about 2.3 million stone blocks.' }),
+    t({ id: 'sv-cai-scarab', name: 'Scarab Charm', emoji: '🪲', price: 20, planet: 'city', rarity: 'common', research: 1, fact: 'Scarab beetles roll balls of dung, and they use the Milky Way to steer in a straight line at night!' }),
+    t({ id: 'sv-cai-papyrus', name: 'Papyrus Scroll', emoji: '📜', price: 55, planet: 'city', rarity: 'rare', research: 3, fact: 'Ancient Egyptians made paper from papyrus, a plant that grows along the Nile.' }),
+  ],
+  sydney: [
+    t({ id: 'sv-syd-koala', name: 'Koala Plush', emoji: '🐨', price: 25, planet: 'city', rarity: 'common', research: 1, fact: 'Koalas sleep up to 20 hours a day, because eucalyptus leaves give them very little energy.' }),
+    t({ id: 'sv-syd-boomerang', name: 'Boomerang', emoji: '🪃', price: 30, planet: 'city', rarity: 'common', research: 1, fact: 'A returning boomerang curves back because its spinning wings get more lift on one side.' }),
+    t({ id: 'sv-syd-coral', name: 'Coral Model', emoji: '🪸', price: 60, planet: 'city', rarity: 'rare', research: 3, fact: 'Coral looks like a plant but it is made of tiny animals called polyps.' }),
+  ],
+  antarctica: [
+    t({ id: 'sv-ant-penguin', name: 'Emperor Penguin Plush', emoji: '🐧', price: 30, planet: 'city', rarity: 'common', research: 1, fact: 'Emperor penguin dads keep their egg warm on their feet for about two months, all through the winter.' }),
+    t({ id: 'sv-ant-core', name: 'Ice Core Sample', emoji: '🧊', price: 60, planet: 'city', rarity: 'rare', research: 3, fact: 'Ice cores from Antarctica hold tiny air bubbles from 800,000 years ago, so scientists can study old air!' }),
+    t({ id: 'sv-ant-stamp', name: 'Penguin Post Stamp', emoji: '📮', price: 15, planet: 'city', rarity: 'common', research: 1, fact: 'Port Lockroy in Antarctica has a real post office. Its staff also count the penguins living right next door!' }),
+  ],
 };
 // souvenirs from the space gas stations
 export const SPACE_SOUVENIRS = [
@@ -144,7 +165,8 @@ export const JUNK: readonly { id: string; name: string; emoji: string; kind: Jun
   { id: 'cubesat', name: 'Dead CubeSat', emoji: '🧊', kind: 'Dead satellite', fact: 'CubeSats are tiny satellites about the size of a loaf of bread. Students and schools build them! Low ones fall back and burn up after a few years.', into: 'a new CubeSat for a school', coins: 3 },
 ];
 export type JunkId = string;
-export const junkById = (id: string) => JUNK.find((j) => j.id === id);
+/** a piece of space junk, or a piece of ocean trash (ids starting with o-) */
+export const junkById = (id: string): ((typeof JUNK)[number] | OceanTrash) | undefined => JUNK.find((j) => j.id === id) ?? oceanTrashById(id);
 /** which piece you scooped: rare famous pieces show up about 1 in 6 times */
 export function pickJunk(i: number) { const r = ((i * 2654435761) >>> 0) % 1000 / 1000; const pool = JUNK.filter((j) => (r < 0.17) === !!j.rare); return pool[(Math.floor(r * 7919) + i) % pool.length]; }
 export const JUNK_FACTS = {

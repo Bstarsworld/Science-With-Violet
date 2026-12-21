@@ -13,7 +13,7 @@ const glass = new THREE.MeshStandardMaterial({ color: '#bfe8ff', transparent: tr
 /** flying rides float above the ground and bob, with a soft shadow underneath (jetpacks fly high!) */
 const HOVER: Partial<Record<Vehicle['model'], number>> = { jetpack: 1.8, drone: 1.3, glider: 0.9, board: 0.5, blimp: 0.7, ufo: 0.9, balloon: 1.4 };
 /** how high you sit in each ride (0 = standing on the ground) */
-const SEAT: Partial<Record<Vehicle['model'], number>> = { jetpack: 0, blimp: 0.4, car: 0.45, kart: 0.3, scooter: 0.55, monster: 1.35, boat: 0.45, balloon: 0.35, bobsled: 0.3, ufo: 0.5, mech: 1.75 };
+const SEAT: Partial<Record<Vehicle['model'], number>> = { jetpack: 0, blimp: 0.4, car: 0.45, kart: 0.3, scooter: 0.55, monster: 1.35, boat: 0.45, sailboat: 0.4, plane: 0.62, balloon: 0.35, bobsled: 0.3, ufo: 0.5, mech: 1.75 };
 export const seatY = (v: Vehicle | null | undefined) => (!v ? 0 : SEAT[v.model] ?? 0.6);
 /** sitting down (everything but the jetpack and the balloon basket, where you stand) */
 export const sits = (v: Vehicle | null | undefined) => !!v && v.model !== 'jetpack' && v.model !== 'balloon';
@@ -35,11 +35,15 @@ export const Hover: React.FC<{ v: Vehicle | null | undefined; seed?: number; chi
   </>);
 };
 
+/** the sailboat's triangle sail (drawn sideways along the boom) */
+const sailShape = (() => { const sh = new THREE.Shape(); sh.moveTo(0.05, -0.85); sh.lineTo(1.1, -0.85); sh.lineTo(0.05, 1.35); sh.closePath(); return sh; })();
 export const VehicleModel: React.FC<{ v: Vehicle }> = ({ v }) => {
   const m = useMemo(() => ({ a: mat('#ffffff'), b: mat(v.c || '#ff5fa2'), c: mat(v.c2 || '#46c2ff'), d: mat('#3a2a4a'), y: mat(v.c || '#ffd23f'), k: mat('#1d1d1d') }), [v.c, v.c2]);
-  const spin = useRef<THREE.Group>(null), legs = useRef<THREE.Group>(null);
+  const spin = useRef<THREE.Group>(null), legs = useRef<THREE.Group>(null), prop = useRef<THREE.Group>(null), flag = useRef<THREE.Mesh>(null);
   useFrame(({ clock }, dt) => {
     if (spin.current) spin.current.rotation.y += dt * (v.model === 'ufo' ? 2 : 18);
+    if (prop.current) prop.current.rotation.z += dt * 30;
+    if (flag.current) flag.current.rotation.y = Math.sin(clock.elapsedTime * 5) * 0.25;
     if (legs.current) { const t = clock.elapsedTime * 6; legs.current.children.forEach((l, i) => { l.rotation.x = Math.sin(t + i * Math.PI) * 0.5; }); }
   });
   const wheel = (key: string | number, x: number, y: number, z: number, r = 0.3, w = 0.22) => <mesh key={key} material={m.k} position={[x, y, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[r, r, w, 14]} /></mesh>;
@@ -97,6 +101,37 @@ export const VehicleModel: React.FC<{ v: Vehicle }> = ({ v }) => {
         <mesh material={glass} position={[0, 0.8, 0.45]} rotation={[-0.5, 0, 0]}><boxGeometry args={[1.0, 0.4, 0.04]} /></mesh>
         <mesh material={m.k} position={[0, 0.5, -1.15]}><boxGeometry args={[0.3, 0.6, 0.25]} /></mesh>
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[1.1, 1.5, 24]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.45} depthWrite={false} /></mesh>
+      </group>);
+    case 'plane': return ( // a biplane: two wings stacked, a spinning propeller, and a little tail
+      <group position={[0, 0.15, 0]}>
+        <mesh material={m.b} position={[0, 0.55, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.32, 0.2, 2.4, 12]} /></mesh>
+        <mesh material={m.b} position={[0, 0.55, 1.2]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.34, 0.32, 0.25, 12]} /></mesh>
+        <mesh material={m.c} position={[0, 0.3, 0.35]}><boxGeometry args={[3.2, 0.07, 0.7]} /></mesh>
+        <mesh material={m.c} position={[0, 1.15, 0.35]}><boxGeometry args={[3.2, 0.07, 0.7]} /></mesh>
+        {[-1.3, -0.5, 0.5, 1.3].map((x) => <mesh key={x} material={m.k} position={[x, 0.72, 0.35]}><cylinderGeometry args={[0.025, 0.025, 0.85, 5]} /></mesh>)}
+        <mesh material={m.c} position={[0, 0.62, -1.15]}><boxGeometry args={[1.2, 0.05, 0.4]} /></mesh>
+        <mesh material={m.b} position={[0, 0.95, -1.2]}><boxGeometry args={[0.05, 0.6, 0.4]} /></mesh>
+        <mesh material={glass} position={[0, 0.95, 0.15]} rotation={[-0.4, 0, 0]}><boxGeometry args={[0.45, 0.25, 0.03]} /></mesh>
+        <group ref={prop} position={[0, 0.55, 1.36]}>
+          <mesh material={m.k}><boxGeometry args={[0.12, 1.1, 0.04]} /></mesh>
+          <mesh material={m.a} position={[0, 0, 0.03]}><sphereGeometry args={[0.1, 10, 8]} /></mesh>
+        </group>
+        {[-0.5, 0.5].map((x) => <group key={x}><mesh material={m.k} position={[x, 0.12, 0.55]}><cylinderGeometry args={[0.02, 0.02, 0.45, 5]} /></mesh><mesh material={m.k} position={[x, -0.05, 0.55]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.16, 0.16, 0.1, 12]} /></mesh></group>)}
+      </group>);
+    case 'sailboat': return ( // a little sailing boat: the wind pushes on the sail
+      <group>
+        <mesh material={m.a} position={[0, 0.3, -0.15]}><boxGeometry args={[1.0, 0.4, 1.9]} /></mesh>
+        <mesh material={m.a} position={[0, 0.3, 0.85]} rotation={[0, Math.PI / 4, 0]}><boxGeometry args={[0.7, 0.4, 0.7]} /></mesh>
+        <mesh material={m.c} position={[0, 0.14, -0.05]}><boxGeometry args={[1.02, 0.1, 2.15]} /></mesh>
+        <mesh material={mat('#c89a64')} position={[0, 0.51, -0.15]}><boxGeometry args={[0.9, 0.03, 1.8]} /></mesh>
+        <mesh material={m.k} position={[0, 1.65, 0.15]}><cylinderGeometry args={[0.04, 0.05, 2.6, 6]} /></mesh>
+        <group position={[0, 0, 0.15]} rotation={[0, 1.15, 0]}>{/* the boom swings out, like a sail catching the wind (so you can see it from behind) */}
+          <mesh material={m.k} position={[0, 0.75, -0.55]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.03, 0.03, 1.1, 5]} /></mesh>
+          <mesh position={[0, 1.6, 0]} rotation={[0, Math.PI / 2, 0]}><shapeGeometry args={[sailShape]} /><meshStandardMaterial color={v.c2 || '#46c2ff'} side={THREE.DoubleSide} roughness={0.7} /></mesh>
+          <mesh position={[0.01, 1.25, -0.4]} rotation={[0, Math.PI / 2, 0]}><circleGeometry args={[0.2, 16]} /><meshStandardMaterial color="#ffffff" side={THREE.DoubleSide} /></mesh>
+        </group>
+        <mesh ref={flag} position={[0, 3.0, 0.15]}><boxGeometry args={[0.02, 0.18, 0.3]} /><meshStandardMaterial color="#ffd23f" /></mesh>
+        <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[1.0, 1.35, 24]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.4} depthWrite={false} /></mesh>
       </group>);
     case 'balloon': return (
       <group>
