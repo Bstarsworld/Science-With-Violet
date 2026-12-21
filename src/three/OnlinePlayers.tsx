@@ -9,6 +9,8 @@ import { DEFAULT_LOOK, type Look } from '../store/progress';
 import { useMmo, remotes, lerpRemote, onTalk, myTalk, rankOfLook, PHRASES, EMOTES } from '../net/mmo';
 import { RANKS } from '../data/ranks';
 import { openPlayer } from '../net/social';
+import { Hover, VehicleModel, seatY, sits } from './Vehicles';
+import { rideFromCode } from '../data/vehicles';
 import type { ThreeEvent } from '@react-three/fiber';
 
 const R = 16; // Violet's Island's radius (matches data/island.ts)
@@ -70,27 +72,36 @@ const IslandKid: React.FC<{ id: number; nick: string; radius: number; friend: bo
   const r0 = remotes.get(id);
   const look = useMemo(() => lookFor(r0?.look || null, nick), [r0?.look, nick]);
   const tmp = useMemo(() => ({ v: [] as number[], n: new THREE.Vector3(), f: new THREE.Vector3(), right: new THREE.Vector3(), m: new THREE.Matrix4(), c: new THREE.Vector3() }), []);
+  // what they're riding: the last number they send is walking (0/1) plus 2 × their ride's code
+  const [code, setCode] = useState(0);
+  const codeRef = useRef(0);
+  const ride = useMemo(() => rideFromCode(code), [code]);
   useFrame(() => {
     const o = g.current, r = remotes.get(id); if (!o || !r) return;
     const d = lerpRemote(r, tmp.v); if (!d || d.length < 8) { o.visible = false; return; }
+    const raw = Math.max(0, Math.round(r.d?.[7] ?? 0)), c = Math.floor(raw / 2);
+    if (c !== codeRef.current) { codeRef.current = c; setCode(c); }
     tmp.n.set(d[0], d[1], d[2]).normalize(); tmp.f.set(d[3], d[4], d[5]);
     tmp.f.addScaledVector(tmp.n, -tmp.f.dot(tmp.n)); if (tmp.f.lengthSq() < 1e-6) return; tmp.f.normalize();
     tmp.right.crossVectors(tmp.n, tmp.f).normalize();
     tmp.m.makeBasis(tmp.right, tmp.n, tmp.f); o.quaternion.setFromRotationMatrix(tmp.m);
     const bounce = emoteMotion(t, tStart.current, o, performance.now());
     o.position.copy(tmp.n).multiplyScalar(radius + Math.max(0, d[6]) + bounce);
-    walk.current += (d[7] - walk.current) * 0.2;
+    walk.current += ((raw % 2) - walk.current) * 0.2;
     // hide kids on the far side of the planet (cheaper, and their name tags won't show through it)
     tmp.c.copy(camera.position).normalize();
     o.visible = tmp.c.dot(tmp.n) > 0.15;
   });
   return (
     <group ref={g} visible={false}>
-      <Scientist look={look} walk={walk} happy={happy} wave={t?.kind === 'emo' && EMOTES[t.i]?.id === 'wave'} scale={0.72} />
-      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.6, 24]} /><meshBasicMaterial color="#000000" transparent opacity={0.18} depthWrite={false} /></mesh>
-      <Hit id={id} g={g} h={2.6} />
-      <Tag nick={nick} y={2.55} rank={rankOfLook(r0?.look)} id={id} friend={friend} />
-      <Bubble t={t} y={3.25} />
+      <Hover v={ride} seed={id}>
+        {ride && <VehicleModel v={ride} />}
+        <group position={[0, seatY(ride), 0]}><Scientist look={look} walk={ride ? undefined : walk} sit={sits(ride)} happy={happy} wave={t?.kind === 'emo' && EMOTES[t.i]?.id === 'wave'} scale={0.72} /></group>
+      </Hover>
+      {!ride && <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.6, 24]} /><meshBasicMaterial color="#000000" transparent opacity={0.18} depthWrite={false} /></mesh>}
+      <Hit id={id} g={g} h={2.6 + seatY(ride)} />
+      <Tag nick={nick} y={2.55 + seatY(ride) + (ride && ride.model === 'balloon' ? 2.6 : 0)} rank={rankOfLook(r0?.look)} id={id} friend={friend} />
+      <Bubble t={t} y={3.25 + seatY(ride) + (ride && ride.model === 'balloon' ? 2.6 : 0)} />
     </group>
   );
 };

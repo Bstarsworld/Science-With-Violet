@@ -3,7 +3,9 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../router';
 import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
-import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, logProbe, bagCount, bagSize, seeRocket, parkVehicle, learnFact } from '../store/space';
+import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, logProbe, bagCount, bagSize, seeRocket, parkVehicle, learnFact, chooseRide } from '../store/space';
+import { ridesFor, rideById, type Ride } from '../data/vehicles';
+import { seasonAt, nowMs } from '../data/holidays';
 import { SURF, PROBE_KINDS, PROBE_SITES } from '../data/surfaces';
 import { addInv, ownedCount } from '../store/labs';
 import { type Body, type BuildingId, type Quest, type Step } from '../data/universe';
@@ -79,7 +81,12 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const [borrowed, setBorrowed] = useState(false);
   const [touch] = useState(coarse);
   const input = useRef<TownInput>({ x: 0, y: 0, keys: {}, jump: false });
-  const ownsVehicle = sp.vehicles.includes(L.vehicle.id) || borrowed;
+  // your ride on this world: the one you picked at the dealership (any of the 10 made for this world)
+  const rides = ridesFor(body.id);
+  const ownedRides = rides.filter((r) => sp.vehicles.includes(r.id));
+  const myRide: Ride = ownedRides.find((r) => r.id === sp.ride[body.id]) || ownedRides[0] || L.vehicle;
+  const V = myRide;
+  const ownsVehicle = ownedRides.length > 0 || borrowed;
   const spec = rocketById(p.rocket), mods = modsFor(p.fit, p.paint, p.raceNo);
   const homes = PLOTS.filter((x) => x.planet === body.id && p.plots.includes(x.id)).map((x) => ({ id: x.id, name: x.name, emoji: x.emoji }));
   // the neighborhood: every home on this world has its own lot (yours, or for sale), and friends live next door
@@ -95,7 +102,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   // your vehicle waits where you left it (or in your carport, or outside the dealership)
   const where = useRef<[number, number, number]>([0, TR, 0]);
   const [borrowSpot, setBorrowSpot] = useState<[number, number, number] | null>(null);
-  const ownHere = sp.vehicles.includes(L.vehicle.id);
+  const ownHere = ownedRides.length > 0;
   const homeSlot = lots.find((l) => l.own)?.slot;
   const garageAz = BUILDINGS.find((b) => b.id === 'garage')!.az;
   const parked: [number, number, number] | null = !ownsVehicle ? null : !ownHere ? borrowSpot
@@ -136,7 +143,10 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const freeRef = useRef(free); freeRef.current = free;
   const ridingRef = useRef(riding); ridingRef.current = riding;
   const lastLock = useRef(0);
-  const park = (spot: [number, number, number]) => { if (getSpace().vehicles.includes(L.vehicle.id)) parkVehicle(body.id, spot); else setBorrowSpot(spot); };
+  const park = (spot: [number, number, number]) => { if (rides.some((r) => getSpace().vehicles.includes(r.id))) parkVehicle(body.id, spot); else setBorrowSpot(spot); };
+  // leaving this world (or the page) while driving: your ride stays parked right where you were, for next time
+  const parkRef = useRef(park); parkRef.current = park;
+  useEffect(() => () => { if (ridingRef.current) parkRef.current(where.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const enter = (b: RoomId) => {
     if (!freeRef.current) { if (Date.now() - lastLock.current > 2500) { lastLock.current = Date.now(); toast('Finish the survival mission first!', '🔒'); } return; }
     if (ridingRef.current) { park(where.current); setRiding(false); } // hop off at the door, like parking at the curb
@@ -146,7 +156,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const hopOff = () => {
     // park in your carport if you're home, otherwise right where you are
     const w = where.current; let spot: [number, number, number] = w;
-    for (const l of lots) if (l.own) { const h = homePoint(l.slot); if (Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]) < 7) { spot = carportPoint(l.slot); toast(`Parked in your carport at ${l.name}!`, L.vehicle.emoji); break; } }
+    for (const l of lots) if (l.own) { const h = homePoint(l.slot); if (Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]) < 7) { spot = carportPoint(l.slot); toast(`Parked in your carport at ${l.name}!`, V.emoji); break; } }
     park(spot); setRiding(false); soundFx.playPop?.(0.9);
   };
   const useHot = () => {
@@ -205,13 +215,13 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     if (n === 'tele') { setPanel('tele'); soundFx.playWhoosh?.(); return; }
     enter(n as RoomId);
   };
-  const nearName = !near ? '' : near === 'car' ? `${L.vehicle.emoji} Hop in your ${L.vehicle.name}`
+  const nearName = !near ? '' : near === 'car' ? `${V.emoji} Hop in your ${V.name}`
     : near.startsWith('home:') ? `🏡 ${homes.find((h) => `home:${h.id}` === near)?.name} · Go in`
     : near.startsWith('friend:') ? `🤝 Visit ${friends.find((f) => `friend:${f.id}` === near)?.nick}’s house`
     : near.startsWith('lot:') ? `🪧 ${lots.find((l) => `lot:${l.id}` === near)?.name} is for sale · Look`
     : near === 'tele' ? '🌀 Teleport Center · Beam anywhere'
     : near === 'npc' ? `💬 Talk to ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name} · Go in`; })();
-  const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${L.vehicle.emoji} Hop in and drive it out!` : `${L.vehicle.emoji} ${L.vehicle.name} · Buy it`)
+  const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${V.emoji} Hop in and drive it out!` : `${V.emoji} ${rides.length} rides for sale · Look`)
     : hot.k === 'hangar' ? '🚀 Parts, paint + new rockets' : hot.k === 'broken' ? '🔧 What happened?' : `⭐ ${hot.name}`;
   const cardRocket = card ? realRocketById(card) : null;
   const npcBusy = !free || L.quests.some((q) => !sp.quests.includes(q.id));
@@ -222,7 +232,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {inAttr === 'park' && <Suspense fallback={null}><ParkView onExit={() => setInAttr(null)} /></Suspense>}
       {!inAttr && <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
         <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
-          riding={riding && ownsVehicle ? L.vehicle : null} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
+          riding={riding && ownsVehicle ? V : null} myRide={V} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
           npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
           lots={lots} friends={friends} parked={parked} where={where} inside={inside} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
       </Suspense>}
@@ -249,7 +259,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
             <div className="font-semibold leading-snug">{stepText(step)}</div>
             {step.k === 'collect' && <div className="mt-1 text-xs">{step.emoji.repeat(act.got.size)}<span className="opacity-30">{step.emoji.repeat(step.n - act.got.size)}</span> {act.got.size}/{step.n}</div>}
             {step.k === 'ride' && !ownsVehicle && <button className="btn btn-sun btn-sm mt-1" onClick={() => { setBorrowed(true); setRiding(true); }}>{L.vehicle.emoji} Borrow the {L.vehicle.name}</button>}
-            {step.k === 'ride' && ownsVehicle && !riding && <button className="btn btn-sun btn-sm mt-1" onClick={() => setRiding(true)}>{L.vehicle.emoji} Hop on</button>}
+            {step.k === 'ride' && ownsVehicle && !riding && <button className="btn btn-sun btn-sm mt-1" onClick={() => setRiding(true)}>{V.emoji} Hop on</button>}
             {step.k === 'quiz' && !quiz && <button className="btn btn-sun btn-sm mt-1" onClick={() => setQuiz({ wrong: [], right: false })}>❓ Answer</button>}
           </div>
         )}
@@ -280,7 +290,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
 
       {touch && <Joystick input={input} className="hud left-4 bottom-5" />}
       <div className="hud absolute right-3 sm:right-6 bottom-5 z-20 flex gap-2 items-end">
-        {!inside && ownsVehicle && (riding || near === 'car') && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => (riding ? hopOff() : setRiding(true))}><span className="block text-2xl">{L.vehicle.emoji}</span>{riding ? 'Hop off' : 'Hop in'}</button>}
+        {!inside && ownsVehicle && (riding || near === 'car') && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => (riding ? hopOff() : setRiding(true))}><span className="block text-2xl">{V.emoji}</span>{riding ? 'Hop off' : 'Hop in'}</button>}
         {!inside && <HoldButton label="Jump" emoji="⤴️" color="bg-sky" onHold={(on) => { if (on) input.current.jump = true; }} />}
       </div>
       {!touch && <div className="hud absolute left-4 bottom-4 z-10 text-xs text-white/70 pointer-events-none">{inside ? '⬆️⬇️⬅️➡️ / WASD walk · E talk · walk out the door to leave' : '⬆️⬇️⬅️➡️ / WASD walk · Space jump · walk into a door to go in'}</div>}
@@ -568,19 +578,29 @@ const RealtyPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onCl
 };
 
 const GaragePanel: React.FC<{ body: Body; inside?: boolean; onClose: () => void; onRide: () => void }> = ({ body, inside, onClose, onRide }) => {
-  const sp = useSpace(); const v = body.land!.vehicle; const own = sp.vehicles.includes(v.id);
+  const sp = useSpace(); const rides = ridesFor(body.id), season = seasonAt(nowMs());
+  const mine = rides.filter((r) => sp.vehicles.includes(r.id));
+  const current = mine.find((r) => r.id === sp.ride[body.id]) || mine[0];
+  const SEASON_WORD = { winter: '❄️ winter', spring: '🌸 spring', summer: '☀️ summer', fall: '🍂 fall' } as const;
   return (
-    <Modal title="🚙 Vehicle Dealership" kicker={`Made for ${body.name.replace('The ', '')} only`} onClose={onClose}>
-      <div className="rounded-2xl bg-[#f1ebff] p-4 text-center">
-        <div className="text-6xl">{v.emoji}</div>
-        <div className="font-display text-2xl mt-1">{v.name}</div>
-        <p className="text-sm mt-1">{v.what}</p>
-        <div className="text-xs mt-1">Goes {v.speed}× faster than walking</div>
-        {own ? <button className="btn btn-sun mt-3" onClick={onRide}>{inside ? '🚗 Drive it out!' : 'Ride it!'}</button>
-          : <button className="btn btn-sun mt-3" onClick={() => { if (!buyVehicle(v.id, v.price)) return buyMsg(); soundFx.playFanfare?.(); toast(`The ${v.name} is yours!`, v.emoji); }}>Buy · <Price n={v.price} /></button>}
+    <Modal title="🚙 Vehicle Dealership" kicker={`${rides.length} rides made for ${body.name.replace('The ', '')}`} onClose={onClose}>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {rides.map((v) => {
+          const own = sp.vehicles.includes(v.id), using = current?.id === v.id, closed = !own && !!v.season && v.season !== season;
+          return (
+            <div key={v.id} className={`rounded-2xl p-3 ${using ? 'bg-mint/30 ring-2 ring-mint' : 'bg-[#f1ebff]'} ${closed ? 'opacity-60' : ''}`}>
+              <div className="flex items-center gap-2"><span className="text-3xl">{v.emoji}</span><div className="flex-1 min-w-0"><div className="font-display leading-tight">{v.name}</div><div className="text-[11px]">⚡ {v.speed}× walking{v.season ? ` · ${SEASON_WORD[v.season]} only` : ''}</div></div></div>
+              <p className="text-xs mt-1">{v.what}</p>
+              {using ? <button className="btn btn-sun btn-sm mt-2" onClick={onRide}>{inside ? '🚗 Drive it out!' : 'Ride it!'}</button>
+                : own ? <button className="btn btn-sky btn-sm mt-2" onClick={() => { chooseRide(body.id, v.id); soundFx.playPop?.(1.1); toast(`You’ll ride the ${v.name} on ${body.name.replace('The ', '')} now!`, v.emoji); }}>Use this one</button>
+                : closed ? <div className="text-xs font-semibold mt-2">Comes back in {SEASON_WORD[v.season!]}!</div>
+                : <button className="btn btn-sun btn-sm mt-2" onClick={() => { if (!buyVehicle(v.id, v.price)) return buyMsg(); chooseRide(body.id, v.id); soundFx.playFanfare?.(); toast(`The ${v.name} is yours!`, v.emoji); }}>Buy · <Price n={v.price} /></button>}
+            </div>
+          );
+        })}
       </div>
-      <p className="mt-3 text-xs text-grape/70">Every world needs its own ride. A Mars rover wouldn’t work in Jupiter’s clouds!</p>
-      <p className="mt-1 text-xs text-grape/70">You have {getSpace().vehicles.length} vehicle{getSpace().vehicles.length === 1 ? '' : 's'} across the galaxy. Hop off near your home and it parks in your carport, ready for next time.</p>
+      <p className="mt-3 text-xs text-grape/70">Every world needs its own rides. A Mars rover wouldn’t work in Jupiter’s clouds! Seasonal rides are for sale only in their season, and yours to keep.</p>
+      <p className="mt-1 text-xs text-grape/70">You have {sp.vehicles.length} vehicle{sp.vehicles.length === 1 ? '' : 's'} across the galaxy. Your ride stays parked where you leave it, even when you fly away. Hop off near your home and it parks in your carport.</p>
     </Modal>
   );
 };

@@ -27,6 +27,7 @@ export type Space = {
   rankSeen: number; // the highest rank we already celebrated (and gave the reward for)
   seenRockets: string[]; // real rockets you read about in the dealership showrooms
   parked: Record<string, [number, number, number]>; // where your vehicle is parked on each world
+  ride: Record<string, string>; // which of your rides you use on each world
   junkLog: string[]; // kinds of space junk you have found (the Junk Logbook)
   probes: string[]; // real probes and landers you have found (the Probe Logbook)
   ups: Record<string, number>; // ship system upgrades (Rocket Mechanic)
@@ -35,7 +36,7 @@ const KEY = 'swv-space-v1';
 const BASE: Space = {
   at: HOME, visited: [HOME], survived: [HOME], quests: [], gear: [], vehicles: ['e-bike'], pets: ['robo'], pet: 'robo',
   outfits: [], wear: {}, bag: {}, bagLvl: 0, blaster: 0, fuel: 100, hull: 100, daily: { last: null, n: 0 }, recycled: 0, facts: [],
-  gm: null, gdone: [], sky: [], rankSeen: 0, seenRockets: [], parked: {}, junkLog: [], probes: [], ups: {},
+  gm: null, gdone: [], sky: [], rankSeen: 0, seenRockets: [], parked: {}, ride: {}, junkLog: [], probes: [], ups: {},
 };
 let state: Space = BASE, loaded = false;
 const subs = new Set<() => void>();
@@ -65,6 +66,8 @@ export const markSky = (id: string) => once('sky', id);
 export const markMission = (id: string) => once('gdone', id);
 /** read about a real rocket in a showroom: the first time gives 2 coins */
 export const seeRocket = (id: string) => { const first = once('seenRockets', id); if (first) addStars(2); return first; };
+/** pick which of your rides you use on a world */
+export const chooseRide = (body: string, id: string) => setSpace((s) => ({ ride: { ...s.ride, [body]: id } }));
 export const parkVehicle = (body: string, p: [number, number, number] | null) => setSpace((s) => { const parked = { ...s.parked }; if (p) parked[body] = p; else delete parked[body]; return { parked }; });
 
 // ---------- buying things (returns false if there aren't enough coins)

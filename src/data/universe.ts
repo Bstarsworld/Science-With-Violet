@@ -17,7 +17,7 @@ export type Step =
 export type Quest = { id: string; title: string; intro: string; steps: Step[]; coins: number; prize?: string; done: string };
 
 export type Gear = { id: string; name: string; emoji: string; what: string };
-export type Vehicle = { id: string; name: string; emoji: string; model: 'bike' | 'rover' | 'blimp' | 'glider' | 'sled' | 'sub' | 'drone' | 'hopper' | 'board' | 'jetpack' | 'crawler' | 'sail'; price: number; speed: number; what: string };
+export type Vehicle = { id: string; name: string; emoji: string; model: 'bike' | 'rover' | 'blimp' | 'glider' | 'sled' | 'sub' | 'drone' | 'hopper' | 'board' | 'jetpack' | 'crawler' | 'sail' | 'car' | 'kart' | 'scooter' | 'monster' | 'boat' | 'balloon' | 'bobsled' | 'ufo' | 'mech'; price: number; speed: number; what: string; c?: string; c2?: string /* paint colors */ };
 export type Land = {
   surface: Surface; weather: Weather; town: string; outpost?: boolean;
   palette: { ground: string; ground2: string; sky: string; fog: string; light: string; accent: string };

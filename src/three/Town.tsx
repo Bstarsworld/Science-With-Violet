@@ -13,6 +13,8 @@ import { Label } from './Label';
 import { PetModel } from './Pets';
 import { candy, glow } from './Toys';
 import { IslandPlayers } from './OnlinePlayers';
+import { Hover, VehicleModel, seatY, sits } from './Vehicles';
+import { rideCode } from '../data/vehicles';
 import { Terrain, TerrainSky, terrainHeight, setTerrainWorld, terrainSolids, terrainMarks, markDir, sunlight, airless } from './Terrain';
 import { type Body, type BuildingId, type Vehicle } from '../data/universe';
 import type { Look } from '../store/progress';
@@ -215,45 +217,8 @@ const ForSale: React.FC<{ name: string; emoji: string; price: number }> = ({ nam
   </group>
 );
 
-// ---------------------------------------------------------------- vehicles (one simple model per kind)
-/** flying rides float above the ground and bob, with a soft shadow underneath (jetpacks fly high!) */
-const HOVER: Partial<Record<Vehicle['model'], number>> = { jetpack: 1.8, drone: 1.3, glider: 0.9, board: 0.5, blimp: 0.7 };
-export const Hover: React.FC<{ v: Vehicle | null | undefined; seed?: number; children: React.ReactNode }> = ({ v, seed = 0, children }) => {
-  const g = useRef<THREE.Group>(null), sh = useRef<THREE.Mesh>(null), fl = useRef<THREE.Mesh>(null);
-  const h = (v && HOVER[v.model]) || 0;
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime + seed, y = h ? h + Math.sin(t * 2.6) * h * 0.09 : 0;
-    if (g.current) { g.current.position.y = y; g.current.rotation.z = h ? Math.sin(t * 1.7) * 0.05 : 0; g.current.rotation.x = h ? Math.sin(t * 1.3) * 0.04 : 0; }
-    if (sh.current) { const k = 1 - Math.min(0.5, y / 5); sh.current.scale.setScalar(k); ((sh.current.material as THREE.MeshBasicMaterial).opacity = 0.3 * k); }
-    if (fl.current) fl.current.scale.set(1, 0.8 + Math.sin(t * 31) * 0.25 + Math.sin(t * 17) * 0.15, 1);
-  });
-  return (<>
-    {h > 0 && <mesh ref={sh} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}><circleGeometry args={[0.7, 20]} /><meshBasicMaterial color="#000000" transparent opacity={0.3} depthWrite={false} /></mesh>}
-    <group ref={g}>{children}
-      {v?.model === 'jetpack' && <mesh ref={fl} position={[0, 0.1, -0.45]}><coneGeometry args={[0.22, 1.1, 10]} /><meshBasicMaterial color="#ffd36a" transparent opacity={0.75} toneMapped={false} /></mesh>}
-    </group>
-  </>);
-};
-export const VehicleModel: React.FC<{ v: Vehicle }> = ({ v }) => {
-  const m = useMemo(() => ({ a: candy('#ffffff'), b: candy('#ff5fa2'), c: candy('#46c2ff'), d: candy('#3a2a4a'), y: candy('#ffd23f') }), []);
-  const spin = useRef<THREE.Group>(null);
-  useFrame((_, dt) => { if (spin.current) spin.current.rotation.y += dt * 18; });
-  const wheels = (n: number, w = 0.7, l = 1.2) => Array.from({ length: n }).map((_, i) => { const row = Math.floor(i / 2), side = i % 2 ? 1 : -1; return <mesh key={i} material={m.d} position={[side * w, 0.3, -l / 2 + (row / Math.max(1, n / 2 - 1)) * l]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.3, 0.3, 0.22, 14]} /></mesh>; });
-  switch (v.model) {
-    case 'bike': return <group><mesh material={m.b} position={[0, 0.7, 0]}><boxGeometry args={[0.15, 0.15, 1.3]} /></mesh><mesh material={m.d} position={[0, 0.35, 0.7]} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.32, 0.06, 8, 20]} /></mesh><mesh material={m.d} position={[0, 0.35, -0.7]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[0.32, 0.06, 8, 20]} /></mesh></group>;
-    case 'rover': case 'crawler': return <group><mesh material={v.model === 'rover' ? m.a : m.y} position={[0, 0.75, 0]}><boxGeometry args={[1.4, 0.35, 1.9]} /></mesh>{wheels(6, 0.85, 1.6)}<mesh material={m.c} position={[0.4, 1.5, 0.6]}><boxGeometry args={[0.25, 0.25, 0.25]} /></mesh><mesh material={m.a} position={[0.4, 1.15, 0.6]}><cylinderGeometry args={[0.04, 0.04, 0.6]} /></mesh></group>;
-    case 'blimp': return <group position={[0, 1.6, 0]}><mesh material={m.y} scale={[1, 1, 2]}><sphereGeometry args={[0.9, 20, 14]} /></mesh><mesh material={m.a} position={[0, -1.1, 0]}><boxGeometry args={[0.7, 0.4, 1]} /></mesh></group>;
-    case 'glider': return <group position={[0, 0.6, 0]}><mesh material={m.c} scale={[1, 0.15, 1]}><sphereGeometry args={[1.3, 20, 10]} /></mesh><mesh material={m.b} position={[0, 0.1, -0.9]}><boxGeometry args={[2.4, 0.06, 0.4]} /></mesh></group>;
-    case 'sled': return <group><mesh material={m.c} position={[0, 0.45, 0]}><boxGeometry args={[1, 0.3, 1.8]} /></mesh>{[-1, 1].map((s) => <mesh key={s} material={m.a} position={[s * 0.45, 0.15, 0]}><boxGeometry args={[0.08, 0.08, 2]} /></mesh>)}</group>;
-    case 'sub': return <group position={[0, 0.6, 0]}><mesh material={m.y} rotation={[Math.PI / 2, 0, 0]}><capsuleGeometry args={[0.6, 1.2, 8, 16]} /></mesh><mesh material={m.c} position={[0, 0.5, 0.3]}><sphereGeometry args={[0.35, 14, 10]} /></mesh></group>;
-    case 'drone': return <group position={[0, 1.2, 0]}><mesh material={m.a}><boxGeometry args={[1, 0.3, 1]} /></mesh><group ref={spin}>{[0, 1, 2, 3].map((i) => <mesh key={i} material={m.d} position={[Math.cos(i * 1.57) * 0.8, 0.3, Math.sin(i * 1.57) * 0.8]}><boxGeometry args={[0.7, 0.03, 0.12]} /></mesh>)}</group></group>;
-    case 'hopper': return <group><mesh material={m.b} position={[0, 0.9, 0]}><sphereGeometry args={[0.6, 16, 12]} /></mesh>{[-1, 1].map((s) => <mesh key={s} material={m.d} position={[s * 0.5, 0.35, 0]} rotation={[0, 0, s * 0.4]}><cylinderGeometry args={[0.06, 0.06, 0.8]} /></mesh>)}</group>;
-    case 'board': return <group><mesh material={m.b} position={[0, 0.4, 0]}><boxGeometry args={[0.8, 0.1, 1.8]} /></mesh><mesh position={[0, 0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.7, 20]} /><meshBasicMaterial color="#7fe8ff" transparent opacity={0.5} toneMapped={false} /></mesh></group>;
-    case 'sail': return <group><mesh material={m.a} position={[0, 0.35, 0]}><boxGeometry args={[0.9, 0.12, 2]} /></mesh><mesh material={m.y} position={[0, 1.8, -0.2]}><coneGeometry args={[0.9, 2.6, 3]} /></mesh></group>;
-    case 'jetpack': return <group position={[0, 0.9, -0.45]}>{[-1, 1].map((s) => <mesh key={s} material={m.a} position={[s * 0.22, 0, 0]}><capsuleGeometry args={[0.16, 0.5, 6, 10]} /></mesh>)}<mesh position={[0, -0.6, 0]}><coneGeometry args={[0.18, 0.5, 10]} /><meshBasicMaterial color="#ffb23f" toneMapped={false} /></mesh></group>;
-  }
-  return null;
-};
+// (the vehicles themselves are drawn in Vehicles.tsx)
+export { Hover, VehicleModel } from './Vehicles';
 
 // ---------------------------------------------------------------- weather
 const WEATHER: Record<string, { color: string; count: number; size: number; speed: number } | null> = {
@@ -266,7 +231,7 @@ const WEATHER: Record<string, { color: string; count: number; size: number; spee
 // ---------------------------------------------------------------- you, your pet and the other scientists
 type Props = {
   body: Body; look: Look; spec: RocketSpec; mods?: Mods; pet: PetKind | null; petWear?: string | null;
-  riding: Vehicle | null; free: boolean; spots: Spot[]; got: Set<number>; homes: { id: string; name: string; emoji: string }[];
+  riding: Vehicle | null; myRide?: Vehicle; free: boolean; spots: Spot[]; got: Set<number>; homes: { id: string; name: string; emoji: string }[];
   npcLook: Look; npcBusy: boolean; input: React.MutableRefObject<TownInput>; ev: TownEvents; active: boolean; online: boolean; startAt?: BuildingId | null;
   bots?: number; filmCam?: string | null; // film mode: pretend kids, and a camera move instead of the chase camera
   lots: Lot[]; friends: FriendHouse[]; parked: [number, number, number] | null; where: React.MutableRefObject<[number, number, number]>;
@@ -275,8 +240,8 @@ type Props = {
 /** dev only: ?view=20 lifts the camera up high to look over the land */
 const DEV_VIEW = import.meta.env.DEV && typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('view') || 0) : 0;
 const ROOM_AT: [number, number, number] = [0, 600, 0]; // the insides of the shops are built far above the town
-const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, free, spots, got, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null, lots, friends, parked, where, inside, iev, ownsVehicle, rockets, seen, brands }) => {
-  const L = body.land!; const pal = L.palette;
+const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, myRide: myRideIn, free, spots, got, npcLook, npcBusy, input, ev, active, online, bots = 0, filmCam = null, lots, friends, parked, where, inside, iev, ownsVehicle, rockets, seen, brands }) => {
+  const L = body.land!; const pal = L.palette; const myRide = myRideIn || L.vehicle;
   setTerrainWorld(body.id); // the ground's shape for this world (walking, buildings and landmarks all use it)
   const { camera } = useThree();
   const me = useMemo<Walker>(() => {
@@ -324,6 +289,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const seasonNow = useSeason(), season = body.id === 'earth' && !filmCam ? seasonNow : undefined; // Earth follows the real seasons (snow in winter, blossoms in spring…)
   const holiday = useHoliday(), holi = body.id === 'earth' && !filmCam ? holiday : null; // Violet Town dresses up for the holidays
   const holiRef = useRef(holi); holiRef.current = holi;
+  const rideCodeRef = useRef(0); rideCodeRef.current = rideCode(riding?.id);
   const holiV = useMemo(() => new THREE.Vector3(...HOLI_POINT).normalize(), []);
 
   useFrame((st, dtRaw) => {
@@ -383,7 +349,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     if (n !== near.current) { near.current = n; ev.onNear(n as Parameters<TownEvents['onNear']>[0]); }
     spotV.forEach((p, i) => { if (!gotRef.current.has(i) && tmp.a.copy(p).normalize().distanceTo(me.n) * TR < 1.6 + me.up * 0.3) ev.onSpot(i); });
     ev.onTick({ riding: !!riding, moving: Math.abs(fwd) > 0.1, dt });
-    if (online) sendMove([me.n.x * TR, me.n.y * TR, me.n.z * TR, me.f.x, me.f.y, me.f.z, me.up, me.walk.current > 0.5 ? 1 : 0]);
+    // (the last number is walking (0/1) plus 2 × your ride's code, so other kids see what you're driving)
+    if (online) sendMove([me.n.x * TR, me.n.y * TR, me.n.z * TR, me.f.x, me.f.y, me.f.z, me.up, (me.walk.current > 0.5 ? 1 : 0) + 2 * rideCodeRef.current]);
     // camera behind and above
     // behind and above you; drag the screen to swing the camera around, or higher and lower
     camF.copy(me.f).applyAxisAngle(me.n, drag.yaw); const ca = 0.6 + drag.pitch;
@@ -418,7 +385,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
   const pad = useMemo(() => glow('#ffd23f', 1.5), []);
   return (
     <>
-      {inside && <Interior kind={inside} look={look} pet={pet} petWear={petWear} input={input} active={active} vehicle={L.vehicle} ownsVehicle={ownsVehicle} spec={spec} mods={mods} rockets={rockets} seen={seen} brands={brands} ev={iev} origin={ROOM_AT} />}
+      {inside && <Interior kind={inside} look={look} pet={pet} petWear={petWear} input={input} active={active} vehicle={myRide} ownsVehicle={ownsVehicle} spec={spec} mods={mods} rockets={rockets} seen={seen} brands={brands} ev={iev} origin={ROOM_AT} />}
       <group visible={!inside}>
       <TerrainSky b={body} />
       <ambientLight intensity={airless(body.id) ? 0.32 : 0.6} />
@@ -446,8 +413,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       {friends.map((f) => <OnGround key={f.id} p={friendPoint(base, f.j)}><Home name={`${f.nick}’s house`} emoji="🤝" roof={['#46c2ff', '#7bdc5a', '#ffb23f', '#b07cff'][f.j % 4]} color="#bfe8ff" /></OnGround>)}
       {!riding && parked && (
         <OnGround p={parked} face={Math.PI / 2}>
-          <VehicleModel v={L.vehicle} />
-          <Billboard position={[0, 2.6, 0]}><Label fontSize={0.32} color="#ffd23f" outlineWidth={0.05} outlineColor="#1d0b4f">{`${L.vehicle.emoji} Your ${L.vehicle.name}`}</Label></Billboard>
+          <VehicleModel v={myRide} />
+          <Billboard position={[0, myRide.model === 'balloon' ? 4.6 : myRide.model === 'monster' || myRide.model === 'mech' ? 3.4 : 2.6, 0]}><Label fontSize={0.32} color="#ffd23f" outlineWidth={0.05} outlineColor="#1d0b4f">{`${myRide.emoji} Your ${myRide.name}`}</Label></Billboard>
         </OnGround>
       )}
       {/* mission items */}
@@ -464,8 +431,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       <group ref={meG}>
         <Hover v={riding}>
         {riding && <VehicleModel v={riding} />}
-        <group position={[0, riding && riding.model !== 'jetpack' ? (riding.model === 'blimp' ? 0.4 : 0.6) : 0, 0]}><Scientist look={{ ...look, pet: 'none' }} walk={riding ? undefined : me.walk} sit={!!riding && riding.model !== 'jetpack'} happy={happy} scale={0.7} /></group>
-        {L.helmet && look.top !== 'spacesuit' && <mesh position={[0, (riding ? 0.6 : 0) + 1.55, 0]}><sphereGeometry args={[0.62, 24, 16]} /><meshStandardMaterial color="#d9f4ff" transparent opacity={0.22} roughness={0.05} depthWrite={false} /></mesh>}
+        <group position={[0, seatY(riding), 0]}><Scientist look={{ ...look, pet: 'none' }} walk={riding ? undefined : me.walk} sit={sits(riding)} happy={happy} scale={0.7} /></group>
+        {L.helmet && look.top !== 'spacesuit' && <mesh position={[0, seatY(riding) + 1.55, 0]}><sphereGeometry args={[0.62, 24, 16]} /><meshStandardMaterial color="#d9f4ff" transparent opacity={0.22} roughness={0.05} depthWrite={false} /></mesh>}
         </Hover>
       </group>
       {pet && <group ref={petG}><group scale={0.6}><PetModel kind={pet} outfit={petWear} /></group></group>}
@@ -512,7 +479,7 @@ const FakeKids: React.FC<{ n: number; vehicle: Vehicle }> = ({ n, vehicle }) => 
     <group key={i} ref={(el) => { refs.current[i] = el; }}>
       <Hover v={k.ride ? vehicle : null} seed={i * 1.3}>
       {k.ride && <VehicleModel v={vehicle} />}
-      <group position={[0, k.ride && vehicle.model !== 'jetpack' ? 0.6 : 0, 0]}><Scientist look={k.look} walk={k.ride ? undefined : k.w.walk} sit={k.ride && vehicle.model !== 'jetpack'} scale={0.7} /></group>
+      <group position={[0, k.ride ? seatY(vehicle) : 0, 0]}><Scientist look={k.look} walk={k.ride ? undefined : k.w.walk} sit={k.ride && sits(vehicle)} scale={0.7} /></group>
       </Hover>
       {k.pet && <group position={[0.9, 0.7, -0.5]} scale={0.38}><PetModel kind={k.pet} /></group>}
       <Billboard position={[0, k.ride ? 3.2 : 2.6, 0]}><Label fontSize={0.36} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{NAMES[i % NAMES.length]}</Label></Billboard>
