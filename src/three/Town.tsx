@@ -26,12 +26,14 @@ import { Model } from './Furniture';
 import type { RealRocket } from '../data/realRockets';
 import type { LabItem } from '../data/labs';
 import { look as drag, resetLook as resetDrag } from '../utils/dragLook';
+import { HolidayDecor } from './Holiday';
+import { useHoliday } from '../data/holidays';
 
 export const TR = 26; // town planet radius
 export const DOME = 33 * (Math.PI / 180); // how far from the pad you can go before survival (angle)
 export type TownInput = { x: number; y: number; keys: Record<string, boolean>; jump: boolean };
 export type TownEvents = {
-  onNear: (b: string | null) => void; // a building id, home:<plot>, lot:<plot>, friend:<id>, or car
+  onNear: (b: string | null) => void; // a building id, home:<plot>, lot:<plot>, friend:<id>, car, or tele (the Teleport Center)
   onDoor: (b: RoomId) => void; // walked up to a shop's front door
   onSpot: (i: number) => void; // walked into a mission item
   onDome: () => void; // bumped the survival dome
@@ -51,6 +53,10 @@ export const BUILDINGS: { id: BuildingId; name: string; emoji: string; az: numbe
   { id: 'realty', name: 'Real Estate', emoji: '🏡', az: 240, color: '#46c2ff', roof: '#1f5fd6' },
   { id: 'garage', name: 'Vehicle Dealership', emoji: '🚙', az: 300, color: '#b07cff', roof: '#7c4dff' },
 ];
+/** every town's Teleport Center: a glowing pad across the landing pad from where you arrive */
+export const TELE_POINT = townPoint(11 * (Math.PI / 180), 270 * (Math.PI / 180));
+/** the holiday centerpiece in Violet Town (a Christmas tree, the New Year ball…), straight ahead when you land */
+export const HOLI_POINT = townPoint(15 * (Math.PI / 180), 90 * (Math.PI / 180));
 const BPOLAR = 19 * (Math.PI / 180);
 export const buildingPoint = (az: number) => townPoint(BPOLAR, (az * Math.PI) / 180);
 /** where each home you own on this world stands */
@@ -88,7 +94,7 @@ function place(o: THREE.Object3D, w: Walker, lift = 0) {
   tmp.b.crossVectors(w.n, w.f).normalize(); tmp.m.makeBasis(tmp.b, w.n, w.f); o.quaternion.setFromRotationMatrix(tmp.m);
   o.position.copy(w.n).multiplyScalar(TR + terrainHeight(w.n) + w.up + lift);
 }
-const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: number; children: React.ReactNode }> = ({ p, lift = 0, face = 0, children }) => {
+export const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: number; children: React.ReactNode }> = ({ p, lift = 0, face = 0, children }) => {
   const t = useMemo(() => {
     const n = new THREE.Vector3(...p).normalize();
     const q = new THREE.Quaternion().setFromUnitVectors(UP, n);
@@ -104,7 +110,7 @@ const OnGround: React.FC<{ p: [number, number, number]; lift?: number; face?: nu
 };
 
 // ---------------------------------------------------------------- the ground
-const Ground: React.FC<{ b: Body }> = ({ b }) => {
+const Ground: React.FC<{ b: Body; snowy?: boolean }> = ({ b, snowy }) => {
   const L = b.land!; const pal = L.palette;
   return (
     <>
@@ -113,7 +119,7 @@ const Ground: React.FC<{ b: Body }> = ({ b }) => {
       <OnGround p={[0, TR, 0]} lift={0.02}><mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[TR * Math.sin(BPOLAR) + 2.6, 48]} /><meshStandardMaterial color={L.surface === 'cloud' ? '#e8e4f4' : '#ffffff'} transparent opacity={L.surface === 'earth' ? 0.0 : 0.32} roughness={0.6} /></mesh></OnGround>
       {L.surface === 'cloud' && <CloudPuffs color={pal.ground} />}
       {L.surface === 'station' && <SolarWings />}
-      {L.surface === 'earth' && <Trees />}
+      {L.surface === 'earth' && <Trees snowy={snowy} />}
     </>
   );
 };
@@ -126,14 +132,36 @@ const SolarWings: React.FC = () => {
   const m = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2a4aa8', metalness: 0.5, roughness: 0.3, emissive: '#0a1a5a' }), []);
   return <>{[0, 90, 180, 270].map((az) => <OnGround key={az} p={townPoint(Math.PI / 2, (az * Math.PI) / 180)}><mesh material={m} position={[0, 6, 0]}><boxGeometry args={[4, 12, 0.2]} /></mesh></OnGround>)}</>;
 };
-const Trees: React.FC = () => {
-  const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: ['#3ee0b5', '#7bdc5a', '#2f9e57'].map((c) => candy(c)) }), []);
+const Trees: React.FC<{ snowy?: boolean }> = ({ snowy }) => {
+  const m = useMemo(() => ({ trunk: candy('#c8875a'), leaf: ['#3ee0b5', '#7bdc5a', '#2f9e57'].map((c) => candy(c)), snow: candy('#ffffff', { roughness: 0.7 }) }), []);
   const t = useMemo(() => Array.from({ length: 34 }, (_, i) => ({ p: townPoint((38 + (i * 29) % 110) * Math.PI / 180, i * 1.9), c: i % 3, s: 0.8 + (i % 4) * 0.2 }))
     .filter((q) => { const n = new THREE.Vector3(...q.p).normalize(); return terrainHeight(n) > -0.05 && !terrainSolids().some((x) => x.n.distanceTo(n) * TR < x.r + 1); }), []); // not in the sea or inside a mountain
-  return <>{t.map((q, i) => <OnGround key={i} p={q.p}><group scale={q.s}><mesh material={m.trunk} position={[0, 0.6, 0]}><cylinderGeometry args={[0.15, 0.2, 1.2, 8]} /></mesh><mesh material={m.leaf[q.c]} position={[0, 1.6, 0]}><sphereGeometry args={[0.8, 14, 10]} /></mesh></group></OnGround>)}</>;
+  return <>{t.map((q, i) => <OnGround key={i} p={q.p}><group scale={q.s}><mesh material={m.trunk} position={[0, 0.6, 0]}><cylinderGeometry args={[0.15, 0.2, 1.2, 8]} /></mesh><mesh material={m.leaf[q.c]} position={[0, 1.6, 0]}><sphereGeometry args={[0.8, 14, 10]} /></mesh>{snowy && <mesh material={m.snow} position={[0, 1.95, 0]} scale={[1, 0.55, 1]}><sphereGeometry args={[0.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>}</group></OnGround>)}</>;
 };
 
 // ---------------------------------------------------------------- buildings
+const Teleporter: React.FC = () => {
+  const ring = useRef<THREE.Group>(null);
+  const m = useMemo(() => ({
+    base: candy('#2a1a5e', { roughness: 0.4 }),
+    glow: new THREE.MeshBasicMaterial({ color: '#7fe8ff', toneMapped: false }),
+    beam: new THREE.MeshBasicMaterial({ color: '#b07cff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
+  }), []);
+  useFrame((_, dt) => { if (ring.current) { ring.current.rotation.y += dt * 1.6; ring.current.position.y = 1.4 + Math.sin(performance.now() / 500) * 0.25; } });
+  return (
+    <group>
+      <mesh material={m.base} position={[0, 0.12, 0]}><cylinderGeometry args={[1.7, 1.9, 0.24, 32]} /></mesh>
+      <mesh material={m.glow} position={[0, 0.25, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[1.15, 1.45, 40]} /></mesh>
+      <mesh material={m.beam} position={[0, 2.2, 0]}><cylinderGeometry args={[1.1, 1.3, 4, 24, 1, true]} /></mesh>
+      <group ref={ring}>
+        <mesh material={m.glow} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[1.25, 0.07, 8, 40]} /></mesh>
+        <mesh material={m.glow} rotation={[Math.PI / 2.4, 0, 0]} position={[0, 0.9, 0]}><torusGeometry args={[0.9, 0.05, 8, 32]} /></mesh>
+      </group>
+      <Billboard position={[0, 4.6, 0]}><Label fontSize={0.42} color="#7fe8ff" outlineWidth={0.07} outlineColor="#1d0b4f">🌀 Teleport Center</Label></Billboard>
+    </group>
+  );
+};
+
 const Building: React.FC<{ id: BuildingId; name: string; emoji: string; color: string; roof: string; locked: boolean }> = ({ name, emoji, color, roof, locked }) => {
   const m = useMemo(() => ({ wall: candy(color, { roughness: 0.5 }), roof: candy(roof), door: candy('#3a2a4a'), glass: new THREE.MeshStandardMaterial({ color: '#bfe8ff', emissive: '#46c2ff', emissiveIntensity: 0.5 }) }), [color, roof]);
   return (
@@ -277,12 +305,16 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     }
   }, [inside, me, buddy]);
   const bpts = useMemo(() => BUILDINGS.map((b) => ({ id: b.id, p: new THREE.Vector3(...buildingPoint(b.az)) })), []);
+  const teleV = useMemo(() => new THREE.Vector3(...TELE_POINT).normalize(), []);
   const spotV = useMemo(() => spots.map((s) => new THREE.Vector3(...s.p)), [spots]);
   const gotRef = useRef(got); gotRef.current = got;
   useEffect(() => { happy.current++; }, [got.size]);
   const marks = useMemo(() => terrainMarks().map((m) => ({ m: { name: m.name!, fact: m.fact!, kind: m.kind as string }, n: markDir(m), r: (m.solid || 0) + 3.2 })), [body.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearMark = useRef<string | null>(null);
   const wind = L.weather === 'wind' && !free; // before the Anchor Boots, Neptune's wind pushes you around
+  const holiday = useHoliday(), holi = body.id === 'earth' && !filmCam ? holiday : null; // Violet Town dresses up for the holidays
+  const holiRef = useRef(holi); holiRef.current = holi;
+  const holiV = useMemo(() => new THREE.Vector3(...HOLI_POINT).normalize(), []);
 
   useFrame((st, dtRaw) => {
     if (insideRef.current) return; // the shop's own camera and controls take over
@@ -319,6 +351,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     if (active && fwd > 0.1 && now - lastDoor.current > 1.2) for (const d of doors) { if (d.p.distanceTo(me.n) * TR < 1.0) { lastDoor.current = now; ev.onDoor(d.id); break; } }
     // your houses and your friends' houses are solid too
     for (const h of [...homeSpots.filter((x) => x.own), ...friendSpots]) { tmp.a.copy(h.p).normalize(); const d = tmp.a.distanceTo(me.n) * TR; if (d < 2.1) me.n.addScaledVector(tmp.b.copy(me.n).sub(tmp.a).normalize(), (2.1 - d) / TR).normalize(); }
+    // the holiday centerpiece is solid too
+    if (holiRef.current) { const d = holiV.distanceTo(me.n) * TR; if (d < 2.3) me.n.addScaledVector(tmp.b.copy(me.n).sub(holiV).normalize(), (2.3 - d) / TR).normalize(); }
     // mountains, volcanoes and landers are solid too
     for (const s of terrainSolids()) { const d = s.n.distanceTo(me.n) * TR; if (d < s.r) me.n.addScaledVector(tmp.b.copy(me.n).sub(s.n).normalize(), (s.r - d) / TR).normalize(); }
     // walked up to a real landmark? tell the kid about it
@@ -334,6 +368,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
     for (const b of bpts) { const door = b.id === 'npc' ? 3 : 4.2; if (tmp.a.copy(b.p).normalize().distanceTo(me.n) * TR < door) n = b.id; }
     for (const h of homeSpots) if (tmp.a.copy(h.p).normalize().distanceTo(me.n) * TR < 3.6) n = h.own ? `home:${h.id}` : `lot:${h.id}`;
     for (const f of friendSpots) if (tmp.a.copy(f.p).normalize().distanceTo(me.n) * TR < 3.4) n = `friend:${f.id}`;
+    if (teleV.distanceTo(me.n) * TR < 2.4) n = 'tele';
     if (!riding && parkedV && parkedV.distanceTo(me.n) * TR < 2.6) n = 'car';
     if (n !== near.current) { near.current = n; ev.onNear(n as Parameters<TownEvents['onNear']>[0]); }
     spotV.forEach((p, i) => { if (!gotRef.current.has(i) && tmp.a.copy(p).normalize().distanceTo(me.n) * TR < 1.6 + me.up * 0.3) ev.onSpot(i); });
@@ -379,7 +414,7 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
       <ambientLight intensity={airless(body.id) ? 0.32 : 0.6} />
       <hemisphereLight args={[pal.light, pal.ground2, airless(body.id) ? 0.6 : 1.1]} />
       <directionalLight position={[30, 60, 20]} intensity={sunlight(body.id)} color={pal.light} />
-      <Ground b={body} />
+      <Ground b={body} snowy={holi?.id === 'xmas'} />
       {/* the landing pad and your rocket */}
       <OnGround p={[0, TR, 0]}>
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[2.4, 2.8, 48]} /><primitive object={pad} attach="material" /></mesh>
@@ -392,6 +427,8 @@ const World: React.FC<Props> = ({ body, look, spec, mods, pet, petWear, riding, 
         {npcBusy && <mesh position={[0, 3.7, 0]} material={pad}><sphereGeometry args={[0.25, 12, 10]} /></mesh>}
       </OnGround>
       {BUILDINGS.filter((b) => b.id !== 'npc').map((b) => <OnGround key={b.id} p={buildingPoint(b.az)}><Building {...b} locked={!free} /></OnGround>)}
+      <OnGround p={TELE_POINT}><Teleporter /></OnGround>
+      {holi && <HolidayDecor h={holi} />}
       {lots.map((h) => h.own
         ? <React.Fragment key={h.id}><OnGround p={homePoint(h.slot)}><Home name={h.name} emoji={h.emoji} /></OnGround><OnGround p={carportPoint(h.slot)}><Carport /></OnGround></React.Fragment>
         : <OnGround key={h.id} p={homePoint(h.slot)}><ForSale name={h.name} emoji={h.emoji} price={h.price} /></OnGround>)}

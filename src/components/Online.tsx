@@ -9,6 +9,7 @@ import {
   rename, updateSettings, requestData, deleteEverything, randomPick, minutesLeft, dismissInvite, goWorld, visitLab, setRaceWith, setMissionWith,
   PHRASES, EMOTES, REPORT_REASONS, NICK_A, NICK_N, CONSENT_VERSION, type Family, type FriendInfo,
 } from '../net/mmo';
+import { whereIs, teleportToFriend, friendSummary, openFinder } from '../net/social';
 
 // ---------------------------------------------------------------- open the panel from anywhere
 type Tab = 'friends' | 'add' | 'here' | 'grownups';
@@ -33,6 +34,7 @@ export const OnlineChip: React.FC<{ className?: string }> = ({ className = '' })
     <button className={`btn btn-white btn-sm relative ${className}`} onClick={() => openOnline(s.reqs.length ? 'friends' : here ? 'here' : 'friends')} title="Play online with friends">
       🌍 <span className="hidden sm:inline">{label}</span><span className={`w-2.5 h-2.5 rounded-full ${dot}`} />
       {s.reqs.length > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-candy text-white text-xs grid place-items-center">{s.reqs.length}</span>}
+      {!s.reqs.length && s.status === 'online' && s.friends.some((f) => f.on) && <span className="absolute -top-1.5 -right-1.5 h-5 px-1 rounded-full bg-mint text-grape text-[10px] font-bold grid place-items-center" title="Friends online">🤝{s.friends.filter((f) => f.on).length}</span>}
     </button>
   );
 };
@@ -151,7 +153,7 @@ const Panel: React.FC<{ tab: Tab }> = ({ tab: start }) => {
 };
 
 // ---------------------------------------------------------------- friends
-const where = (f: FriendInfo) => !f.on ? 'Offline' : f.race ? '🏁 Waiting to race' : f.w === 'island' ? '🏝️ Playing Space Explorers' : f.w === 'lab' ? '🏡 In a lab' : f.w === 'mission' ? '🛰️ On a team mission' : '🌍 Online';
+const where = (f: FriendInfo) => { const w = whereIs(f); return f.on ? `${w.emoji} ${w.text}` : 'Offline'; };
 const Friends: React.FC = () => {
   const s = useMmo(), fam = useFamily()!;
   const [gate, setGate] = useState<number | null>(null);
@@ -172,11 +174,18 @@ const Friends: React.FC = () => {
           <p className="text-[11px] text-grape/60 mt-1">Only say yes to friends you know in real life.</p>
         </div>
       )}
-      {!s.friends.length && <p className="text-sm">No friends yet! Swap friend codes with a friend you know in real life. Tap <b>➕ Add</b>.</p>}
+      {!s.friends.length && <p className="text-sm">No friends yet! Tap another scientist in the game and hit <b>➕ Add friend</b>, or swap friend codes with a friend you know in real life (tap <b>➕ Add</b>).</p>}
+      {s.friends.some((f) => f.on) && (
+        <div className="flex items-center gap-2 rounded-2xl bg-[#e6fff6] px-3 py-2">
+          <div className="flex-1 text-sm font-semibold">🤝 {friendSummary(s.friends)}</div>
+          <button className="btn btn-white btn-sm" onClick={() => { closeOnline(); openFinder(); }}>🗺️ Find</button>
+        </div>
+      )}
       {s.friends.map((f) => (
         <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#f6f2ff] px-3 py-2">
           <span className={`w-2.5 h-2.5 rounded-full ${f.on ? 'bg-mint' : 'bg-grape/25'}`} />
           <div className="flex-1 min-w-0"><div className="font-semibold leading-tight">{f.nick}</div><div className="text-[11px] text-grape/60">{where(f)}</div></div>
+          {f.on && f.w === 'planet' && f.at && <button className="btn btn-sun btn-sm" onClick={() => { closeOnline(); teleportToFriend(f); }}>✨ Go</button>}
           {f.on && f.w === 'mission' && <button className="btn btn-sun btn-sm" onClick={() => { setMissionWith(f.id); closeOnline(); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#mission-with-${f.id}`); }}>🛰️ Join</button>}
           {f.on && f.w === 'island' && <button className="btn btn-sun btn-sm" onClick={() => { goWorld('island', f.id); closeOnline(); if (location.pathname !== '/play/') navigate('/play/'); }}>🏝️ Join</button>}
           {f.on && f.race && <button className="btn btn-sun btn-sm" onClick={() => { closeOnline(); setRaceWith(f.id); if (location.pathname !== '/galaxy/') navigate(`/galaxy/#race-with-${f.id}`); }}>🏁 Race</button>}

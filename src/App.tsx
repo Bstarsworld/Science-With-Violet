@@ -7,6 +7,7 @@ import { MODS, loadPage, pageKey } from './pages/registry';
 import { MissionHost } from './components/Missions';
 import { Rewards } from './components/Rewards';
 import { OnlineHost } from './components/Online';
+import { SocialHost } from './components/Social';
 
 function Page({ path }: { path: string }) {
   const k = pageKey(path);
@@ -53,6 +54,7 @@ export default function App() {
       <Rewards />
       <MissionHost />
       <OnlineHost />
+      <SocialHost />
     </>
   );
 }

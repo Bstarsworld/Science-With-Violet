@@ -21,6 +21,9 @@ import { Modal, BackpackPanel, PetsPanel, coarse, FILM, type UniverseProps } fro
 import { RankChip, openMissionLog } from './SpaceMissions';
 import { getFamily, enterPlanet, leaveWorld, useMmo } from '../net/mmo';
 import { openFriendLab } from './Online';
+import { HolidayBanner } from './HolidayBanner';
+import { TeleportPanel } from './Social';
+import { takeTeleport, openFinder } from '../net/social';
 import { townPoint, BUILDINGS, homePoint, carportPoint, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse } from '../three/Town';
 import { roomName, type Hot, type InteriorEvents, type RoomId } from '../three/Interior';
 const ArenaView = lazy(() => import('./ArenaView').then((m) => ({ default: m.ArenaView })));
@@ -49,15 +52,22 @@ const stepText = (s: Step) => s.k === 'quiz' ? `Answer: ${s.q}` : s.say;
 
 type Active = { q: Quest; i: number; got: Set<number>; rode: number; survival: boolean };
 
+/** how many friends are online, and a tap shows where they are */
+export const FriendsButton: React.FC = () => {
+  const s = useMmo(); const n = s.friends.filter((f) => f.on).length;
+  if (s.status !== 'online') return null;
+  return <button className="btn btn-white btn-sm relative" onClick={openFinder}>🤝 <span className="hidden sm:inline">Friends</span>{n > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-mint text-grape text-xs grid place-items-center">{n}</span>}</button>;
+};
+
 export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => void }> = ({ body, onTakeOff, onChallenge, onMission, onHangar }) => {
   const L = body.land!;
   const p = useProgress();
   const sp = useSpace();
   const free = sp.survived.includes(body.id) || !L.survival || !!FILM;
   const online = !FILM && !!getFamily();
-  useEffect(() => { if (!online) return; enterPlanet(body.id); return () => leaveWorld(); }, [online, body.id]);
+  useEffect(() => { const to = takeTeleport(body.id); if (!online) return; enterPlanet(body.id, to); return () => leaveWorld(); }, [online, body.id]);
   const [near, setNear] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home' | 'ground'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
+  const [panel, setPanel] = useState<null | BuildingId | 'bag' | 'pets' | 'home' | 'ground' | 'tele'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
   const markAt = useRef<Record<string, number>>({});
   const [attr, setAttr] = useState<'arena' | 'park' | null>(null); // standing at the BattleBot Arena or Starland Park
   const [inAttr, setInAttr] = useState<'arena' | 'park' | null>(null);
@@ -192,12 +202,14 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     if (n.startsWith('friend:')) { openFriendLab(Number(n.slice(7))); return; }
     if (n.startsWith('lot:')) { setPanel('realty'); soundFx.playPop?.(1.1); return; }
     if (n === 'npc') { setPanel('npc'); soundFx.playPop?.(1.1); return; }
+    if (n === 'tele') { setPanel('tele'); soundFx.playWhoosh?.(); return; }
     enter(n as RoomId);
   };
   const nearName = !near ? '' : near === 'car' ? `${L.vehicle.emoji} Hop in your ${L.vehicle.name}`
     : near.startsWith('home:') ? `🏡 ${homes.find((h) => `home:${h.id}` === near)?.name} · Go in`
     : near.startsWith('friend:') ? `🤝 Visit ${friends.find((f) => `friend:${f.id}` === near)?.nick}’s house`
     : near.startsWith('lot:') ? `🪧 ${lots.find((l) => `lot:${l.id}` === near)?.name} is for sale · Look`
+    : near === 'tele' ? '🌀 Teleport Center · Beam anywhere'
     : near === 'npc' ? `💬 Talk to ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name} · Go in`; })();
   const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${L.vehicle.emoji} Hop in and drive it out!` : `${L.vehicle.emoji} ${L.vehicle.name} · Buy it`)
     : hot.k === 'hangar' ? '🚀 Parts, paint + new rockets' : hot.k === 'broken' ? '🔧 What happened?' : `⭐ ${hot.name}`;
@@ -223,6 +235,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {/* top left: where you are, coins, mission tracker */}
       <div className="hud absolute left-3 sm:left-5 top-20 sm:top-24 z-20 flex flex-col gap-1.5 max-w-[min(70vw,330px)]">
         <RankChip onClick={openMissionLog} />
+        {body.id === 'earth' && !inside && !FILM && <HolidayBanner />}
         <button className="self-start bg-black/45 backdrop-blur rounded-2xl px-3 py-1 text-white text-xs font-bold" onClick={() => setProbeLog(true)}>🛰️ Probe Logbook {sp.probes.length}/{PROBE_SITES.length}</button>
         <div className="bg-black/45 backdrop-blur rounded-2xl px-3 py-1.5 text-white">
           {inside && <div className="font-display text-lg leading-tight">{roomName(inside)}</div>}
@@ -248,9 +261,11 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         <button className="btn btn-white btn-sm" onClick={openMissionLog}>📡 Missions</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('bag')}>🎒 {bagCount(sp)}/{bagSize(sp)}</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('pets')}>🐾 Pets</button>
+        {!inside && online && <FriendsButton />}
         {!inside && SURF[body.id] && <button className="btn btn-white btn-sm" onClick={() => setPanel('ground')}>🔬 Ground</button>}
       </div>
 
+      {panel === 'tele' && <TeleportPanel center here={body.id} onClose={() => setPanel(null)} />}
       {/* go inside */}
       {!inside && near && !panel && (
         <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20">

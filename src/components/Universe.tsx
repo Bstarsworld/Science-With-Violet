@@ -18,7 +18,9 @@ import { Joystick, HoldButton } from './Joystick';
 import { MissionOverlay, openMissionLog, missionEvent, missionTarget, startMission, RankChip } from './SpaceMissions';
 import { missionById } from '../data/spaceMissions';
 import { skyById } from '../data/sky';
-import { TownView } from './TownView';
+import { TownView, FriendsButton } from './TownView';
+import { useTeleport, getTeleport, takeTeleport, friendsByPlanet, teleportTo, whereIs } from '../net/social';
+import { useMmo, enterPlanet, getFamily } from '../net/mmo';
 import type { Nav, SpaceEvents, SpaceInput, Film } from '../three/Space';
 
 const SpaceScene = lazy(() => import('../three/Space'));
@@ -36,7 +38,15 @@ export const FILM: FilmCfg | null = (() => {
 
 export const Universe: React.FC<UniverseProps> = (props) => {
   const sp = useSpace();
-  const [landed, setLanded] = useState<string | null>(FILM?.land || (import.meta.env.DEV ? new URLSearchParams(location.search).get('devland') : null) || null); // dev only: ?devland=mars
+  const [landed, setLanded] = useState<string | null>(FILM?.land || getTeleport()?.planet || (import.meta.env.DEV ? new URLSearchParams(location.search).get('devland') : null) || null); // dev only: ?devland=mars
+  // teleporting (from a Teleport Center, the map, or a friend's "go to" button): land right in that town
+  const tele = useTeleport();
+  useEffect(() => {
+    if (!tele || FILM) return;
+    travelTo(tele.planet);
+    if (landed === tele.planet) { const to = takeTeleport(tele.planet); if (to !== undefined && getFamily()) enterPlanet(tele.planet, to); return; }
+    setLanded(tele.planet); soundFx.playChime?.(1.2);
+  }, [tele?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [gift, setGift] = useState(false);
   const [scan, setScan] = useState(0);
   useEffect(() => { if (!FILM && dailyReady(getSpace())) setTimeout(() => setGift(true), 1200); }, []);
@@ -162,6 +172,7 @@ const SpaceView: React.FC<UniverseProps & { start: string; onLand: (id: string) 
       <div className="hud absolute right-3 sm:right-5 top-20 sm:top-24 z-20 flex flex-col lg:flex-row gap-2 items-end">
         <button className="btn btn-sun btn-sm relative" onClick={openMissionLog}>📡 Missions{!sp.gm && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-candy animate-pulse" />}</button>
         <button className="btn btn-white btn-sm" onClick={() => setMap(true)}>🗺️ Where to?</button>
+        <FriendsButton />
         <button className="btn btn-white btn-sm" onClick={() => setPanel('pets')}>🐾 Pets</button>
         <button className="btn btn-white btn-sm" onClick={onHangar}>🚀 Hangar</button>
         <button className="btn btn-white btn-sm" onClick={() => onChallenge('race')}>🏁 Race</button>
@@ -318,6 +329,8 @@ const SystemMap: React.FC<{ at: Nav; dest: string | null; visited: (id: string) 
   const s = (V / 2 - 20) / R;
   const b = sel ? bodyById(sel) : null; const sat = sel ? SATS.find((x) => x.id === sel) : null;
   const places = BODIES.filter((x) => x.kind !== 'star');
+  const mmo = useMmo(); const by = friendsByPlanet(mmo.friends);
+  const friendsHere = sel ? by[sel] || [] : [];
   return (
     <div className="fixed inset-0 z-[70] bg-night/85 backdrop-blur-sm grid place-items-center p-2 sm:p-5" onClick={onClose}>
       <div className="w-full max-w-5xl max-h-[96svh] overflow-y-auto rounded-[28px] p-3 sm:p-5 pop-in text-white bg-gradient-to-b from-[#2a1166] to-[#0d0530] ring-4 ring-white/15" onClick={(e) => e.stopPropagation()}>
@@ -329,6 +342,15 @@ const SystemMap: React.FC<{ at: Nav; dest: string | null; visited: (id: string) 
             <button className="btn btn-white btn-sm" onClick={onClose}>✕</button>
           </div>
         </div>
+        {Object.keys(by).length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#ff5fa2]/20 ring-1 ring-[#ff9ad0]/60 px-3 py-2">
+            <span className="font-display text-base mr-1">🤝 Your friends:</span>
+            {Object.entries(by).flatMap(([id, fs]) => fs.map((f) => (
+              <button key={f.id} className="rounded-full bg-white/15 hover:bg-sun hover:text-grape px-3 py-1 text-sm font-semibold" onClick={() => { onClose(); teleportTo(id, f.id); }}>
+                ✨ {f.nick} · {bodyById(id)?.emoji} {bodyById(id)?.name.replace('The ', '')}
+              </button>)))}
+          </div>
+        )}
         <div className="mt-3 grid md:grid-cols-[1.4fr_1fr] gap-4">
           <svg viewBox={`${-V / 2} ${-V / 2} ${V} ${V}`} className="w-full aspect-square rounded-3xl bg-[#07031a]">
             {BODIES.filter((x) => !x.parent && x.orbit > 0).map((x) => <circle key={x.id} r={x.orbit * s} fill="none" stroke="#8a7cff" strokeOpacity={0.3} />)}
@@ -349,6 +371,11 @@ const SystemMap: React.FC<{ at: Nav; dest: string | null; visited: (id: string) 
                   <circle r={small ? (zoom === 'inner' ? 4 : 2.5) : Math.max(4, Math.min(14, x.size * 1.3))} fill={x.color} stroke={sel === x.id ? '#ffd23f' : '#ffffff'} strokeWidth={sel === x.id ? 3 : visited(x.id) ? 1.5 : 0} />
                   {(!small || sel === x.id) && <text y={-(small ? 7 : Math.max(6, Math.min(16, x.size * 1.3)) + 3)} textAnchor="middle" fontSize={small ? 9 : 12} fill="#ffffff" fontWeight={700} style={{ pointerEvents: 'none' }}>{x.name.replace('The ', '')}</text>}
                   <circle r={small ? 10 : 18} fill="transparent" />
+                  {by[x.id] && <g transform={`translate(${small ? 7 : 12} ${small ? 4 : 8})`} style={{ pointerEvents: 'none' }}>
+                    <circle r={11} fill="#ff5fa2" stroke="#ffffff" strokeWidth={2} />
+                    <text y={4.5} textAnchor="middle" fontSize={13} fill="#ffffff" fontWeight={800}>{by[x.id].length}</text>
+                    <text x={14} y={5} fontSize={14}>🤝</text>
+                  </g>}
                 </g>
               );
             })}
@@ -363,6 +390,8 @@ const SystemMap: React.FC<{ at: Nav; dest: string | null; visited: (id: string) 
                 <div className="text-sm text-white/70 capitalize">{b.kind === 'dwarf' ? 'Dwarf planet' : b.kind === 'station' ? 'Space station' : b.kind}{b.parent ? ` of ${bodyById(b.parent)?.name.replace('The ', '')}` : ''}</div>
                 <ul className="mt-2 space-y-1 text-[14px] list-disc pl-5">{b.facts.slice(0, 3).map((f) => <li key={f}>{f}</li>)}</ul>
                 {b.land ? <div className="mt-2 text-sm">🏙️ Town: <b>{b.land.town}</b> · {b.land.hazard.emoji} {b.land.hazard.name}</div> : <div className="mt-2 text-sm text-white/70">You can fly past, but not land here.</div>}
+                {friendsHere.length > 0 && <div className="mt-3 grid gap-1.5">{friendsHere.map((f) => (
+                  <button key={f.id} className="btn btn-sun btn-sm justify-start" onClick={() => { onClose(); teleportTo(f.at!, f.id); }}>✨ Teleport to {f.nick} <span className="opacity-70 text-xs">{whereIs(f).emoji}</span></button>))}</div>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button className="btn btn-sun" onClick={() => onPick(b.id, 'fly')}>🚀 Fly there</button>
                   {visited(b.id) ? <button className="btn btn-sky" onClick={() => onPick(b.id, 'warp')}>✨ Teleport</button> : <span className="text-xs text-white/70 self-center">✨ Teleport opens after your first visit</span>}

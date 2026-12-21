@@ -70,6 +70,7 @@ const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
 function set(p: Partial<MmoState>) { S = { ...S, ...p, v: S.v + 1 }; emit(); }
 export const getMmo = () => S;
+export const subscribeMmo = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const useMmo = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => S, () => BASE);
 export const useFamily = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, getFamily, () => null);
 
@@ -78,11 +79,51 @@ export const remotes = new Map<number, Remote>();
 // rocket race positions by racer number: [distance, x, y, boosting]
 export const raceStates = new Map<number, { d: number[]; prev: number[] | null; at: number; pat: number }>();
 
+// ---------------------------------------------------------------- a tiny side channel between kids' devices
+// The live server relays a scientist's look to everyone in the crowd. Its "rank" word can carry a few extra
+// lowercase letters, so two devices can pass along a friend invite or a gift without a server update.
+// Only codes and catalog numbers travel this way, never anything a kid typed.
+const AZ = 'abcdefghijklmnopqrstuvwxyz';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // same as the server's friend codes
+export function enc26(n: number, w: number): string | null {
+  let out = '';
+  for (let i = 0; i < w; i++) { out += AZ[n % 26]; n = Math.floor(n / 26); }
+  return n === 0 ? out : null;
+}
+export function dec26(s: string): number { let n = 0; for (let i = s.length - 1; i >= 0; i--) { const k = AZ.indexOf(s[i]); if (k < 0) return -1; n = n * 26 + k; } return n; }
+export function codeToNum(code: string): number | null {
+  const c = code.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 8) return null;
+  let n = 0; for (const ch of c) { const k = CODE_CHARS.indexOf(ch); if (k < 0) return null; n = n * 32 + k; } return n;
+}
+export function numToCode(n: number): string { let c = ''; for (let i = 0; i < 8; i++) { c = CODE_CHARS[n % 32] + c; n = Math.floor(n / 32); } return `${c.slice(0, 4)}-${c.slice(4)}`; }
+export type Side = { from: number; kind: 'f'; to: number; code: string } | { from: number; kind: 'g'; to: number; gift: number; nonce: number };
+const sideListeners = new Set<(m: Side) => void>();
+export const onSide = (l: (m: Side) => void) => { sideListeners.add(l); return () => { sideListeners.delete(l); }; };
+function readSide(from: number, look: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  if (!look || typeof look.rank !== 'string' || look.rank.length < 2) return look || null;
+  const r = look.rank, kind = r[1], to = dec26(r.slice(2, 6));
+  const clean = { ...look, rank: r[0] };
+  if (!S.me || to !== S.me.id || from === S.me.id) return clean;
+  if (kind === 'f' && r.length === 15) { const n = dec26(r.slice(6)); if (n >= 0) sideListeners.forEach((l) => l({ from, kind: 'f', to, code: numToCode(n) })); }
+  if (kind === 'g' && r.length === 10) { const gift = dec26(r.slice(6, 8)), nonce = dec26(r.slice(8, 10)); if (gift >= 0 && nonce >= 0) sideListeners.forEach((l) => l({ from, kind: 'g', to, gift, nonce })); }
+  return clean;
+}
+/** send a few letters to one kid in my crowd, then put my look straight back */
+export function sendSide(kind: 'f' | 'g', to: number, body: string): boolean {
+  const id = enc26(to, 4); if (!id || !S.world || !ws || ws.readyState !== 1) return false;
+  const { name: _n, ...look } = (getProgress().look || {}) as Record<string, unknown>;
+  const rank = 'abcdefghijk'[rankFor(xpOf(getSpace())).n] + kind + id + body;
+  if (!/^[a-z]{1,16}$/.test(rank)) return false;
+  send({ t: 'look', look: { ...look, rank } });
+  setLook();
+  return true;
+}
+
 // ---------------------------------------------------------------- the connection
 let ws: WebSocket | null = null;
 let want = false; // should we be connected?
 let retry = 0, retryTimer: ReturnType<typeof setTimeout> | null = null, clock: ReturnType<typeof setInterval> | null = null;
-let wantWorld: { w: WorldId; to?: number; at?: string } | null = null;
+let wantWorld: { w: WorldId; to?: number; at?: string; auto?: boolean } | null = null;
 let wantMission: { p?: MissionId; to?: number } | null = null;
 
 function send(m: Record<string, unknown>) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
@@ -127,6 +168,10 @@ function countTime() {
   if (minutesLeft(getFamily()!) <= 0) { disconnect('stopped', 'Online time is done for today. See you tomorrow!'); toast('Online time is done for today. See you tomorrow!', '⏰'); }
 }
 
+let freqHook: ((id: number, nick: string) => boolean) | null = null;
+/** social.ts answers friend requests from kids I just invited by tapping them */
+export const setFreqHook = (f: (id: number, nick: string) => boolean) => { freqHook = f; };
+
 function roster() { return [...remotes.values()].map((r) => ({ id: r.id, nick: r.nick })); }
 
 function onMsg(m: ServerMsg) {
@@ -136,22 +181,22 @@ function onMsg(m: ServerMsg) {
       set({ status: 'online', msg: '', me: { id: m.id, nick: m.nick, code: m.code }, friends: m.friends, reqs: m.reqs, sharedLab: m.lab, sharedLabs: m.labs || [] });
       if (m.note) toast(m.note, '📣');
       if (wantMission) send({ t: 'mgo', p: wantMission.p, to: wantMission.to });
-      else if (wantWorld) send({ t: 'go', w: wantWorld.w, to: wantWorld.to, at: wantWorld.at });
+      else if (wantWorld) { if (wantWorld.w === 'planet' && wantWorld.at && wantWorld.to === undefined) { const f = m.friends.find((x) => x.on && x.w === 'planet' && x.at === wantWorld!.at); if (f) { wantWorld.to = f.id; wantWorld.auto = true; } } send({ t: 'go', w: wantWorld.w, to: wantWorld.to, at: wantWorld.at }); }
       return;
     }
     case 'world': {
       remotes.clear();
-      for (const o of m.others) remotes.set(o.id, { id: o.id, nick: o.nick, look: o.look, d: o.d || null, prev: null, at: performance.now() });
+      for (const o of m.others) remotes.set(o.id, { id: o.id, nick: o.nick, look: readSide(-1, o.look), d: o.d || null, prev: null, at: performance.now() });
       set({ world: { w: m.w, key: m.key, owner: m.owner }, roster: roster(), visit: m.w === 'lab' ? S.visit : null, mission: m.w === 'mission' ? S.mission : null });
       return;
     }
-    case 'join': remotes.set(m.p.id, { id: m.p.id, nick: m.p.nick, look: m.p.look, d: m.p.d || null, prev: null, at: performance.now() }); set({ roster: roster() }); return;
+    case 'join': remotes.set(m.p.id, { id: m.p.id, nick: m.p.nick, look: readSide(-1, m.p.look), d: m.p.d || null, prev: null, at: performance.now() }); set({ roster: roster() }); return;
     case 'leave': remotes.delete(m.id); set({ roster: roster() }); return;
     case 'snap': { const t = performance.now(); for (const row of m.d) { const r = remotes.get(row[0]); if (r) { r.prev = r.d; r.d = row.slice(1); r.at = t; } } return; }
-    case 'look': { const r = remotes.get(m.id); if (r) { r.look = m.look; set({}); } return; }
+    case 'look': { const look = readSide(m.id, m.look); const r = remotes.get(m.id); if (r && look && JSON.stringify(look) !== JSON.stringify(r.look)) { r.look = look; set({}); } return; }
     case 'say': case 'emo': { const r = remotes.get(m.id); if (r) r.talk = { kind: m.t, i: m.i, at: performance.now() }; else if (S.me && m.id === S.me.id) myTalk.current = { kind: m.t, i: m.i, at: performance.now() }; talkListeners.forEach((l) => l(m.id, m.t, m.i)); return; }
     case 'friends': set({ friends: m.friends, reqs: m.reqs }); return;
-    case 'freq': toast(`${m.nick} wants to be friends! Open 🌍 Online to say yes.`, '💌'); return;
+    case 'freq': if (!freqHook?.(m.id, m.nick)) toast(`${m.nick} wants to be friends! Open 🌍 Online to say yes.`, '💌'); return;
     case 'inv': set({ invites: [...S.invites.filter((i) => i.id !== m.id), { id: m.id, nick: m.nick, w: m.w, at: Date.now() }].slice(-4) }); toast(`${m.nick} invited you to ${m.w === 'race' ? 'a rocket race' : m.w === 'lab' ? 'their lab' : m.w === 'mission' ? 'their team mission' : 'Space Explorers'}!`, '💌'); return;
     case 'mst': set({ mission: { p: m.p, got: m.got, done: m.done, by: m.by, i: m.i, at: Date.now() } }); return;
     case 'lab': set({ visit: { owner: m.owner, nick: m.nick, plot: m.plot, lab: m.lab, plots: m.plots } }); return;
@@ -169,7 +214,14 @@ function onMsg(m: ServerMsg) {
       if (m.what === 'invite') toast('Invite sent!', '💌');
       if (m.what === 'del') { const f = getFamily(); if (f) setFamily({ ...f, tok: undefined }); }
       return;
-    case 'err': toast(m.msg, '🪐'); return;
+    case 'err': {
+      // couldn't land in a friend's crowd (they moved, or it's full)? land in any crowd on that planet instead
+      if ((m.code === 'friend' || m.code === 'full') && wantWorld?.w === 'planet' && wantWorld.to !== undefined) {
+        const auto = wantWorld.auto; wantWorld = { w: 'planet', at: wantWorld.at }; send({ t: 'go', w: 'planet', at: wantWorld.at });
+        if (auto) return;
+      }
+      toast(m.msg, '🪐'); return;
+    }
     case 'note': toast(m.msg, '📣'); return;
     case 'data': set({ data: m.data }); return;
     case 'pong': return;
@@ -189,7 +241,11 @@ export const enterWorld = (w: WorldId) => { if (wantWorld?.w !== w) wantWorld = 
 // a planet town: everyone on the same planet (or just friends, with friends-only on)
 /** stand in one of my own shared homes, so visiting friends see me */
 export const goMyLab = (plot: string) => { wantWorld = { w: 'lab', at: plot }; send({ t: 'go', w: 'lab', at: plot }); };
-export const enterPlanet = (at: string) => { wantWorld = { w: 'planet', at }; send({ t: 'go', w: 'planet', at }); };
+/** land in a planet town; with a friend there, land in their crowd so you see each other */
+export const enterPlanet = (at: string, to?: number) => {
+  const f = to ?? S.friends.find((x) => x.on && x.w === 'planet' && x.at === at)?.id;
+  wantWorld = { w: 'planet', at, to: f, auto: to === undefined }; send({ t: 'go', w: 'planet', at, to: f });
+};
 export const leaveWorld = () => { wantWorld = null; send({ t: 'off' }); remotes.clear(); set({ world: null, roster: [], visit: null }); };
 let lastMove = 0, lastSent = '';
 export function move(d: number[]) {
@@ -213,7 +269,7 @@ export const unshareLab = (plot?: string) => send({ t: 'unlab', plot });
 export const visitLab = (id: number, plot?: string) => { wantWorld = { w: 'lab', to: id, at: plot }; send({ t: 'vlab', id, plot }); };
 /** my look for other kids, plus my Space Explorer rank badge (as a letter: a = Space Cadet … k = Space Legend) */
 export const setLook = () => { const { name: _n, ...look } = (getProgress().look || {}) as Record<string, unknown>; send({ t: 'look', look: { ...look, rank: 'abcdefghijk'[rankFor(xpOf(getSpace())).n] } }); };
-export const rankOfLook = (look: Record<string, unknown> | null | undefined) => { const r = typeof look?.rank === 'string' ? 'abcdefghijk'.indexOf(look.rank) : -1; return r < 0 ? 0 : r; };
+export const rankOfLook = (look: Record<string, unknown> | null | undefined) => { const r = typeof look?.rank === 'string' && look.rank ? 'abcdefghijk'.indexOf(look.rank[0]) : -1; return r < 0 ? 0 : r; };
 export const rename = (pick: [number, number]) => { const f = getFamily(); if (f) setFamily({ ...f, pick }); send({ t: 'name', pick }); };
 export const updateSettings = (s: Settings) => { const f = getFamily(); if (f) setFamily({ ...f, settings: s }); send({ t: 'set', settings: s }); };
 export const joinRace = (rocket: unknown, withId?: number, team = false) => { set({ end: null, go: null }); send({ t: 'rq', rocket, with: withId, team }); };

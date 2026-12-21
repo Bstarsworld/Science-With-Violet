@@ -3,6 +3,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link } from '../router';
 import { useProgress, setProgress, addStars, DEFAULT_LOOK, getProgress, wallet } from '../store/progress';
 import { Universe } from '../components/Universe';
+import { useTeleport } from '../net/social';
 import { LANDABLE } from '../data/universe';
 import { ROCKETS, CREATURES, rocketById } from '../data/galaxy';
 import { bySlug } from '../data/videos';
@@ -62,6 +63,9 @@ export default function Galaxy() {
   // a friend invited us to their race
   const raceWith = useMmo().raceWith;
   useEffect(() => { if (raceWith) setChallenge('race'); }, [raceWith]);
+  // teleporting to a planet or a friend: leave the race, mission or hangar and land there
+  const tele = useTeleport();
+  useEffect(() => { if (!tele) return; setChallenge(null); setMission(null); setGarage(false); window.history.replaceState(null, '', window.location.pathname); }, [tele?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useGameLock(); // the game fills the screen: nothing to scroll or zoom while playing
   const openChallenge = (c: ChallengeId | 'race' | null) => { setChallenge(c); window.history.replaceState(null, '', c ? `#${c}` : window.location.pathname); };
   return (

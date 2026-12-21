@@ -8,6 +8,8 @@ import { Scientist } from './Scientist';
 import { DEFAULT_LOOK, type Look } from '../store/progress';
 import { useMmo, remotes, lerpRemote, onTalk, myTalk, rankOfLook, PHRASES, EMOTES } from '../net/mmo';
 import { RANKS } from '../data/ranks';
+import { openPlayer } from '../net/social';
+import type { ThreeEvent } from '@react-three/fiber';
 
 const R = 16; // Violet's Island's radius (matches data/island.ts)
 
@@ -30,10 +32,19 @@ export const Bubble: React.FC<{ t: { kind: 'say' | 'emo'; i: number; n: number }
   </Html>
 ) : null;
 
-const Tag: React.FC<{ nick: string; y: number; rank?: number }> = ({ nick, y, rank = 0 }) => (
-  <Html position={[0, y, 0]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-    <div className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur ${rank >= 10 ? 'bg-gradient-to-r from-[#ffd23f] to-[#ff9ad0] text-grape' : 'bg-black/45 text-white'}`} title={RANKS[rank].name}>{RANKS[rank].emoji} {nick}</div>
+// the name tag is a button: tap it (or the scientist) to see their card, add them as a friend, or give a gift
+const Tag: React.FC<{ nick: string; y: number; rank?: number; id?: number; friend?: boolean }> = ({ nick, y, rank = 0, id, friend }) => (
+  <Html position={[0, y, 0]} center zIndexRange={[5, 0]} style={{ pointerEvents: id ? 'auto' : 'none' }}>
+    <button type="button" tabIndex={-1} onClick={id ? (e) => { e.stopPropagation(); openPlayer(id); } : undefined}
+      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur ${friend ? 'ring-2 ring-[#7bf0c0] ' : ''}${rank >= 10 ? 'bg-gradient-to-r from-[#ffd23f] to-[#ff9ad0] text-grape' : 'bg-black/45 text-white'}`} title={RANKS[rank].name}>{friend ? '🤝 ' : ''}{RANKS[rank].emoji} {nick}</button>
   </Html>
+);
+// an invisible, kid-finger-sized shape around each scientist, so a tap lands even on a small screen
+const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+const Hit: React.FC<{ id: number; g: React.RefObject<THREE.Group | null>; h: number }> = ({ id, g, h }) => (
+  <mesh position={[0, h / 2, 0]} material={hitMat} onClick={(e: ThreeEvent<MouseEvent>) => { if (!g.current?.visible) return; e.stopPropagation(); openPlayer(id); }}>
+    <cylinderGeometry args={[0.85, 0.85, h, 10]} />
+  </mesh>
 );
 
 const lookFor = (look: Record<string, unknown> | null, nick: string): Look => ({ ...DEFAULT_LOOK, ...(look || {}), name: nick } as Look);
@@ -50,7 +61,7 @@ function emoteMotion(t: { kind: 'say' | 'emo'; i: number } | null, start: number
 }
 
 // ---------------- Science Island ----------------
-const IslandKid: React.FC<{ id: number; nick: string; radius: number }> = ({ id, nick, radius }) => {
+const IslandKid: React.FC<{ id: number; nick: string; radius: number; friend: boolean }> = ({ id, nick, radius, friend }) => {
   const g = useRef<THREE.Group>(null), walk = useRef(0), happy = useRef(0);
   const { camera } = useThree();
   const t = useTalk(id);
@@ -77,7 +88,8 @@ const IslandKid: React.FC<{ id: number; nick: string; radius: number }> = ({ id,
     <group ref={g} visible={false}>
       <Scientist look={look} walk={walk} happy={happy} wave={t?.kind === 'emo' && EMOTES[t.i]?.id === 'wave'} scale={0.72} />
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.6, 24]} /><meshBasicMaterial color="#000000" transparent opacity={0.18} depthWrite={false} /></mesh>
-      <Tag nick={nick} y={2.55} rank={rankOfLook(r0?.look)} />
+      <Hit id={id} g={g} h={2.6} />
+      <Tag nick={nick} y={2.55} rank={rankOfLook(r0?.look)} id={id} friend={friend} />
       <Bubble t={t} y={3.25} />
     </group>
   );
@@ -86,7 +98,7 @@ const IslandKid: React.FC<{ id: number; nick: string; radius: number }> = ({ id,
 export const IslandPlayers: React.FC<{ radius?: number; world?: 'island' | 'mission' | 'planet' }> = ({ radius = R, world = 'island' }) => {
   const s = useMmo();
   if (s.world?.w !== world) return null;
-  return <>{s.roster.map((r) => <IslandKid key={r.id} id={r.id} nick={r.nick} radius={radius} />)}</>;
+  return <>{s.roster.map((r) => <IslandKid key={r.id} id={r.id} nick={r.nick} radius={radius} friend={s.friends.some((f) => f.id === r.id)} />)}</>;
 };
 
 // my own bubble, so you see what you said
@@ -94,7 +106,7 @@ export const MyBubble: React.FC<{ y: number }> = ({ y }) => { const t = useTalk(
 export { myTalk };
 
 // ---------------- a friend's lab ----------------
-const LabKid: React.FC<{ id: number; nick: string }> = ({ id, nick }) => {
+const LabKid: React.FC<{ id: number; nick: string; friend: boolean }> = ({ id, nick, friend }) => {
   const g = useRef<THREE.Group>(null), walk = useRef(0), happy = useRef(0);
   const t = useTalk(id);
   const tStart = useRef(0);
@@ -114,7 +126,8 @@ const LabKid: React.FC<{ id: number; nick: string }> = ({ id, nick }) => {
   return (
     <group ref={g} visible={false}>
       <Scientist look={look} walk={walk} happy={happy} wave={t?.kind === 'emo' && EMOTES[t.i]?.id === 'wave'} scale={0.6} />
-      <Tag nick={nick} y={2.15} rank={rankOfLook(r0?.look)} />
+      <Hit id={id} g={g} h={2.2} />
+      <Tag nick={nick} y={2.15} rank={rankOfLook(r0?.look)} id={id} friend={friend} />
       <Bubble t={t} y={2.75} />
     </group>
   );
@@ -122,5 +135,5 @@ const LabKid: React.FC<{ id: number; nick: string }> = ({ id, nick }) => {
 export const LabGuests: React.FC = () => {
   const s = useMmo();
   if (s.world?.w !== 'lab') return null;
-  return <>{s.roster.map((r) => <LabKid key={r.id} id={r.id} nick={r.nick} />)}</>;
+  return <>{s.roster.map((r) => <LabKid key={r.id} id={r.id} nick={r.nick} friend={s.friends.some((f) => f.id === r.id)} />)}</>;
 };
