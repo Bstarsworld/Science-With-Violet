@@ -4,7 +4,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import { navigate } from '../router';
 import { useProgress, addStars, addOnce, spend, wallet, DEFAULT_LOOK } from '../store/progress';
 import { useSpace, getSpace, setSpace, markSurvived, markQuest, recycleAll, refuel, repair, buyVehicle, buyPet, buyOutfit, logProbe, bagCount, bagSize, seeRocket, parkVehicle, learnFact, chooseRide, stash } from '../store/space';
-import { ridesFor, rideById, type Ride } from '../data/vehicles';
+import { ridesFor, rideById, isBoat, type Ride } from '../data/vehicles';
 import { seasonAt, nowMs } from '../data/holidays';
 import { SURF, PROBE_KINDS, PROBE_SITES } from '../data/surfaces';
 import { addInv, ownedCount } from '../store/labs';
@@ -26,12 +26,19 @@ import { openFriendLab } from './Online';
 import { HolidayBanner } from './HolidayBanner';
 import { TeleportPanel } from './Social';
 import { takeTeleport, openFinder } from '../net/social';
-import { townPoint, BUILDINGS, lotPoint, lotCarport, doorPoint, TR, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse, type Trip } from '../three/Town';
+import { townPoint, BUILDINGS, lotPoint, lotCarport, doorPoint, type Spot, type TownEvents, type TownInput, type Lot, type FriendHouse, type Trip } from '../three/Town';
+import { TR, town, setPlanet, goodSpot } from '../three/planet';
 import { roomName, type Hot, type InteriorEvents, type RoomId } from '../three/Interior';
 import { CityShopPanel, SouvenirPanel, CityBanner, MyBusinesses, visitCity, LANDMARK_FACTS } from './CityShops';
 import { cityById, PORTS, portById, airports, continentById, OCEANS, landSdf, deckAt, type City } from '../data/earth';
 import { oceanTrash, OCEAN_TRASH } from '../data/ocean';
 import { useOcean, scoop } from '../store/ocean';
+import { harborOf, islandAt, placeById, WATER_H } from '../data/earth';
+import { terrainHeight } from '../three/Terrain';
+import { goalOf, acrossSea } from '../data/goals';
+import { landmarkById, type LandmarkId } from '../data/landmarks';
+import { getPassport, seeExhibit, markLap } from '../store/passport';
+import { HarborPanel, AirportPanel, AutopilotPanel, FishingHud, LandmarkPanel, ExplorerPanel } from './EarthTravel';
 import { boostLeft } from '../store/boost';
 const ArenaView = lazy(() => import('./ArenaView').then((m) => ({ default: m.ArenaView })));
 const ParkView = lazy(() => import('./ParkView').then((m) => ({ default: m.ParkView })));
@@ -45,19 +52,27 @@ function spotsFor(q: Quest, stepIdx: number, survival: boolean, n: number, emoji
   let s = hash(q.id + stepIdx) % 100000 + 11; const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
   const out: Spot[] = [];
   for (let tries = 0; out.length < n && tries < 400; tries++) {
-    const polarDeg = survival ? (r() < 0.5 ? 8 + r() * 6 : 24 + r() * 7) : 28 + r() * 60;
-    const az = r() * Math.PI * 2, p = townPoint((polarDeg * Math.PI) / 180, az);
+    const polarDeg = survival ? (r() < 0.5 ? 8 + r() * 6 : 24 + r() * 7) : world === 'earth' ? 23 + r() * 22 : 28 + r() * 60; // (on Earth: around Violet Town, not out at sea)
+    const az = r() * Math.PI * 2, p = townPoint(town(polarDeg), az);
     // keep away from buildings and other items
-    const tooClose = BUILDINGS.some((b) => { const bp = townPoint(19 * Math.PI / 180, (b.az * Math.PI) / 180); return Math.hypot(bp[0] - p[0], bp[1] - p[1], bp[2] - p[2]) < 4; })
+    const tooClose = BUILDINGS.some((b) => { const bp = townPoint(town(19), (b.az * Math.PI) / 180); return Math.hypot(bp[0] - p[0], bp[1] - p[1], bp[2] - p[2]) < 4; })
       || out.some((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1], o.p[2] - p[2]) < 3.5)
       || solid.some((m) => Math.hypot(m.p[0] - p[0], m.p[1] - p[1], m.p[2] - p[2]) < m.r); // not inside a mountain
     if (!tooClose) out.push({ p, emoji });
   }
   return out;
 }
+const BOAT = 'earth:boat'; // your boat's own parking spot and pick
 const stepText = (s: Step) => s.k === 'quiz' ? `Answer: ${s.q}` : s.say;
 
-type Active = { q: Quest; i: number; got: Set<number>; rode: number; survival: boolean };
+type Active = { q: Quest; i: number; got: Set<number>; rode: number; survival: boolean; seen?: string[] /* oceans sailed so far */ };
+// the mission you're on, kept on this device so a long trip can carry on tomorrow
+type SavedAct = { id: string; i: number; seen?: string[] };
+const loadAct = (world: string): SavedAct | null => { try { return JSON.parse(localStorage.getItem(`swv-act-${world}`) || 'null'); } catch { return null; } };
+const saveAct = (world: string, a: SavedAct | null) => { try { if (a) localStorage.setItem(`swv-act-${world}`, JSON.stringify(a)); else localStorage.removeItem(`swv-act-${world}`); } catch { /* play without saving */ } };
+type N3 = [number, number, number];
+const unit3 = (v: N3): N3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a: N3, b: N3): N3 => unit3([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
 
 /** how many friends are online, and a tap shows where they are */
 export const FriendsButton: React.FC = () => {
@@ -67,15 +82,15 @@ export const FriendsButton: React.FC = () => {
 };
 
 export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => void }> = ({ body, onTakeOff, onChallenge, onMission, onHangar }) => {
-  const L = body.land!;
+  const L = body.land!; setPlanet(body.id);
   const p = useProgress();
   const sp = useSpace(), ocean = useOcean();
   const free = sp.survived.includes(body.id) || !L.survival || !!FILM;
   const online = !FILM && !!getFamily();
   useEffect(() => { const to = takeTeleport(body.id); if (!online) return; enterPlanet(body.id, to); return () => leaveWorld(); }, [online, body.id]);
   const [near, setNear] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | BuildingId | RoomId | 'bag' | 'pets' | 'home' | 'ground' | 'tele' | 'souvenir' | 'harbor' | 'airport'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
-  const markAt = useRef<Record<string, number>>({});
+  const [panel, setPanel] = useState<null | BuildingId | RoomId | 'bag' | 'pets' | 'home' | 'ground' | 'tele' | 'souvenir' | 'harbor' | 'airport' | 'autopilot' | 'map'>((import.meta.env.DEV && (new URLSearchParams(location.search).get('devpanel') as BuildingId | null)) || null); // dev only: ?devpanel=recycle
+  const markAt = useRef<Record<string, number>>({}), markNow = useRef('');
   const [attr, setAttr] = useState<'arena' | 'park' | null>(null); // standing at the BattleBot Arena or Starland Park
   const [inAttr, setInAttr] = useState<'arena' | 'park' | null>(null);
   const [probeLog, setProbeLog] = useState(false);
@@ -87,10 +102,14 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const [touch] = useState(coarse);
   const input = useRef<TownInput>({ x: 0, y: 0, keys: {}, jump: false });
   // your ride on this world: the one you picked at the dealership (any of the 10 made for this world)
-  const rides = ridesFor(body.id);
-  const ownedRides = rides.filter((r) => sp.vehicles.includes(r.id));
+  const allRides = ridesFor(body.id), earth = body.id === 'earth';
+  // (on Earth, boats are kept apart from cars: they're sold and launched at the harbors, and each stays parked where you left it)
+  const rides = useMemo(() => (earth ? allRides.filter((r) => !isBoat(r)) : allRides), [allRides, earth]);
+  const ownedRides = rides.filter((r) => sp.vehicles.includes(r.id)), ownedBoats = earth ? allRides.filter((r) => isBoat(r) && sp.vehicles.includes(r.id)) : [];
   const myRide: Ride = ownedRides.find((r) => r.id === sp.ride[body.id]) || ownedRides[0] || L.vehicle;
-  const V = myRide;
+  const myBoat: Ride | null = ownedBoats.find((r) => r.id === sp.ride[BOAT]) || ownedBoats[0] || null;
+  const [afloat, setAfloat] = useState(false); // riding your boat (not your car)
+  const V = afloat && myBoat ? myBoat : myRide;
   const ownsVehicle = ownedRides.length > 0 || borrowed;
   const spec = rocketById(p.rocket), mods = modsFor(p.fit, p.paint, p.raceNo);
   const homes = PLOTS.filter((x) => x.planet === body.id && p.plots.includes(x.id)).map((x) => ({ id: x.id, name: x.name, emoji: x.emoji }));
@@ -100,6 +119,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const friends = useMemo<FriendHouse[]>(() => (online ? mmo.friends.filter((f) => labAllowed(f.id) && f.labs?.some((id) => plotById(id)?.planet === body.id)).slice(0, 3).map((f, j) => ({ id: f.id, nick: f.nick, j })) : []), [online, mmo.friends, body.id]);
   // walk-in shops
   const [inside, setInside] = useState<RoomId | null>(null);
+  if (import.meta.env.DEV) (window as unknown as { __room?: unknown }).__room = setInside; // dev only: lets a test script look inside any room
   const [onLand, setOnLand] = useState(''); // Earth: the continent or ocean you're on, for the title line
   const [place, setPlace] = useState<{ title?: string; city?: string }>({}); // which city shop you're in (Earth)
   const [city, setCity] = useState<string | null>(null), [banner, setBanner] = useState<City | null>(null);
@@ -116,7 +136,13 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const homeLot = lots.find((l) => l.own && !l.at) || lots.find((l) => l.own); // (your Violet Town home first)
   const garageAz = BUILDINGS.find((b) => b.id === 'garage')!.az;
   const parked: [number, number, number] | null = !ownsVehicle ? null : !ownHere ? borrowSpot
-    : sp.parked[body.id] || (homeLot ? lotCarport(homeLot) : (() => { const v = doorPoint(garageAz, 2.6).multiplyScalar(TR); return [v.x, v.y, v.z] as [number, number, number]; })());
+    : (goodSpot(sp.parked[body.id]) && sp.parked[body.id]) || (homeLot ? lotCarport(homeLot) : (() => { const v = doorPoint(garageAz, 2.6).multiplyScalar(TR); return [v.x, v.y, v.z] as [number, number, number]; })());
+
+  const boatAt = sp.parked[BOAT], boatHere = useMemo(() => (earth && myBoat && goodSpot(boatAt) && !(riding && afloat) ? { v: myBoat, at: boatAt } : null), [earth, myBoat, boatAt, riding, afloat]);
+  const [ground, setGround] = useState<string | null>(null); // the fishing ground you're in
+  const [lapPart, setLapPart] = useState(0); // how far around Lady Liberty
+  const [going, setGoing] = useState<Trip | null>(null); // on autopilot
+  const afloatRef = useRef(afloat); afloatRef.current = afloat;
 
   useEffect(() => {
     const dn = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); input.current.keys[k] = true; if (k === 'e') { if (insideRef.current) useHot(); else if (nearRef.current) openNear(); } };
@@ -131,6 +157,36 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const step = act ? act.q.steps[act.i] : null;
   const spots = useMemo(() => (act && step?.k === 'collect' ? spotsFor(act.q, act.i, act.survival, step.n, step.emoji, body.id) : []), [act?.q, act?.i]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Earth's missions are long, so you can leave and carry on later
+  useEffect(() => { if (!earth || act) return; const s = loadAct(body.id), q = s && L.quests.find((x) => x.id === s.id); if (q && s.i < q.steps.length && !sp.quests.includes(q.id)) setAct({ q, i: s.i, got: new Set(), rode: 0, survival: false, seen: s.seen || [] }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (earth && act && !act.survival) saveAct(body.id, { id: act.q.id, i: act.i, seen: act.seen }); }, [earth, act, body.id]);
+  const drop = () => { setAct(null); saveAct(body.id, null); setQuiz(null); toast('Mission stopped. You can start it again any time.', '📋'); };
+  // the arrow that shows the way, and how far it is
+  const [goal, setGoal] = useState<[number, number, number] | null>(null), [far, setFar] = useState('');
+  useEffect(() => {
+    if (!earth || !step) { setGoal(null); setFar(''); return; }
+    const look = () => {
+      const g = goalOf(step, where.current); if (!g) { setGoal(null); setFar(''); return; }
+      const w = where.current, l = Math.hypot(...w) || 1, d = Math.acos(Math.max(-1, Math.min(1, (g[0] * w[0] + g[1] * w[1] + g[2] * w[2]) / l))) * TR;
+      setGoal((o) => (o && Math.hypot(o[0] / TR - g[0], o[1] / TR - g[1], o[2] / TR - g[2]) < 1e-3 ? o : [g[0] * TR, g[1] * TR, g[2] * TR]));
+      setFar(d < 9 ? '📍 You’re here!' : `🧭 ${Math.round(d)} steps away${acrossSea(w, g) && step.k !== 'catch' && step.k !== 'sell' && step.k !== 'circle' ? ', across the sea: take a boat ⚓ or a plane ✈️' : ''}`);
+    };
+    look(); const t = setInterval(look, 700); return () => clearInterval(t);
+  }, [earth, act?.q, act?.i]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** something happened in the world: does it finish (or move along) this step of the mission? */
+  const did = (k: Step['k'], what: string, n = 1) => {
+    const a = actRef.current, s = a?.q.steps[a.i]; if (!a || !s || s.k !== k) return;
+    if (s.k === 'city' && s.id === what || s.k === 'mark' && s.name === what || s.k === 'stamp' && s.room === what || s.k === 'circle' && s.place === what) return advance();
+    if (s.k === 'catch' || s.k === 'sell') { a.rode += n; if (a.rode >= s.n) advance(); else setAct({ ...a }); }
+    if (s.k === 'oceans' && !a.seen?.includes(what)) { const seen = [...(a.seen || []), what]; if (seen.length >= s.n) advance(); else setAct({ ...a, seen }); }
+  };
+
+  // already standing where this step wants you? then it's done
+  useEffect(() => {
+    if (!earth || !step) return; const t = setTimeout(() => { if (step.k === 'city' && city) did('city', city); else if (step.k === 'mark' && markNow.current) did('mark', markNow.current); else if (step.k === 'stamp' && insideRef.current === step.room && getPassport().stamps.includes(step.room)) did('stamp', step.room); }, 1500);
+    return () => clearTimeout(t);
+  }, [earth, act?.q, act?.i]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const start = (q: Quest, survival: boolean) => { setAct({ q, i: 0, got: new Set(), rode: 0, survival }); setPanel(null); soundFx.playFanfare?.(); say('mission-new', { delay: 300 }); toast(stepText(q.steps[0]), '📋'); if (q.steps[0].k === 'quiz') setQuiz({ wrong: [], right: false }); };
   const advance = () => setAct((a) => {
     if (!a) return a;
@@ -138,12 +194,12 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     if (i >= a.q.steps.length) { finish(a); return null; }
     const s = a.q.steps[i]; toast(stepText(s), '📋'); soundFx.playChime?.(1.1);
     if (s.k === 'quiz') setQuiz({ wrong: [], right: false });
-    return { ...a, i, got: new Set(), rode: 0 };
+    return { ...a, i, got: new Set(), rode: 0, seen: [] };
   });
   const finish = (a: Active) => {
     addStars(a.q.coins);
     if (a.survival) markSurvived(body.id, L.gear?.id); else markQuest(a.q.id);
-    setDone({ q: a.q, survival: a.survival }); setBorrowed(false);
+    saveAct(body.id, null); setDone({ q: a.q, survival: a.survival }); setBorrowed(false);
     soundFx.playFanfare?.(); say('mission-done', { delay: 300 });
   };
   const actRef = useRef(act); actRef.current = act;
@@ -153,30 +209,72 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const freeRef = useRef(free); freeRef.current = free;
   const ridingRef = useRef(riding); ridingRef.current = riding;
   const lastLock = useRef(0);
-  const park = (spot: [number, number, number]) => { if (rides.some((r) => getSpace().vehicles.includes(r.id))) parkVehicle(body.id, spot); else setBorrowSpot(spot); };
+  const park = (spot: [number, number, number]) => { if (afloatRef.current) parkVehicle(BOAT, spot); else if (rides.some((r) => getSpace().vehicles.includes(r.id))) parkVehicle(body.id, spot); else setBorrowSpot(spot); };
   // leaving this world (or the page) while driving: your ride stays parked right where you were, for next time
   const parkRef = useRef(park); parkRef.current = park;
   useEffect(() => () => { if (ridingRef.current) parkRef.current(where.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const enter = (b: RoomId, title?: string, cityId?: string) => {
     if (!freeRef.current) { if (Date.now() - lastLock.current > 2500) { lastLock.current = Date.now(); toast('Finish the survival mission first!', '🔒'); } return; }
     if (ridingRef.current) { park(where.current); setRiding(false); } // hop off at the door, like parking at the curb
+    if (getPassport().stamps.includes(b)) setTimeout(() => did('stamp', b), 600); // (already have this stamp: going in is enough)
     setInside(b); setPlace({ title, city: cityId }); setPanel(null); setHot(null); soundFx.playWhoosh?.();
   };
   const leave = (drive = false) => { setInside(null); setHot(null); setPanel(null); setCard(null); if (drive) setRiding(true); soundFx.playWhoosh?.(); };
+  /** the nearest dry land you could step onto from a boat (a pier, a beach, an island) */
+  const ashore = (): [number, number, number] | null => {
+    const w = where.current, l = Math.hypot(...w) || 1, n: [number, number, number] = [w[0] / l, w[1] / l, w[2] / l];
+    for (const pt of PORTS) { const h = harborOf(pt); for (const q of [h.dock, h.end]) if (Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]) * TR < 7) return h.end; }
+    const ax: [number, number, number] = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = cross(ax, n), v = cross(n, u);
+    for (let r = 1; r <= 9; r += 0.5) for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2, c = (Math.cos(a) * r) / TR, s = (Math.sin(a) * r) / TR, q = unit3([n[0] + u[0] * c + v[0] * s, n[1] + u[1] * c + v[1] * s, n[2] + u[2] * c + v[2] * s]), V3 = { x: q[0], y: q[1], z: q[2] };
+      if (landSdf(V3) > 1.6 && terrainHeight(V3) > WATER_H + 0.03) return q;
+    }
+    return null;
+  };
   const hopOff = () => {
     // park in your carport if you're home, otherwise right where you are
     const w = where.current; let spot: [number, number, number] = w;
-    if (body.id === 'earth') { // (no hopping out of a plane in the sky, or a boat in the middle of the ocean)
-      if ((input.current.alt || 0) > 0.6) { toast('Land first! Stop flying forward and your plane glides down.', '🛩️'); return; }
-      const n = { x: w[0], y: w[1], z: w[2] }; if (landSdf(n) < -0.6 && deckAt(n) < -1) { toast('You can’t hop off in the middle of the ocean! Sail to a harbor or a beach first.', '🌊'); return; }
+    if (afloatRef.current) {
+      const to = ashore(); if (!to) { toast('You’re out at sea! Sail up to a beach, an island or a harbor, then hop off.', '🌊'); return; }
+      parkVehicle(BOAT, w); input.current.put = { n: to, to: [to[0] * 2 - w[0] / TR, to[1] * 2 - w[1] / TR, to[2] * 2 - w[2] / TR] };
+      setRiding(false); setAfloat(false); soundFx.playPop?.(0.9); return;
+    }
+    if (earth) { // (no hopping out of a plane in the sky, or over the middle of the ocean)
+      if ((input.current.alt || 0) > 0.6 && !(input.current.alt! < 3 && landSdf({ x: w[0], y: w[1], z: w[2] }) < 0)) { toast('Land first! Stop flying forward and your plane glides down.', '🛩️'); return; }
+      const n = { x: w[0], y: w[1], z: w[2] }; if (landSdf(n) < -0.6 && deckAt(n) < -1) { toast('You can’t hop off over the ocean! Fly to some land first.', '🌊'); return; }
     }
     for (const l of lots) if (l.own) { const h = lotPoint(l); if (Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]) < 7) { spot = lotCarport(l); toast(`Parked in your carport at ${l.name}!`, V.emoji); break; } }
     park(spot); setRiding(false); soundFx.playPop?.(0.9);
   };
+  /** leave whatever you're riding right here, without walking anywhere */
+  const letGo = () => { if (ridingRef.current) park(where.current); };
+  /** launch a boat at a harbor's dock (no boat: tie up and step onto the pier) */
+  const launch = (port: string, boat: string) => {
+    const pt = portById(port); if (!pt) return; const h = harborOf(pt); setPanel(null); soundFx.playWhoosh?.();
+    if (!boat) { parkVehicle(BOAT, [h.dock[0] * TR, h.dock[1] * TR, h.dock[2] * TR]); input.current.put = { n: h.end, to: h.quay }; setRiding(false); setAfloat(false); return; }
+    if (!afloatRef.current) letGo();
+    chooseRide(BOAT, boat); setAfloat(true); setRiding(true); input.current.put = { n: h.dock, to: h.sea };
+    toast(touch ? 'You’re the captain! Push the joystick up to go.' : 'You’re the captain! Hold the up arrow to go.', '🚤');
+  };
+  /** one of your cars, waiting right here (at a harbor or an airport) */
+  const callCar = (id: string) => {
+    const from = place.city || '', pt = portById(from), ap = airports().find((a) => a.id === from); setPanel(null);
+    if (afloatRef.current && pt) parkVehicle(BOAT, harborOf(pt).dock.map((x) => x * TR) as [number, number, number]);
+    const at = pt ? harborOf(pt).quay : ap?.gate, face = pt ? harborOf(pt).end : ap?.n; if (!at || !face) return;
+    chooseRide(body.id, id); setAfloat(false); setRiding(true); soundFx.playWhoosh?.();
+    input.current.put = { n: at, to: pt ? [at[0] * 2 - face[0], at[1] * 2 - face[1], at[2] * 2 - face[2]] : face };
+  };
+  const travel = (t: Trip, ride?: string) => {
+    if (!t.own) { if (afloatRef.current) launch(place.city || '', ''); else letGo(); setRiding(false); setAfloat(false); input.current.put = null; }
+    else if (ride) { if (t.kind === 'boat') { if (!afloatRef.current) letGo(); chooseRide(BOAT, ride); setAfloat(true); } else { letGo(); chooseRide(body.id, ride); setAfloat(false); } setRiding(true); }
+    input.current.trip = t; setPanel(null);
+  };
+  const [exhibit, setExhibit] = useState<{ room: LandmarkId; i: number } | null>(null);
   const useHot = () => {
     const h = hotRef.current; if (!h) return;
     soundFx.playPop?.(1.1);
     if (h.k === 'talk') { setPanel(h.panel); }
+    else if (h.k === 'exhibit') { const e = landmarkById(h.room)?.exhibits[h.i]; if (e) { seeExhibit(h.room, h.i); learnFact(e.fact); setExhibit({ room: h.room, i: h.i }); } }
     else if (h.k === 'rocket') { setCard(h.id); if (seeRocket(h.id)) toast('New rocket for your collection! +2 Science Coins', '🚀'); }
     else if (h.k === 'ride') { if (h.own) leave(true); else setPanel('garage'); }
     else if (h.k === 'hangar') onHangar();
@@ -188,7 +286,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
   const ev = useMemo<TownEvents>(() => ({
     onDoor: (b, title, cityId) => enter(b, title, cityId),
     onCity: (c) => {
-      setCity(c); const C = c ? cityById(c) : null; if (!C) return;
+      setCity(c); const C = c ? cityById(c) : null; if (!C) return; did('city', C.id);
       setBanner(C); soundFx.playFanfare?.();
       const fact = C.facts[Math.floor(Math.random() * C.facts.length)];
       setTimeout(() => toast(fact, '🔬'), 1500); learnFact(fact);
@@ -196,11 +294,12 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     },
     onPlace: (kind, id) => {
       if (kind === 'continent') { const c = continentById(id); setOnLand(id === 'home' || !c ? '' : `${c.emoji} ${c.name}`); } else { const o = OCEANS[id]; setOnLand(o ? `🌊 ${o.name}` : ''); }
+      if (kind === 'ocean' && afloatRef.current) did('oceans', id);
       const now = Date.now(), k = `${kind}:${id}`; if (id === 'home' || now - (markAt.current[k] || 0) < 90000) return; markAt.current[k] = now;
       if (kind === 'continent') { const c = continentById(id); if (c) { soundFx.playChime?.(1.2); toast(`${c.emoji} Welcome to ${c.name}! ${c.hello}`, '🗺️'); } return; }
       const o = OCEANS[id]; if (o) { learnFact(o.fact); toast(`You’re on the ${o.name}! ${o.fact}`, '🌊'); }
     },
-    onSea: () => toast('Too deep to walk! Take a ferry from a harbor ⚓, fly from an airport ✈️, or get a boat or biplane at the Vehicle Dealership.', '🌊'),
+    onSea: () => toast('Too deep to walk! Go to a harbor ⚓ and take out a boat (there’s a free one!), or fly from an airport ✈️.', '🌊'),
     onTrash: (i) => {
       const t = TRASH[i]; if (!t) return true;
       if (!stash(t.item.id)) { const now = Date.now(); if (now - (markAt.current.full || 0) > 8000) { markAt.current.full = now; toast('Your backpack is full! Empty it at a harbor’s ♻️ bin or the Recycling Center.', '🎒'); } return false; }
@@ -209,7 +308,13 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       else toast(`Scooped up a ${t.item.name}! Recycle it for coins.`, t.item.emoji);
       return true;
     },
-    onTrip: (t, arrived) => { soundFx.playWhoosh?.(); toast(arrived ? `Welcome to ${t.name}!` : t.kind === 'boat' ? `All aboard! Sailing to ${t.name}…` : `Takeoff! Flying to ${t.name}…`, t.kind === 'boat' ? '⛴️' : '✈️'); },
+    onGround: (id) => { setGround(id); if (id) soundFx.playChime?.(1.1); },
+    onLap: (id, part) => {
+      setLapPart(part >= 1 ? 0 : part); if (part < 1) return;
+      did('circle', id); soundFx.playFanfare?.();
+      if (markLap(id)) { addStars(15); toast('You sailed all the way around the Statue of Liberty! +15 Science Coins', '🗽'); } else toast('Another lap around Lady Liberty!', '🗽');
+    },
+    onTrip: (t, arrived, tookOver) => { setGoing(arrived ? null : t); soundFx.playWhoosh?.(); toast(tookOver ? 'You have the controls, captain!' : arrived ? `Welcome to ${t.name}!` : t.kind === 'boat' ? `All aboard! Sailing to ${t.name}…` : `Takeoff! Flying to ${t.name}…`, t.kind === 'boat' ? '⛴️' : '✈️'); },
     onNear: (b) => {
       setNear(b);
       const a = actRef.current; const s = a?.q.steps[a.i];
@@ -224,7 +329,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     onDome: () => { soundFx.playDrip?.(); toast(`${L.hazard.emoji} It’s not safe out there yet! Finish ${L.npc.name}’s mission to get your ${L.gear?.name || 'gear'}.`, '🛡️'); },
     onMark: (m) => {
       setAttr(m && (m.kind === 'arena' || m.kind === 'park') ? m.kind : null);
-      if (!m) return;
+      markNow.current = m?.name || ''; if (!m) return; did('mark', m.name);
       if (PROBE_KINDS.includes(m.kind) && logProbe(m.name)) { // a real probe or lander: recover it (capsules) or scan it (landers stay where they are)
         const site = PROBE_SITES.find((x) => x.name === m.name), n = getSpace().probes.length;
         addStars(15); soundFx.playFanfare?.(); learnFact(m.fact);
@@ -244,7 +349,8 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
 
   const openNear = () => {
     const n = nearRef.current; if (!n) return;
-    if (n === 'car') { setRiding(true); soundFx.playWhoosh?.(); return; }
+    if (n === 'car') { setAfloat(false); setRiding(true); soundFx.playWhoosh?.(); return; }
+    if (n === 'boat') { const at = getSpace().parked[BOAT], w = where.current; if (!at) return; setAfloat(true); setRiding(true); soundFx.playWhoosh?.(); const l = Math.hypot(...at); input.current.put = { n: [at[0] / l, at[1] / l, at[2] / l], to: [(at[0] * 2 - w[0]) / l, (at[1] * 2 - w[1]) / l, (at[2] * 2 - w[2]) / l] }; return; }
     if (n.startsWith('home:')) { navigate(`/my-lab/#${n.slice(5)}`); return; }
     if (n.startsWith('friend:')) { openFriendLab(Number(n.slice(7))); return; }
     if (n.startsWith('lot:')) { setPanel('realty'); soundFx.playPop?.(1.1); return; }
@@ -254,24 +360,25 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
     if (n.startsWith('airport:')) { setPlace({ city: n.slice(8) }); setPanel('airport'); soundFx.playPop?.(1.1); return; }
     if (n.startsWith('bin:')) { setPanel('recycle'); soundFx.playPop?.(1.1); return; }
     if (n.startsWith('city:')) {
-      const [, cid, li] = n.split(':'), C = cityById(cid), l = C?.lots[Number(li)]; if (!C || !l) return;
+      const [, cid, li] = n.split(':'), C = placeById(cid), l = C?.lots[Number(li)]; if (!C || !l) return;
+      if (l.room) { enter(l.room as RoomId, `${l.emoji} ${l.name}`, C.id); return; }
       if (l.k === 'gas' || l.k === 'diner' || l.k === 'cinema') { enter(l.k, `${l.emoji} ${l.name}`, C.id); return; }
       if (l.k === 'shop') { setPlace({ title: `${l.emoji} ${l.name}`, city: C.id }); setPanel('souvenir'); soundFx.playPop?.(1.1); return; }
-      const f = LANDMARK_FACTS[l.look || ''] || C.facts[0]; learnFact(f); soundFx.playChime?.(1.3); toast(`${l.name}! ${f}`, l.emoji); return;
+      const f = LANDMARK_FACTS[l.look || ''] || cityById(cid)?.facts[0] || ''; if (f) learnFact(f); soundFx.playChime?.(1.3); toast(`${l.name}! ${f}`, l.emoji); return;
     }
     enter(n as RoomId);
   };
-  const nearName = !near ? '' : near === 'car' ? `${V.emoji} Hop in your ${V.name}`
+  const nearName = !near ? '' : near === 'car' ? `${myRide.emoji} Hop in your ${myRide.name}` : near === 'boat' ? `${myBoat?.emoji} Hop in your ${myBoat?.name}`
     : near.startsWith('home:') ? `🏡 ${homes.find((h) => `home:${h.id}` === near)?.name} · Go in`
     : near.startsWith('friend:') ? `🤝 Visit ${friends.find((f) => `friend:${f.id}` === near)?.nick}’s house`
     : near.startsWith('lot:') ? `🪧 ${lots.find((l) => `lot:${l.id}` === near)?.name} is for sale · Look`
     : near === 'tele' ? '🌀 Teleport Center · Beam anywhere'
-    : near.startsWith('harbor:') ? `⚓ ${portById(near.slice(7))?.name} Harbor · Ferries + boat trips`
+    : near.startsWith('harbor:') ? `⚓ ${portById(near.slice(7))?.name} Harbor · Boats`
     : near.startsWith('airport:') ? `✈️ ${airports().find((a) => a.id === near.slice(8))?.name} · Flights`
     : near.startsWith('bin:') ? '♻️ Recycling bin · Recycle your trash'
-    : near.startsWith('city:') ? (() => { const [, cid, li] = near.split(':'), l = cityById(cid)?.lots[Number(li)]; return !l ? '' : `${l.emoji} ${l.name} · ${l.k === 'landmark' ? 'Read about it' : l.k === 'shop' ? 'Shop' : 'Go in'}`; })()
+    : near.startsWith('city:') ? (() => { const [, cid, li] = near.split(':'), l = placeById(cid)?.lots[Number(li)]; return !l ? '' : `${l.emoji} ${l.name} · ${l.k === 'landmark' && !l.room ? 'Read about it' : l.k === 'shop' ? 'Shop' : 'Go in'}`; })()
     : near === 'npc' ? `💬 Talk to ${L.npc.name}` : (() => { const b = BUILDINGS.find((x) => x.id === near)!; return `${b.emoji} ${b.name} · Go in`; })();
-  const hotName = !hot ? '' : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${V.emoji} Hop in and drive it out!` : `${V.emoji} ${rides.length} rides for sale · Look`)
+  const hotName = !hot ? '' : hot.k === 'exhibit' ? `${hot.name} · Look closer` : hot.k === 'talk' ? `💬 Talk to ${hot.who}` : hot.k === 'rocket' ? `🚀 ${hot.name} · Read about it` : hot.k === 'ride' ? (hot.own ? `${V.emoji} Hop in and drive it out!` : `${V.emoji} ${rides.length} rides for sale · Look`)
     : hot.k === 'hangar' ? '🚀 Parts, paint + new rockets' : hot.k === 'broken' ? '🔧 What happened?' : `⭐ ${hot.name}`;
   const cardRocket = card ? realRocketById(card) : null;
   const npcBusy = !free || L.quests.some((q) => !sp.quests.includes(q.id));
@@ -282,9 +389,9 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {inAttr === 'park' && <Suspense fallback={null}><ParkView onExit={() => setInAttr(null)} /></Suspense>}
       {!inAttr && <Suspense fallback={<div className="absolute inset-0 grid place-items-center bg-night text-white font-display text-2xl">🛬 Landing…</div>}>
         <TownScene body={body} look={p.look || DEFAULT_LOOK} spec={spec} mods={mods} pet={sp.pet} petWear={sp.pet ? sp.wear[sp.pet] : null}
-          riding={riding && ownsVehicle ? V : null} myRide={V} trashGot={ocean.got} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
-          npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
-          lots={lots} friends={friends} parked={parked} where={where} inside={inside} insideTitle={place.title} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
+          riding={riding && ownsVehicle ? V : null} myRide={myRide} boat={boatHere} goal={going ? null : goal} trashGot={ocean.got} free={free} spots={spots} got={act?.got || new Set()} homes={homes}
+          npcLook={L.npc.look} npcBusy={npcBusy} input={input} ev={ev} active={!panel && !quiz && !done && !card && !exhibit} online={online} bots={FILM?.bots || 0} filmCam={FILM ? FILM.tcam : null}
+          lots={lots} friends={friends} parked={riding && !afloat ? null : parked} where={where} inside={inside} insideTitle={place.title} insideCity={place.city} iev={iev} ownsVehicle={ownsVehicle} rockets={rockets} seen={sp.seenRockets} brands={brands} />
       </Suspense>}
       {!inAttr && attr && !inside && !panel && (
         <div className="hud absolute left-1/2 -translate-x-1/2 bottom-56 sm:bottom-44 z-30">
@@ -309,8 +416,12 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
           <div className="card-solid text-grape px-3 py-2 text-sm">
             <div className="text-[11px] font-semibold text-candy">{act.survival ? '🛡️ Survival mission' : '📋 Mission'} · {act.q.title}</div>
             <div className="font-semibold leading-snug">{stepText(step)}</div>
+            {(step.k === 'catch' || step.k === 'sell') && <div className="mt-1 text-xs">🐟 {Math.min(step.n, act.rode)}/{step.n} crates</div>}
+            {step.k === 'oceans' && <div className="mt-1 text-xs">🌊 {(act.seen || []).length}/{step.n}: {(act.seen || []).map((o) => OCEANS[o]?.name).join(', ')}</div>}
+            {step.k === 'circle' && lapPart > 0 && <div className="mt-1 h-3 rounded-full bg-grape/10 overflow-hidden"><div className="h-full bg-mint" style={{ width: `${lapPart * 100}%` }} /></div>}
+            {far && !inside && <div className="mt-1 text-xs font-semibold text-grape/80">{far}</div>}
             {step.k === 'collect' && <div className="mt-1 text-xs">{step.emoji.repeat(act.got.size)}<span className="opacity-30">{step.emoji.repeat(step.n - act.got.size)}</span> {act.got.size}/{step.n}</div>}
-            {step.k === 'ride' && !ownsVehicle && <button className="btn btn-sun btn-sm mt-1" onClick={() => { setBorrowed(true); setRiding(true); }}>{L.vehicle.emoji} Borrow the {L.vehicle.name}</button>}
+            {step.k === 'ride' && !ownsVehicle && <button className="btn btn-sun btn-sm mt-1" onClick={() => { setBorrowed(true); setAfloat(false); setRiding(true); }}>{L.vehicle.emoji} Borrow the {L.vehicle.name}</button>}
             {step.k === 'ride' && ownsVehicle && !riding && <button className="btn btn-sun btn-sm mt-1" onClick={() => setRiding(true)}>{V.emoji} Hop on</button>}
             {step.k === 'quiz' && !quiz && <button className="btn btn-sun btn-sm mt-1" onClick={() => setQuiz({ wrong: [], right: false })}>❓ Answer</button>}
           </div>
@@ -320,6 +431,7 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
 
       <div className="hud absolute right-3 sm:right-5 top-20 sm:top-24 z-20 flex flex-col lg:flex-row gap-2 items-end">
         {inside ? <button className="btn btn-sun btn-sm" onClick={() => leave()}>🚪 Leave</button> : <button className="btn btn-sun btn-sm" onClick={onTakeOff}>🚀 Take off</button>}
+        {earth && !inside && <button className="btn btn-sky btn-sm" onClick={() => setPanel('map')}>🗺️ Map</button>}
         <button className="btn btn-white btn-sm" onClick={openMissionLog}>📡 Missions</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('bag')}>🎒 {bagCount(sp)}/{bagSize(sp)}</button>
         <button className="btn btn-white btn-sm" onClick={() => setPanel('pets')}>🐾 Pets</button>
@@ -340,9 +452,14 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
         </div>
       )}
 
+      {earth && !inside && ground && riding && afloat && !going && !panel && !near && <FishingHud ground={ground} canFish={V.model === 'fishboat'} onCatch={() => did('catch', ground)} />}
+      {earth && !inside && lapPart > 0 && lapPart < 1 && !panel && !near && step?.k !== 'circle' && <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20 card-solid text-grape px-4 py-2 text-center w-[min(80vw,280px)]"><div className="font-display text-sm">🗽 Sail all the way around!</div><div className="mt-1 h-3 rounded-full bg-grape/10 overflow-hidden"><div className="h-full bg-mint transition-all" style={{ width: `${lapPart * 100}%` }} /></div></div>}
+      {earth && !inside && going?.own && !panel && <div className="hud absolute left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 z-20"><button className="btn btn-sun btn-lg whitespace-nowrap" onClick={() => { input.current.stopTrip = true; }}>🕹️ I’ll drive!</button></div>}
+
       {touch && <Joystick input={input} className="hud left-4 bottom-5" />}
       <div className="hud absolute right-3 sm:right-6 bottom-5 z-20 flex gap-2 items-end">
-        {!inside && ownsVehicle && (riding || near === 'car') && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => (riding ? hopOff() : setRiding(true))}><span className="block text-2xl">{V.emoji}</span>{riding ? 'Hop off' : 'Hop in'}</button>}
+        {earth && !inside && !going && riding && (afloat || V.model === 'plane') && <button className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] bg-white text-grape" onClick={() => setPanel('autopilot')}><span className="block text-2xl">🧭</span>Autopilot</button>}
+        {!inside && !going && ownsVehicle && (riding || near === 'car') && <button className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full font-display text-[11px] leading-tight shadow-[0_5px_0_rgba(0,0,0,0.25)] ${riding ? 'bg-sun text-grape' : 'bg-white text-grape'}`} onClick={() => (riding ? hopOff() : setRiding(true))}><span className="block text-2xl">{V.emoji}</span>{riding ? 'Hop off' : 'Hop in'}</button>}
         {!inside && <HoldButton label="Jump" emoji="⤴️" color="bg-sky" onHold={(on) => { if (on) input.current.jump = true; }} />}
       </div>
       {!touch && <div className="hud absolute left-4 bottom-4 z-10 text-xs text-white/70 pointer-events-none">{inside ? '⬆️⬇️⬅️➡️ / WASD walk · E talk · walk out the door to leave' : '⬆️⬇️⬅️➡️ / WASD walk · Space jump · walk into a door to go in'}</div>}
@@ -350,9 +467,18 @@ export const TownView: React.FC<UniverseProps & { body: Body; onTakeOff: () => v
       {/* ---------- windows ---------- */}
       {panel === 'npc' && <GuidePanel body={body} free={free} act={act} onStart={start} onClose={() => setPanel(null)} onChallenge={onChallenge} onMission={onMission} />}
       {panel === 'recycle' && <RecyclePanel onClose={() => setPanel(null)} />}
-      {(panel === 'harbor' || panel === 'airport') && place.city && <TripPanel kind={panel === 'harbor' ? 'boat' : 'plane'} from={place.city} own={!!riding && ownsVehicle && (panel === 'harbor' ? V.model === 'boat' || V.model === 'sailboat' : V.model === 'plane')}
-        onRecycle={() => setPanel('recycle')} onClose={() => setPanel(null)}
-        onGo={(t) => { if (riding && !t.own) hopOff(); input.current.trip = t; setPanel(null); }} />}
+      {panel === 'harbor' && place.city && <HarborPanel from={place.city} myBoat={myBoat} afloat={riding && afloat} onDrive={(b) => launch(place.city!, b)} onTrip={travel} onCar={callCar} onSold={(n) => did('sell', '', n)} onRecycle={() => setPanel('recycle')} onClose={() => setPanel(null)} />}
+      {panel === 'airport' && place.city && <AirportPanel from={place.city} onTrip={travel} onCar={callCar} onClose={() => setPanel(null)}
+        onFly={(id) => { const a = airports().find((x) => x.id === place.city); if (!a) return; letGo(); chooseRide(body.id, id); setAfloat(false); setRiding(true); setPanel(null); input.current.put = { n: a.at(-a.half * 0.6, 0), to: a.at(a.half, 0) }; soundFx.playWhoosh?.(); toast(touch ? 'You’re the pilot! Push the joystick up to take off.' : 'You’re the pilot! Hold the up arrow to take off.', '🛩️'); }} />}
+      {panel === 'autopilot' && riding && <AutopilotPanel kind={afloat ? 'boat' : 'plane'} ride={V} onTrip={(t) => travel(t)} onClose={() => setPanel(null)} />}
+      {panel === 'map' && <ExplorerPanel where={where} goal={goal} act={act?.q.id || null} onStart={(q) => start(q, false)} onDrop={drop} onClose={() => setPanel(null)} />}
+      {panel && landmarkById(panel) && <LandmarkPanel id={panel as LandmarkId} busy={!!act} missions={L.quests.filter((q) => act?.q.id !== q.id && !sp.quests.includes(q.id) && q.steps.some((s) => s.k === 'stamp' && s.room === panel))} onStart={(q) => start(q, false)} onStamp={(id) => did('stamp', id)} onClose={() => setPanel(null)} />}
+      {exhibit && (() => { const l = landmarkById(exhibit.room)!, e = l.exhibits[exhibit.i], left = l.exhibits.length - (getPassport().seen[exhibit.room] || []).length; return (
+        <Modal title={`${e.emoji} ${e.name}`} kicker={l.name} onClose={() => setExhibit(null)}>
+          <p className="text-lg">{e.fact}</p>
+          <p className="mt-3 text-sm text-grape/70">{getPassport().stamps.includes(exhibit.room) ? '🛂 You already have this landmark’s stamp.' : left > 0 ? `${left} more to look at, then talk to ${l.guide.name} for your passport stamp.` : `You’ve seen everything! Talk to ${l.guide.name} to earn your passport stamp.`}</p>
+          <button className="btn btn-sun mt-4 w-full" onClick={() => setExhibit(null)}>Cool!</button>
+        </Modal>); })()}
       {panel === 'mechanic' && <MechanicPanel onClose={() => setPanel(null)} onHangar={onHangar} />}
       {panel === 'shop' && <ShopPanel body={body} onClose={() => setPanel(null)} />}
       {panel === 'realty' && <RealtyPanel body={body} onClose={() => setPanel(null)} />}
@@ -473,31 +599,6 @@ const Price: React.FC<{ n: number }> = ({ n }) => <span className="whitespace-no
 const buyMsg = () => toast('Not enough Science Coins yet. Do missions, recycle junk and open your daily gift!', '🪙');
 
 const TRASH = oceanTrash();
-export const FERRY_COST = 3, FLIGHT_COST = 5;
-/** a harbor's ferries (or an airport's flights): pick where to go. Free on your own boat or biplane (on autopilot) */
-const TripPanel: React.FC<{ kind: 'boat' | 'plane'; from: string; own: boolean; onGo: (t: Trip) => void; onRecycle: () => void; onClose: () => void }> = ({ kind, from, own, onGo, onRecycle, onClose }) => {
-  const p = useProgress(); const cost = own ? 0 : kind === 'boat' ? FERRY_COST : FLIGHT_COST;
-  const here = kind === 'boat' ? portById(from) : airports().find((a) => a.id === from);
-  const list = kind === 'boat'
-    ? PORTS.filter((x) => x.id !== from).map((x) => ({ id: x.id, emoji: x.emoji, name: x.name, where: continentById(x.continent)?.name || '' }))
-    : airports().filter((a) => a.id !== from).map((a) => { const c = portById(a.port); return { id: a.id, emoji: c?.emoji || '✈️', name: a.name, where: c ? `near ${c.name}` : '' }; });
-  const go = (x: (typeof list)[number]) => {
-    if (cost && !spend(cost)) { toast(`A ticket costs ${cost} Science Coins. Do missions to earn more!`, '🪙'); return; }
-    soundFx.playWhoosh?.(); onGo({ kind, to: x.id, name: x.name, own });
-  };
-  const hereName = !here ? '' : 'port' in here ? here.name : `${here.name} Harbor`;
-  return (
-    <Modal title={kind === 'boat' ? `⚓ ${hereName}` : `✈️ ${hereName}`} kicker={own ? (kind === 'boat' ? 'Your own boat: pick a harbor and it sails there by itself (or steer it yourself!)' : 'Your own biplane: pick an airport and it flies there by itself (or fly it yourself!)') : kind === 'boat' ? `Ferry tickets: ${FERRY_COST} Science Coins` : `Plane tickets: ${FLIGHT_COST} Science Coins`} onClose={onClose}>
-      <p className="text-sm text-grape/80 mb-3">{kind === 'boat' ? 'Oceans cover about 71% of Earth, so ships carry most of the world’s goods. Where to?' : 'Planes fly about 10 km high, above most of the clouds and weather. Where to?'} 🪙 You have {wallet(p)}.</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[48vh] overflow-y-auto pr-1">
-        {list.map((x) => <button key={x.id} className="card-solid text-left px-3 py-2 hover:scale-[1.02] transition" onClick={() => go(x)}>
-          <div className="font-display text-base">{x.emoji} {x.name}</div><div className="text-xs text-grape/70">{x.where}{cost ? ` · 🪙 ${cost}` : ' · free'}</div>
-        </button>)}
-      </div>
-      {kind === 'boat' && <button className="btn btn-sun btn-sm mt-3" onClick={onRecycle}>♻️ Recycle my trash here</button>}
-    </Modal>
-  );
-};
 const RecyclePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const sp = useSpace(); const n = bagCount(sp);
   const [tab, setTab] = useState<'bag' | 'log' | 'ocean' | 'facts'>('bag'); const ocean = useOcean();
@@ -672,7 +773,7 @@ const RealtyPanel: React.FC<{ body: Body; onClose: () => void }> = ({ body, onCl
 };
 
 const GaragePanel: React.FC<{ body: Body; inside?: boolean; onClose: () => void; onRide: () => void }> = ({ body, inside, onClose, onRide }) => {
-  const sp = useSpace(); const rides = ridesFor(body.id), season = seasonAt(nowMs());
+  const sp = useSpace(); const rides = ridesFor(body.id).filter((r) => body.id !== 'earth' || !isBoat(r)), season = seasonAt(nowMs());
   const mine = rides.filter((r) => sp.vehicles.includes(r.id));
   const current = mine.find((r) => r.id === sp.ride[body.id]) || mine[0];
   const SEASON_WORD = { winter: '❄️ winter', spring: '🌸 spring', summer: '☀️ summer', fall: '🍂 fall' } as const;
@@ -693,7 +794,7 @@ const GaragePanel: React.FC<{ body: Body; inside?: boolean; onClose: () => void;
           );
         })}
       </div>
-      <p className="mt-3 text-xs text-grape/70">Every world needs its own rides. A Mars rover wouldn’t work in Jupiter’s clouds! Seasonal rides are for sale only in their season, and yours to keep.</p>
+      <p className="mt-3 text-xs text-grape/70">Every world needs its own rides. A Mars rover wouldn’t work in Jupiter’s clouds! Seasonal rides are for sale only in their season, and yours to keep.{body.id === 'earth' && ' Looking for a boat? They’re sold at the harbors ⚓.'}</p>
       <p className="mt-1 text-xs text-grape/70">You have {sp.vehicles.length} vehicle{sp.vehicles.length === 1 ? '' : 's'} across the galaxy. Your ride stays parked where you leave it, even when you fly away. Hop off near your home and it parks in your carport.</p>
     </Modal>
   );

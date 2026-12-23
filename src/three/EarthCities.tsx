@@ -1,76 +1,27 @@
-// Earth's four cities and the roads between them: the Beltway around Violet Town, a highway to each city,
-// and the Ring Road that joins Los Angeles, New York City, London and Tokyo on the far side of the planet.
-// Skyscrapers, landmarks (Big Ben's clock keeps real time, the London Eye turns), shops you can walk into,
-// science billboards, street lights, and little cars driving around (they stop for you).
-import React, { createContext, useContext, useMemo, useRef } from 'react';
+// Earth's cities and the roads between them: skyscrapers, landmarks (Big Ben's clock keeps real time, the London Eye
+// turns), shops you can walk into, harbors with boats, an airport for every city, the highway from New York to Los
+// Angeles, and little cars driving around (they stop for you). The map itself is in data/earth.ts.
+import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import { Label } from './Label';
-import { candy, glow } from './Toys';
 import { VehicleModel } from './Vehicles';
 import { terrainHeight, markDir } from './Terrain';
 import {
-  CITIES, CITY_POLAR, BELT_POLAR, HIGHWAYS, RING_ARCS, ROAD_HALF, TR_EARTH as TR, BILLBOARD_SPOTS, billboardFor, cityDir, cityFrame, dirAt,
-  WATER_H, PIER_H, BRIDGE_H, PORTS, harborOf, airports, landSdf, type City, type CityLot, type Port, type Harbor, type Airport,
+  CITIES, PLACES, ROAD_HALF, TR_EARTH as TR, BILLBOARD_SPOTS, billboardFor, cityDir, cityStreets, dirAt, roads,
+  WATER_H, PIER_H, PIER_L, PIER_W, PORTS, harborOf, airports, type City, type CityLot, type Harbor, type Airport,
 } from '../data/earth';
 import { SURF, type Mark } from '../data/surfaces';
 import { oceanTrash } from '../data/ocean';
+import { GROUNDS, groundDir } from '../data/fishing';
 import { movieOf } from '../data/movies';
 import type { Vehicle } from '../data/universe';
 import type { Season } from '../data/holidays';
-
-type V3 = [number, number, number];
-const UP = new THREE.Vector3(0, 1, 0);
-const FACE: Record<CityLot['face'], number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
-
-/** stand something on the ground at a direction from the planet's center: +Y up, +Z facing south, +X east */
-// Only draw things on your side of the planet: the far side is hidden behind Earth anyway, and every
-// mesh costs a draw call each frame (iPads feel that). Checked a few times a second, not every frame.
-const MeCtx = createContext<React.MutableRefObject<V3> | null>(null);
-const Near: React.FC<{ n: V3 | { x: number; y: number; z: number }; deg: number; children: React.ReactNode }> = ({ n, deg, children }) => {
-  const me = useContext(MeCtx), g = useRef<THREE.Group>(null), tick = useRef(Math.floor(Math.random() * 8));
-  const t = useMemo(() => ({ d: (Array.isArray(n) ? new THREE.Vector3(...n) : new THREE.Vector3(n.x, n.y, n.z)).normalize(), you: new THREE.Vector3(), c: Math.cos((deg * Math.PI) / 180) }), [n, deg]);
-  useFrame(() => { if (!g.current || !me || tick.current++ % 8) return; t.you.set(...me.current).normalize(); g.current.visible = t.you.dot(t.d) > t.c; });
-  return <group ref={g}>{children}</group>;
-};
-const At: React.FC<{ n: V3; east: V3; rot?: number; lift?: number; children: React.ReactNode }> = ({ n, east, rot = 0, lift = 0, children }) => {
-  const t = useMemo(() => {
-    const up = new THREE.Vector3(...n).normalize();
-    const e = new THREE.Vector3(...east); e.addScaledVector(up, -e.dot(up)).normalize();
-    const z = new THREE.Vector3().crossVectors(e, up).normalize();
-    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(e, up, z)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, rot));
-    return { pos: up.clone().multiplyScalar(TR + Math.max(WATER_H, terrainHeight(up)) + lift), q }; // (out at sea: on the water)
-  }, [n, east, rot, lift]);
-  return <group position={t.pos} quaternion={t.q}>{children}</group>;
-};
-const InCity: React.FC<{ c: City | Port; x: number; z: number; rot?: number; lift?: number; children: React.ReactNode }> = ({ c, x, z, rot, lift, children }) => {
-  const n = useMemo(() => cityDir(c, x, z), [c, x, z]); const { e } = useMemo(() => cityFrame(c), [c]);
-  return <At n={n} east={e} rot={rot} lift={lift}>{children}</At>;
-};
-
-// ---------------------------------------------------------------- materials
-const mats = new Map<string, THREE.Material>();
-const M = (c: string) => { let m = mats.get(c); if (!m) mats.set(c, (m = candy(c))); return m; };
-const G = (c: string, i = 1.8) => { const k = `g${c}${i}`; let m = mats.get(k); if (!m) mats.set(k, (m = glow(c, i))); return m; };
-const windowTex = new Map<string, THREE.Texture>();
-/** a wall full of windows (some lit), cached per color */
-function windows(base: string, glass: string, lit: number) {
-  const k = base + glass + lit; let t = windowTex.get(k); if (t) return t;
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d')!;
-  x.fillStyle = base; x.fillRect(0, 0, 64, 64);
-  let s = 7;
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { s = (s * 9301 + 49297) % 233280; x.fillStyle = s / 233280 < lit ? '#fff3b0' : glass; x.fillRect(4 + i * 15, 5 + j * 15, 10, 10); }
-  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; windowTex.set(k, t); return t;
-}
-const towerMats = new Map<string, THREE.Material>();
-function towerMat(l: CityLot) {
-  const k = `${l.c}|${l.look}|${l.w}|${l.h}`; let m = towerMats.get(k); if (m) return m;
-  const tex = windows(l.c, l.look === 'brick' ? '#3a4a6a' : '#5aa8e8', l.look === 'brick' ? 0.35 : 0.2).clone();
-  tex.repeat.set(Math.max(1, Math.round(l.w / 1.1)), Math.max(1, Math.round(l.h / 1.1))); tex.needsUpdate = true;
-  m = new THREE.MeshStandardMaterial({ map: tex, roughness: l.look === 'glass' || l.look === 'spire' ? 0.25 : 0.8, metalness: l.look === 'glass' || l.look === 'spire' ? 0.25 : 0 });
-  towerMats.set(k, m); return m;
-}
+import { At, AtSpot, Bake, Ball, Box, Cyl, Disc, FACE, G, InCity, Live, M, MeCtx, Near, towerMat, type V3 } from './earthKit';
+import { WALK_IN } from './EarthLandmarks';
+import { OUTDOOR } from './EarthSites';
+import { Clouds, Forests, HighwayScenery } from './EarthWild';
 
 // ---------------------------------------------------------------- roads
 function ribbon(pts: THREE.Vector3[], half: number, lift: number, closed: boolean, dash = false) {
@@ -90,52 +41,23 @@ function ribbon(pts: THREE.Vector3[], half: number, lift: number, closed: boolea
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-/** a thin upright wall along a line of points (heights above the planet's surface), seen from both sides: bridge railings */
-function wall(pts: THREE.Vector3[], lo: number, hi: number) {
-  const pos: number[] = [], idx: number[] = [];
-  for (let side = 0; side < 2; side++) { // each face gets its own corners, so the light shades both faces properly
-    const o = side * pts.length * 2;
-    pts.forEach((p) => { const a = p.clone().multiplyScalar(TR + lo), b = p.clone().multiplyScalar(TR + hi); pos.push(a.x, a.y, a.z, b.x, b.y, b.z); });
-    for (let i = 0; i < pts.length - 1; i++) { const k = o + i * 2; if (side) idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); else idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
-const circle = (polar: number) => Array.from({ length: 240 }, (_, i) => new THREE.Vector3(...dirAt(polar, i * 1.5)));
-const arc = (polar: number, from: number, to: number) => { const span = (((to - from) % 360) + 360) % 360; return Array.from({ length: Math.round(span / 1.5) + 1 }, (_, i) => new THREE.Vector3(...dirAt(polar, from + i * 1.5))); };
-/** a straight street in a city's (or port's) own map, from one spot to another */
-const street = (c: City | Port, x0: number, z0: number, x1: number, z1: number) => { const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5)); return Array.from({ length: n + 1 }, (_, i) => new THREE.Vector3(...cityDir(c, x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n))); };
-const meridian = (az: number, from: number, to: number) => Array.from({ length: Math.round(Math.abs(to - from)) + 1 }, (_, i) => new THREE.Vector3(...dirAt(from + Math.sign(to - from) * i, az)));
-
 const Roads: React.FC = () => {
-  const g = useMemo(() => {
-    const roads: { pts: THREE.Vector3[]; closed: boolean; lift: number }[] = [
-      { pts: circle(BELT_POLAR), closed: true, lift: 0.05 },
-      ...RING_ARCS.map(([a, b]) => ({ pts: arc(CITY_POLAR, a, b), closed: false, lift: 0.07 })),
-      ...HIGHWAYS.map((az) => ({ pts: meridian(az, BELT_POLAR, CITY_POLAR), closed: false, lift: 0.06 })),
-      // the road down to each harbor, and the smaller cities' own crossing streets
-      ...PORTS.map((c) => { const h = harborOf(c); return { pts: street(c, 0, 0, h.out[0] * (h.coast - 0.6), h.out[1] * (h.coast - 0.6)), closed: false, lift: 0.065 }; }),
-      ...CITIES.filter((c) => c.streets).flatMap((c) => [{ pts: street(c, -c.r - 0.4, 0, c.r + 0.4, 0), closed: false, lift: 0.068 }, { pts: street(c, 0, -c.r - 0.4, 0, c.r + 0.4), closed: false, lift: 0.069 }]),
-    ];
-    return {
-      road: roads.map((r) => ribbon(r.pts, ROAD_HALF, r.lift, r.closed)),
-      lines: roads.map((r) => ribbon(r.pts, 0.07, r.lift + 0.012, r.closed, true)),
-      edges: roads.flatMap((r) => [-1, 1].map((s) => { const off = r.pts.map((p, i, a) => { const t = a[Math.min(a.length - 1, i + 1)].clone().sub(a[Math.max(0, i - 1)]); const sd = new THREE.Vector3().crossVectors(t, p).normalize(); return p.clone().addScaledVector(sd, (s * (ROAD_HALF - 0.12)) / TR).normalize(); }); return ribbon(off, 0.05, r.lift + 0.01, r.closed); })),
-    };
-  }, []);
+  const list = useMemo(() => roads().map((r, i) => {
+    const pts = r.pts.map((p) => new THREE.Vector3(...p)), lift = 0.05 + (i % 9) * 0.003 + (r.kind === 'street' ? 0.012 : 0); // (each a hair higher, so crossings don't flicker)
+    const edge = (s: number) => pts.map((p, k, a) => { const d = a[Math.min(a.length - 1, k + 1)].clone().sub(a[Math.max(0, k - 1)]); return p.clone().addScaledVector(new THREE.Vector3().crossVectors(d, p).normalize(), (s * (ROAD_HALF - 0.12)) / TR).normalize(); });
+    // long roads in pieces, so the part over the horizon isn't drawn
+    const size = r.closed ? pts.length : 90, parts: { mid: V3; road: THREE.BufferGeometry; line: THREE.BufferGeometry; e1: THREE.BufferGeometry; e2: THREE.BufferGeometry }[] = [], L = edge(-1), R = edge(1);
+    for (let k = 0; k < pts.length - 1; k += size) { const cutAt = (q: THREE.Vector3[]) => q.slice(Math.max(0, k - 1), Math.min(q.length, k + size + 2)), p = cutAt(pts); parts.push({ mid: p[Math.floor(p.length / 2)].toArray() as V3, road: ribbon(p, ROAD_HALF, lift, r.closed), line: ribbon(p, 0.07, lift + 0.012, r.closed, true), e1: ribbon(cutAt(L), 0.05, lift + 0.01, r.closed), e2: ribbon(cutAt(R), 0.05, lift + 0.01, r.closed) }); }
+    return { id: r.id, far: r.closed ? 130 : 100, parts };
+  }), []);
   const asphalt = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4a4a5a', roughness: 0.9 }), []);
-  return (
-    <>
-      {g.road.map((x, i) => <mesh key={i} geometry={x} material={asphalt} />)}
-      {g.lines.map((x, i) => <mesh key={'l' + i} geometry={x} material={M('#ffd23f')} />)}
-      {g.edges.map((x, i) => <mesh key={'e' + i} geometry={x} material={M('#ffffff')} />)}
-    </>
-  );
+  return <>{list.flatMap((r) => r.parts.map((p, i) => <Near key={r.id + i} n={p.mid} d={r.far}><mesh geometry={p.road} material={asphalt} /><Bake><mesh geometry={p.line} material={M('#ffd23f')} /><mesh geometry={p.e1} material={M('#ffffff')} /><mesh geometry={p.e2} material={M('#ffffff')} /></Bake></Near>))}</>;
 };
 
 /** the city's paved ground (a round plaza that follows the planet's curve) */
 const Plaza: React.FC<{ c: City }> = ({ c }) => {
   const geo = useMemo(() => {
-    const rings = 10, segs = 56, R = c.r + 0.6, pos: number[] = [], idx: number[] = [];
+    const rings = Math.ceil(c.r), segs = 72, R = c.r + 0.6, pos: number[] = [], idx: number[] = [];
     for (let i = 0; i <= rings; i++) for (let j = 0; j < segs; j++) {
       const r = (R * i) / rings, a = (j / segs) * Math.PI * 2, d = cityDir(c, Math.cos(a) * r, Math.sin(a) * r), k = TR + 0.035;
       pos.push(d[0] * k, d[1] * k, d[2] * k);
@@ -148,7 +70,8 @@ const Plaza: React.FC<{ c: City }> = ({ c }) => {
 
 // ---------------------------------------------------------------- buildings
 const Tower: React.FC<{ l: CityLot }> = ({ l }) => {
-  const m = towerMat(l), body = l.look === 'spire' ? l.h * 0.72 : l.h;
+  const body = l.look === 'spire' ? l.h * 0.72 : l.h;
+  const m = towerMat({ ...l, h: body });
   return (
     <group>
       <mesh material={m} position={[0, body / 2, 0]}><boxGeometry args={[l.w, body, l.d]} /></mesh>
@@ -231,9 +154,9 @@ const Diner: React.FC<{ l: CityLot }> = ({ l }) => {
       {/* a big spinning sign on the roof */}
       <group position={[0, l.h + 1.25, -l.d * 0.15]}>
         <mesh material={M('#ffffff')} position={[0, -0.45, 0]}><cylinderGeometry args={[0.06, 0.06, 0.9, 6]} /></mesh>
-        <group ref={sign}><mesh material={M(l.c2 || '#ff5fa2')} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.55, 0.55, 0.12, 24]} /></mesh>
+        <Live><group ref={sign}><mesh material={M(l.c2 || '#ff5fa2')} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.55, 0.55, 0.12, 24]} /></mesh>
           <Label position={[0, 0, 0.07]} fontSize={0.45}>{l.emoji || '🍔'}</Label>
-          <group rotation={[0, Math.PI, 0]}><Label position={[0, 0, 0.07]} fontSize={0.45}>{l.emoji || '🍔'}</Label></group></group>
+          <group rotation={[0, Math.PI, 0]}><Label position={[0, 0, 0.07]} fontSize={0.45}>{l.emoji || '🍔'}</Label></group></group></Live>
       </group>
       {/* tables out front */}
       {[-1, 1].map((s) => <group key={s} position={[s * (l.w / 2 - 0.1), 0, l.d / 2 + 1.0]}>
@@ -257,25 +180,6 @@ const Observatory: React.FC<{ l: CityLot }> = ({ l }) => (
     <Billboard position={[0, l.h + 1.0, 0]}><Label fontSize={0.34} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${l.emoji} ${l.name}`}</Label></Billboard>
   </group>
 );
-const Liberty: React.FC<{ l: CityLot }> = ({ l }) => {
-  const flame = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => { if (flame.current) flame.current.scale.set(1, 1 + Math.sin(clock.elapsedTime * 12) * 0.15, 1); });
-  const g = M(l.c);
-  return (
-    <group>
-      <mesh material={M('#e6dcc0')} position={[0, 0.15, 0]}><boxGeometry args={[2.6, 0.3, 2.6]} /></mesh>
-      <mesh material={M(l.c2 || '#9a8a6a')} position={[0, 1.0, 0]}><boxGeometry args={[1.4, 1.5, 1.4]} /></mesh>
-      <mesh material={g} position={[0, 2.5, 0]}><coneGeometry args={[0.55, 1.9, 14]} /></mesh>
-      <mesh material={g} position={[0, 3.6, 0]}><sphereGeometry args={[0.3, 14, 10]} /></mesh>
-      {Array.from({ length: 7 }, (_, i) => <mesh key={i} material={g} position={[Math.sin((i - 3) * 0.4) * 0.32, 3.82, Math.cos((i - 3) * 0.4) * 0.12]} rotation={[0, 0, (3 - i) * 0.25]}><coneGeometry args={[0.05, 0.3, 4]} /></mesh>)}
-      <mesh material={g} position={[0.4, 3.75, 0]} rotation={[0, 0, -0.25]}><cylinderGeometry args={[0.08, 0.1, 1.2, 8]} /></mesh>
-      <mesh material={M('#d9b56a')} position={[0.56, 4.4, 0]}><cylinderGeometry args={[0.13, 0.07, 0.3, 10]} /></mesh>
-      <mesh ref={flame} material={G('#ffb23f', 2.6)} position={[0.56, 4.68, 0]}><coneGeometry args={[0.12, 0.35, 10]} /></mesh>
-      <mesh material={g} position={[-0.38, 2.9, 0.15]} rotation={[0.4, 0, 0.3]}><boxGeometry args={[0.25, 0.4, 0.1]} /></mesh>
-      <Billboard position={[0, l.h + 0.6, 0]}><Label fontSize={0.34} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${l.emoji} ${l.name}`}</Label></Billboard>
-    </group>
-  );
-};
 const BigBen: React.FC<{ l: CityLot }> = ({ l }) => {
   const hr = useRef<THREE.Group[]>([]), mn = useRef<THREE.Group[]>([]);
   useFrame(() => {
@@ -292,8 +196,8 @@ const BigBen: React.FC<{ l: CityLot }> = ({ l }) => {
         <group key={k} rotation={[0, (k * Math.PI) / 2, 0]}><group position={[0, top + 0.8, 0.91]}>
           <mesh material={M('#fffbe8')}><circleGeometry args={[0.62, 28]} /></mesh>
           <mesh material={M('#2a2a3a')} position={[0, 0, 0.005]}><ringGeometry args={[0.58, 0.64, 28]} /></mesh>
-          <group ref={(g) => { if (g) hr.current[k] = g; }} position={[0, 0, 0.02]}><mesh material={M('#1d1d2a')} position={[0, 0.17, 0]}><boxGeometry args={[0.06, 0.34, 0.01]} /></mesh></group>
-          <group ref={(g) => { if (g) mn.current[k] = g; }} position={[0, 0, 0.03]}><mesh material={M('#1d1d2a')} position={[0, 0.25, 0]}><boxGeometry args={[0.04, 0.5, 0.01]} /></mesh></group>
+          <Live><group ref={(g) => { if (g) hr.current[k] = g; }} position={[0, 0, 0.02]}><mesh material={M('#1d1d2a')} position={[0, 0.17, 0]}><boxGeometry args={[0.06, 0.34, 0.01]} /></mesh></group>
+          <group ref={(g) => { if (g) mn.current[k] = g; }} position={[0, 0, 0.03]}><mesh material={M('#1d1d2a')} position={[0, 0.25, 0]}><boxGeometry args={[0.04, 0.5, 0.01]} /></mesh></group></Live>
         </group></group>
       ))}
       <mesh material={M(l.c2 || '#2f5a3a')} position={[0, top + 2.3, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[1.25, 1.5, 4]} /></mesh>
@@ -309,12 +213,12 @@ const LondonEye: React.FC<{ l: CityLot }> = ({ l }) => {
   return (
     <group>
       {[-1, 1].map((s) => <mesh key={s} material={M('#ffffff')} position={[s * 0.9, hub / 2, -0.5]} rotation={[0.25, 0, s * 0.25]}><cylinderGeometry args={[0.08, 0.12, hub + 0.3, 6]} /></mesh>)}
-      <group ref={wheel} position={[0, hub, 0]}>
+      <Live><group ref={wheel} position={[0, hub, 0]}><Bake>
         <mesh material={M(l.c)}><torusGeometry args={[R, 0.07, 6, 48]} /></mesh>
         {Array.from({ length: 12 }, (_, i) => <mesh key={i} material={M('#dfe6f0')} rotation={[0, 0, (i / 12) * Math.PI]}><boxGeometry args={[0.03, R * 2, 0.03]} /></mesh>)}
         {Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2; return <mesh key={'c' + i} material={M(l.c2 || '#46c2ff')} position={[Math.cos(a) * R, Math.sin(a) * R, 0.18]}><sphereGeometry args={[0.17, 10, 8]} /></mesh>; })}
         <mesh material={M('#c9d2e0')} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.2, 0.2, 0.4, 12]} /></mesh>
-      </group>
+      </Bake></group></Live>
       <Billboard position={[0, hub + R + 0.8, 0]}><Label fontSize={0.34} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${l.emoji} ${l.name}`}</Label></Billboard>
     </group>
   );
@@ -403,7 +307,7 @@ const ResearchBase: React.FC<{ l: CityLot }> = ({ l }) => (
 /** a weather station's spinning cups (an anemometer measures wind speed) */
 const Spinner: React.FC<{ position: V3 }> = ({ position }) => {
   const g = useRef<THREE.Group>(null); useFrame((_, dt) => { if (g.current) g.current.rotation.y += dt * 4; });
-  return <group ref={g} position={position}>{[0, 1, 2].map((i) => <mesh key={i} material={M('#ff3b3b')} position={[Math.cos(i * 2.1) * 0.25, 0, Math.sin(i * 2.1) * 0.25]}><sphereGeometry args={[0.07, 8, 6]} /></mesh>)}</group>;
+  return <Live><group ref={g} position={position}>{[0, 1, 2].map((i) => <mesh key={i} material={M('#ff3b3b')} position={[Math.cos(i * 2.1) * 0.25, 0, Math.sin(i * 2.1) * 0.25]}><sphereGeometry args={[0.07, 8, 6]} /></mesh>)}</group></Live>;
 };
 const Penguin: React.FC = () => (
   <group scale={0.55}>
@@ -421,7 +325,8 @@ const Lot: React.FC<{ l: CityLot }> = ({ l }) => {
   if (l.k === 'diner') return <Diner l={l} />;
   if (l.k === 'shop') return <ShopFront l={l} />;
   if (l.look === 'dome') return <Observatory l={l} />;
-  if (l.look === 'statue') return <Liberty l={l} />;
+  if (l.k === 'park') return <Park l={l} />;
+  const Walk = l.look && WALK_IN[l.look]; if (Walk) return <Walk l={l} />;
   if (l.look === 'clock') return <BigBen l={l} />;
   if (l.look === 'wheel') return <LondonEye l={l} />;
   if (l.look === 'tokyotower') return <TokyoTower l={l} />;
@@ -489,126 +394,135 @@ const Board: React.FC<{ emoji: string; text: string }> = ({ emoji, text }) => (
 );
 
 const CITY_COLOR: Record<City['id'], string> = { la: '#ff7a3d', nyc: '#1f5fd6', london: '#c8102e', tokyo: '#e8452c', rio: '#2f9e57', cairo: '#c9a24f', sydney: '#1f8fd6', antarctica: '#ff7a1a' };
-/** the smaller cities: trees and lamps along their two streets, welcome signs where you drive in, and a science billboard */
-const SmallDecor: React.FC<{ c: City; season?: Season }> = ({ c, season }) => {
-  const day = Math.floor(Date.now() / 86400000), e = c.r - 0.6, t = billboardFor(CITIES.indexOf(c) * 2, day);
-  const trees: [number, number][] = [[1.7, e], [-1.7, -e], [e, -1.7], [-e, 1.7], [1.7, -1.7 - (e - 1.7) / 2]];
-  const lights: [number, number, number][] = [[1.4, 1.6, Math.PI], [-1.4, -1.6, 0], [1.6, -1.4, Math.PI / 2], [-1.6, 1.4, -Math.PI / 2]];
-  const welcome = `${c.emoji} Welcome to ${c.name}!`;
+/** a city park: grass, paths, a pond with ducks, trees and benches */
+const Park: React.FC<{ l: CityLot }> = ({ l }) => {
+  const w = l.w / 2, blossom = l.name === 'Ueno Park';
   return (
-    <>
-      {trees.map(([x, z], i) => <InCity key={'t' + i} c={c} x={x} z={z}><Tree kind={c.trees} season={season} /></InCity>)}
-      {lights.map(([x, z, r], i) => <InCity key={'l' + i} c={c} x={x} z={z} rot={r}><StreetLight /></InCity>)}
-      <InCity c={c} x={-c.r - 0.4} z={-1.9} rot={-Math.PI / 2}><Sign text={welcome} color={CITY_COLOR[c.id]} w={Math.min(3.6, 1.2 + welcome.length * 0.11)} /></InCity>
-      <InCity c={c} x={-1.9} z={c.r + 0.4} rot={Math.PI}><Sign text={welcome} color={CITY_COLOR[c.id]} w={Math.min(3.6, 1.2 + welcome.length * 0.11)} /></InCity>
-      <InCity c={c} x={c.r + 0.2} z={1.9} rot={Math.PI / 2}><Board emoji={t.emoji} text={t.text} /></InCity>
-    </>
+    <group>
+      <Box c={l.c} p={[0, 0.03, 0]} s={[l.w, 0.1, l.d]} /><Box c="#e8d8b0" p={[0, 0.05, 0]} s={[1.3, 0.1, l.d]} /><Box c="#e8d8b0" p={[0, 0.052, 0]} s={[l.w, 0.1, 1.3]} /><Disc c="#e8d8b0" p={[0, 0.107, 0]} s={1.7} />
+      <Disc c="#46b0e0" p={[-w * 0.5, 0.1, -w * 0.5]} s={1.7} />{[[-0.4, 0.3], [0.5, -0.2]].map(([x, z], i) => <group key={i} position={[-w * 0.5 + x, 0.2, -w * 0.5 + z]} rotation={[0, i * 2, 0]}><Ball c="#ffffff" s={[0.14, 0.12, 0.22]} /><Ball c="#2f9e57" p={[0, 0.17, 0.16]} s={0.08} /></group>)}
+      {[[0.45, -0.75], [0.8, -0.35], [0.4, 0.4], [0.8, 0.75], [-0.4, 0.8], [-0.82, 0.4], [-0.85, -0.85]].map(([x, z], i) => <group key={i} position={[x * w, 0.05, z * w]} scale={1.15}><Tree kind={blossom ? 'blossom' : 'round'} /></group>)}
+      {[-1, 1].map((s) => <group key={s} position={[s * 1.3, 0.05, 1.5]}><Box c="#b07a4a" p={[0, 0.32, 0]} s={[1.1, 0.08, 0.4]} /><Box c="#b07a4a" p={[0, 0.6, -0.2]} s={[1.1, 0.35, 0.06]} /><Box c="#5a5a6a" p={[0, 0.15, 0]} s={[0.9, 0.3, 0.3]} /></group>)}
+      <Billboard position={[0, 3.2, 0]}><Label fontSize={0.34} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${l.emoji} ${l.name}`}</Label></Billboard>
+    </group>
   );
 };
+/** trees and lamps along every street (never in front of a door or in a crossing), signs, crosswalks and billboards */
 const CityDecor: React.FC<{ c: City; season?: Season }> = ({ c, season }) => {
-  if (c.streets) return <SmallDecor c={c} season={season} />;
-  const day = Math.floor(Date.now() / 86400000);
-  const trees: [number, number][] = [[2.4, 2.3], [-2.4, 2.3], [2.4, -2.3], [-2.4, -2.3], [10.3, 2.3], [-10.3, -2.3], [2.3, 10.3], [-2.3, -10.3], [6.4, -2.3], [-6.4, 2.3]];
-  const lights: [number, number, number][] = [[6.4, 2.1, Math.PI], [-6.4, -2.1, 0], [2.1, 6.4, Math.PI / 2], [-2.1, -6.4, -Math.PI / 2], [10.4, -2.1, 0], [-10.4, 2.1, Math.PI]];
-  const color = CITY_COLOR[c.id];
-  const welcome = `${c.emoji} Welcome to ${c.name}!`;
+  const day = Math.floor(Date.now() / 86400000), big = c.r > 20, color = CITY_COLOR[c.id], welcome = `${c.emoji} Welcome to ${c.name}!`, sw = Math.min(4.4, 1.2 + welcome.length * 0.13);
+  const spots = useMemo(() => {
+    const out: { x: number; z: number; rot: number }[] = [], streets = cityStreets(c), OFF = ROAD_HALF + 0.75, boards = big ? BILLBOARD_SPOTS : [];
+    for (const s of streets) for (const side of [-1, 1]) for (let a = s.from + 1.6; a < s.to - 1; a += big ? 4.4 : 3.6) {
+      const x = s.axis === 'x' ? a : s.at + side * OFF, z = s.axis === 'x' ? s.at + side * OFF : a;
+      if (streets.some((q) => q !== s && Math.abs((q.axis === 'x' ? z : x) - q.at) < OFF - 0.1 && (q.axis === 'x' ? x : z) > q.from - 1 && (q.axis === 'x' ? x : z) < q.to + 1)) continue; // in a crossing
+      if (c.lots.some((l) => { const turned = l.face === 'e' || l.face === 'w', hw = (turned ? l.d : l.w) / 2, hd = (turned ? l.w : l.d) / 2, dx = Math.abs(x - l.x) - hw, dz = Math.abs(z - l.z) - hd, front = l.face === 'n' || l.face === 's' ? Math.abs(x - l.x) : Math.abs(z - l.z); return (dx < 0.9 && dz < 0.9) || (l.k !== 'tower' && l.k !== 'park' && front < (l.k === 'gas' ? 2.8 : 1.7) && dx < 6 && dz < 6); })) continue; // a building, or somebody's front door
+      if (boards.some((b) => Math.hypot(b.x - x, b.z - z) < 2.6) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 2.4)) continue;
+      out.push({ x, z, rot: s.axis === 'x' ? (side > 0 ? 0 : Math.PI) : side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+    }
+    return out;
+  }, [c, big]);
+  const b0 = billboardFor(CITIES.indexOf(c) * 2, day), out = c.r + 0.6, off = ROAD_HALF + 0.5 + sw / 2;
   return (
     <>
-      {trees.map(([x, z], i) => <InCity key={'t' + i} c={c} x={x} z={z}><Tree kind={c.trees} season={season} /></InCity>)}
-      {lights.map(([x, z, r], i) => <InCity key={'l' + i} c={c} x={x} z={z} rot={r}><StreetLight /></InCity>)}
-      <InCity c={c} x={12.2} z={2.6} rot={Math.PI / 2}><Sign text={welcome} color={color} /></InCity>
-      <InCity c={c} x={-12.2} z={-2.6} rot={-Math.PI / 2}><Sign text={welcome} color={color} /></InCity>
-      <InCity c={c} x={-2.6} z={12.2} rot={Math.PI}><Sign text={welcome} color={color} /></InCity>
-      {BILLBOARD_SPOTS.map((b, i) => { const t = billboardFor(i + CITIES.indexOf(c) * 2, day); return <InCity key={'b' + i} c={c} x={b.x} z={b.z} rot={FACE[b.face]}><Board emoji={t.emoji} text={t.text} /></InCity>; })}
-      {/* crosswalk stripes where the roads meet */}
-      {[-1, 1].flatMap((s) => [0, 1, 2, 3, 4].map((k) => <InCity key={`cw${s}${k}`} c={c} x={s * 1.9} z={-1 + k * 0.5} lift={0.085}><mesh material={M('#ffffff')} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.7, 0.25]} /></mesh></InCity>))}
+      {spots.map((s, i) => <InCity key={i} c={c} x={s.x} z={s.z} rot={i % 3 === 1 ? s.rot : 0}>{i % 3 === 1 ? <StreetLight /> : <Tree kind={c.trees} season={season} />}</InCity>)}
+      {c.harbor !== 'e' && <InCity c={c} x={out} z={off} rot={Math.PI / 2}><Sign text={welcome} color={color} w={sw} /></InCity>}
+      {c.harbor !== 'w' && <InCity c={c} x={-out} z={-off} rot={-Math.PI / 2}><Sign text={welcome} color={color} w={sw} /></InCity>}
+      {c.harbor !== 'n' && <InCity c={c} x={-off} z={out} rot={Math.PI}><Sign text={welcome} color={color} w={sw} /></InCity>}
+      {big ? BILLBOARD_SPOTS.map((b, i) => { const t = billboardFor(i + CITIES.indexOf(c) * 2, day); return <InCity key={'b' + i} c={c} x={b.x} z={b.z} rot={FACE[b.face]}><Board emoji={t.emoji} text={t.text} /></InCity>; })
+        : <InCity c={c} x={c.harbor === 'n' ? 3.6 : 3.4} z={(c.harbor === 'n' ? -1 : 1) * out} rot={c.harbor === 'n' ? 0 : Math.PI}><Board emoji={b0.emoji} text={b0.text} /></InCity>}
+      {/* crosswalk stripes where the streets meet */}
+      {[-1, 1].flatMap((s) => [0, 1, 2, 3, 4].flatMap((k) => [[s * 2.1, -1 + k * 0.5, 0], [-1 + k * 0.5, s * 2.1, 1]].map(([x, z, q]) => <InCity key={`cw${s}${k}${q}`} c={c} x={x} z={z} lift={0.1} rot={q ? Math.PI / 2 : 0}><mesh material={M('#ffffff')} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.7, 0.25]} /></mesh></InCity>)))}
     </>
   );
 };
 
 // ---------------------------------------------------------------- traffic (cars stop when you're in the way)
 const CAR_COLORS: [string, string][] = [['#ff5f7a', '#ffffff'], ['#46c2ff', '#ffffff'], ['#ffd23f', '#222222'], ['#7bdc5a', '#ffffff'], ['#b07cff', '#ffd23f'], ['#ff9a3d', '#ffffff'], ['#ffffff', '#46c2ff'], ['#c8102e', '#ffd23f']];
-type Car = { polar: number; az: number; dir: 1 | -1; speed: number; v: Vehicle; arc?: [number, number]; base: number };
+type Lane = { pts: THREE.Vector3[]; step: number /* world units between points */; closed: boolean };
+type Car = { lane: Lane; s: number; dir: 1 | -1; speed: number; v: Vehicle };
+/** where the cars drive: the highways (right through the city at each end), the Beltway and the big cities' streets */
+function lanes(): { lane: Lane; cars: number; speed: number }[] {
+  const all = new Map(roads().map((r) => [r.id, r.pts.map((p) => new THREE.Vector3(...p))])), get = (id: string) => all.get(id)!, back = (id: string) => [...get(id)].reverse();
+  const lane = (pts: THREE.Vector3[], closed = false): Lane => ({ pts, closed, step: pts.reduce((s, p, i) => (i ? s + p.distanceTo(pts[i - 1]) : 0), 0) * TR / (pts.length - 1) });
+  return [
+    { lane: lane([...back('nyc-0'), ...get('route66').slice(1), ...back('la-0').slice(1)]), cars: 12, speed: 6 },
+    { lane: lane([...get('london-0'), ...get('eurasia').slice(1), ...get('tokyo-0').slice(1)]), cars: 10, speed: 6 },
+    { lane: lane(get('belt'), true), cars: 4, speed: 2.8 },
+    ...CITIES.filter((c) => c.ring).flatMap((c) => [1, 2, 3].map((i) => ({ lane: lane(get(`${c.id}-${i}`)), cars: i === 1 ? 2 : 1, speed: 3 }))),
+  ];
+}
 const Traffic: React.FC<{ me: React.MutableRefObject<V3> }> = ({ me }) => {
-  const cars = useMemo<Car[]>(() => {
-    const out: Car[] = []; let k = 0;
-    const add = (polar: number, n: number, sp: number, arc?: [number, number]) => { for (let i = 0; i < n; i++, k++) { const dir = (i % 2 ? -1 : 1) as 1 | -1; const [c, c2] = CAR_COLORS[k % CAR_COLORS.length]; const span = arc ? (((arc[1] - arc[0]) % 360) + 360) % 360 : 360; out.push({ base: polar, arc, polar: polar + dir * (0.55 / TR) * (180 / Math.PI), az: (arc ? arc[0] : 0) + ((i + 0.5) * span) / n + k * (arc ? 0 : 7), dir, speed: sp * (0.85 + (k % 3) * 0.12), v: { id: `traffic-${k}`, name: 'Car', emoji: '🚗', model: k % 5 === 4 ? 'scooter' : 'car', price: 0, speed: 1, what: '', c, c2 } }); } };
-    for (const a of RING_ARCS) add(CITY_POLAR, 4, 3.2, a); // (the Ring Road stops at the oceans: cars turn around in the cities at each end)
-    add(BELT_POLAR, 4, 2.6);
-    return out;
-  }, []);
+  const cars = useMemo<Car[]>(() => { let k = 0; return lanes().flatMap(({ lane, cars: n, speed }) => Array.from({ length: n }, (_, i): Car => { const [c, c2] = CAR_COLORS[k % CAR_COLORS.length]; k++; return { lane, s: ((i + 0.5) / n) * (lane.pts.length - 1), dir: i % 2 ? -1 : 1, speed: speed * (0.85 + (k % 3) * 0.12), v: { id: `traffic-${k}`, name: 'Car', emoji: '🚗', model: k % 5 === 4 ? 'scooter' : 'car', price: 0, speed: 1, what: '', c, c2 } }; })); }, []);
   const refs = useRef<(THREE.Group | null)[]>([]);
-  const tmp = useMemo(() => ({ p: new THREE.Vector3(), f: new THREE.Vector3(), e: new THREE.Vector3(), z: new THREE.Vector3(), m: new THREE.Matrix4(), you: new THREE.Vector3(), ahead: new THREE.Vector3() }), []);
+  const tmp = useMemo(() => ({ p: new THREE.Vector3(), q: new THREE.Vector3(), f: new THREE.Vector3(), e: new THREE.Vector3(), m: new THREE.Matrix4(), you: new THREE.Vector3(), to: new THREE.Vector3() }), []);
   useFrame((_, dtRaw) => {
-    const dt = Math.min(0.05, dtRaw); tmp.you.set(...me.current);
+    const dt = Math.min(0.05, dtRaw), t = tmp; t.you.set(...me.current).normalize();
     cars.forEach((c, i) => {
       const g = refs.current[i]; if (!g) return;
-      const r = TR * Math.sin((c.polar * Math.PI) / 180), step = ((c.speed * dt) / Math.max(1, r)) * (180 / Math.PI) * c.dir;
-      // stop if you're standing in front of me
-      tmp.ahead.set(...dirAt(c.polar, c.az + c.dir * 6)).multiplyScalar(TR);
-      const here = tmp.p.set(...dirAt(c.polar, c.az)).multiplyScalar(TR);
-      const blocked = tmp.you.distanceTo(tmp.ahead) < 2.2 || (tmp.you.distanceTo(here) < 3.2 && tmp.you.clone().sub(here).dot(tmp.ahead.clone().sub(here)) > 0);
-      if (!blocked) c.az = (c.az + step + 360) % 360;
-      if (c.arc) { const span = (((c.arc[1] - c.arc[0]) % 360) + 360) % 360, at = (((c.az - c.arc[0]) % 360) + 360) % 360; if ((c.dir > 0 && at > span && at < span + 30) || (c.dir < 0 && at > 330)) { c.dir = (c.dir * -1) as 1 | -1; c.polar = c.base + c.dir * (0.55 / TR) * (180 / Math.PI); } }
-      const n = tmp.p.set(...dirAt(c.polar, c.az)).normalize();
-      tmp.f.set(...dirAt(c.polar, c.az + c.dir)).normalize().sub(n).normalize(); // driving direction
-      tmp.e.crossVectors(n, tmp.f).normalize(); tmp.z.copy(tmp.f);
-      tmp.m.makeBasis(tmp.e, n, tmp.z); g.quaternion.setFromRotationMatrix(tmp.m);
-      g.position.copy(n).multiplyScalar(TR + 0.07);
+      const { pts, step, closed } = c.lane, last = pts.length - (closed ? 0 : 1), go = (c.speed * dt * c.dir) / step;
+      const k = Math.min(pts.length - 1, Math.floor(c.s)), a = pts[k], b = pts[closed ? (k + 1) % pts.length : Math.min(pts.length - 1, k + 1)];
+      const near = a.dot(t.you) > Math.cos(80 / TR); g.visible = near;
+      let blocked = false;
+      if (near) {
+        t.p.copy(a).lerp(b, c.s - k).normalize(); if (k < pts.length - 1 || closed) t.f.subVectors(b, a); else t.f.subVectors(a, pts[k - 1]); t.f.multiplyScalar(c.dir).addScaledVector(t.p, -t.f.dot(t.p)).normalize();
+        t.e.crossVectors(t.p, t.f).normalize(); t.q.copy(t.p).addScaledVector(t.e, -0.75 / TR).normalize(); // (cars keep to the right)
+        t.to.subVectors(t.you, t.q).multiplyScalar(TR); const ahead = t.to.dot(t.f), side = Math.abs(t.to.dot(t.e)); blocked = ahead > 0 && ahead < 4 && side < 1.2; // you're in front of me
+        t.m.makeBasis(t.e, t.q, t.f); g.quaternion.setFromRotationMatrix(t.m); g.position.copy(t.q).multiplyScalar(TR + 0.09);
+      }
+      if (blocked) return;
+      c.s += go; if (closed) c.s = (c.s + pts.length) % pts.length; else if (c.s > last - 0.01 || c.s < 0) { c.s = Math.max(0, Math.min(last - 0.01, c.s)); c.dir = (c.dir * -1) as 1 | -1; } // turn around at the end
     });
   });
-  return <>{cars.map((c, i) => <group key={i} ref={(g) => { refs.current[i] = g; }}><group scale={0.85}><VehicleModel v={c.v} /></group></group>)}</>;
+  return <>{cars.map((c, i) => <group key={i} ref={(g) => { refs.current[i] = g; }} visible={false}><group scale={0.85}><VehicleModel v={c.v} /></group></group>)}</>;
 };
 
-// ---------------------------------------------------------------- the oceans
-const Sea: React.FC = () => {
+// ---------------------------------------------------------------- the oceans: a smooth sheet of water that comes along with you (past the horizon you can't see it anyway)
+const Sea: React.FC<{ me: React.MutableRefObject<V3> }> = ({ me }) => {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2a86d8', transparent: true, opacity: 0.84, roughness: 0.15, metalness: 0.1 }), []);
-  const g = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => { if (g.current) g.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 0.8) * 0.0006); }); // (a gentle swell)
-  return <mesh ref={g} material={mat}><sphereGeometry args={[TR + WATER_H, 160, 110]} /></mesh>;
-};
-/** stand something at a spot given by polar/az degrees, facing north */
-const AtSpot: React.FC<{ p: number; a: number; rot?: number; lift?: number; children: React.ReactNode }> = ({ p, a, rot, lift, children }) => {
-  const n = useMemo(() => dirAt(p, a), [p, a]), e = useMemo<V3>(() => [-Math.sin((a * Math.PI) / 180), 0, Math.cos((a * Math.PI) / 180)], [a]);
-  return <At n={n} east={e} rot={rot} lift={lift}>{children}</At>;
+  const g = useRef<THREE.Mesh>(null), t = useMemo(() => ({ n: new THREE.Vector3(), y: new THREE.Vector3(0, 1, 0) }), []);
+  useFrame(({ clock }) => { if (!g.current) return; g.current.quaternion.setFromUnitVectors(t.y, t.n.set(...me.current).normalize()); g.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 0.8) * 0.0001); }); // (a gentle swell)
+  return <mesh ref={g} material={mat} frustumCulled={false}><sphereGeometry args={[TR + WATER_H, 110, 48, 0, Math.PI * 2, 0, 124 / TR]} /></mesh>;
 };
 /** a red and white buoy bobbing on the water, with a sign on top */
 const Buoy: React.FC<{ text?: string; color?: string }> = ({ text, color = '#ff3b3b' }) => {
   const g = useRef<THREE.Group>(null); useFrame(({ clock }) => { if (g.current) { g.current.position.y = Math.sin(clock.elapsedTime * 1.6) * 0.06; g.current.rotation.z = Math.sin(clock.elapsedTime * 1.1) * 0.08; } });
   return (
-    <group ref={g}>
+    <Live><group ref={g}>
       <mesh material={M(color)} position={[0, 0.15, 0]}><cylinderGeometry args={[0.28, 0.35, 0.45, 12]} /></mesh>
       <mesh material={M('#ffffff')} position={[0, 0.5, 0]}><cylinderGeometry args={[0.18, 0.26, 0.3, 12]} /></mesh>
       <mesh material={G('#fff3b0', 2)} position={[0, 0.75, 0]}><sphereGeometry args={[0.09, 8, 6]} /></mesh>
       {text && <Billboard position={[0, 1.4, 0]}><Label fontSize={0.26} color="#ffffff" outlineWidth={0.05} outlineColor="#0b2a4f">{text}</Label></Billboard>}
-    </group>
+    </group></Live>
   );
 };
 
 // ---------------------------------------------------------------- harbors: a road down to the sea, a wooden pier, a lighthouse, a ferry and a recycling bin
+const InHarbor: React.FC<{ h: Harbor; along: number /* out from the coast */; side?: number; turn?: number; children: React.ReactNode }> = ({ h, along, side = 0, turn = 0, children }) => {
+  const [hx, hz] = h.out, a = h.coast + along; // (side + is the boats' side)
+  return <InCity c={h.city} x={hx * a + hz * side} z={hz * a - hx * side} rot={Math.atan2(hx, -hz) + turn}>{children}</InCity>;
+};
 const HarborPier: React.FC<{ h: Harbor }> = ({ h }) => {
-  const c = h.city, [hx, hz] = h.out, rot = Math.atan2(hx, hz), mid = h.coast + 0.8;
-  const deckY = PIER_H - WATER_H;
-  const ferry: Vehicle = useMemo(() => ({ id: 'ferry', name: 'Ferry', emoji: '⛴️', model: 'boat', price: 0, speed: 1, what: '', c: '#ffffff', c2: '#c8102e' }), []);
+  const c = h.city, L = PIER_L + 1.8, deckY = PIER_H - WATER_H, W = PIER_W;
+  const ferry: Vehicle = useMemo(() => ({ id: 'ferry', name: 'Ferry', emoji: '⛴️', model: 'boat', price: 0, speed: 1, what: '', c: '#ffffff', c2: '#c8102e' }), []), sail: Vehicle = useMemo(() => ({ id: 'moored', name: 'Sailboat', emoji: '⛵', model: 'sailboat', price: 0, speed: 1, what: '', c: '#ffffff', c2: '#46c2ff' }), []);
   return (
     <>
-      <InCity c={c} x={hx * mid} z={hz * mid} rot={rot}>
-        <mesh material={M('#b07a4a')} position={[0, deckY - 0.06, 0]}><boxGeometry args={[1.4, 0.12, 4.8]} /></mesh>
-        {[-1.8, -0.6, 0.6, 1.8].flatMap((z) => [-0.62, 0.62].map((x) => <mesh key={`${x}${z}`} material={M('#6a4a2a')} position={[x, deckY - 0.7, z]}><cylinderGeometry args={[0.07, 0.07, 1.3, 6]} /></mesh>))}
-        {[-0.68, 0.68].map((x) => <mesh key={x} material={M('#8a5a3a')} position={[x, deckY + 0.25, 0.4]}><boxGeometry args={[0.05, 0.05, 4]} /></mesh>)}
-        {/* the lighthouse at the end of the pier */}
-        <group position={[-0.95, 0, 2.6]}>
-          <mesh material={M('#ffffff')} position={[0, 0.6, 0]}><cylinderGeometry args={[0.32, 0.42, 1.3, 12]} /></mesh>
-          <mesh material={M('#ff3b3b')} position={[0, 1.55, 0]}><cylinderGeometry args={[0.26, 0.32, 0.7, 12]} /></mesh>
-          <mesh material={M('#ffffff')} position={[0, 2.25, 0]}><cylinderGeometry args={[0.22, 0.26, 0.7, 12]} /></mesh>
-          <mesh material={G('#fff3b0', 2.6)} position={[0, 2.75, 0]}><sphereGeometry args={[0.2, 10, 8]} /></mesh>
-          <mesh material={M('#ff3b3b')} position={[0, 3.05, 0]}><coneGeometry args={[0.28, 0.35, 12]} /></mesh>
-        </group>
-      </InCity>
-      <InCity c={c} x={hx * (h.coast + 1.6) + hz * 1.3} z={hz * (h.coast + 1.6) - hx * 1.3} rot={rot}><Bob><group scale={0.95}><VehicleModel v={ferry} /></group></Bob></InCity>
-      <InCity c={c} x={hx * (h.coast - 1.4) + hz * 1.9} z={hz * (h.coast - 1.4) - hx * 1.9} rot={rot + Math.PI / 2}><Sign text={`⚓ ${c.name} Harbor`} color="#1f5fd6" w={Math.min(3.6, 1.4 + c.name.length * 0.12)} /></InCity>
-      <InCity c={c} x={hx * (h.coast - 1.6) - hz * 2.2} z={hz * (h.coast - 1.6) + hx * 2.2} rot={rot}><RecycleBin /></InCity>
-      <InCity c={c} x={hx * (h.coast + 4.6)} z={hz * (h.coast + 4.6)}><Buoy /></InCity>
+      <Bake>
+        <InHarbor h={h} along={PIER_L / 2 - 0.7}>
+          <Box c="#b07a4a" p={[0, deckY - 0.06, 0]} s={[W * 2, 0.12, L]} />{Array.from({ length: 11 }, (_, i) => <Box key={i} c="#9a6a3e" p={[0, deckY + 0.003, -L / 2 + 0.5 + i]} s={[W * 2, 0.012, 0.05]} />)}
+          {[-1, -0.33, 0.33, 1].flatMap((k) => [-1, 1].map((x) => <Cyl key={`${x}${k}`} c="#6a4a2a" p={[x * (W - 0.08), deckY - 0.35, k * (L / 2 - 0.4)]} s={[0.11, 0.11, 1.7]} n={7} />))}
+          {/* the boats' side: ladder posts with a light where your boat waits */}
+          {[0.6, 3.4].map((z) => <group key={z}><Cyl c="#ffffff" p={[-W + 0.08, deckY + 0.35, z]} s={[0.06, 0.06, 0.8]} n={6} /><Ball c="#7bf0c0" g={2} p={[-W + 0.08, deckY + 0.8, z]} s={0.1} /></group>)}
+        </InHarbor>
+        {/* the lighthouse, out past the end of the pier */}
+        <InHarbor h={h} along={PIER_L + 1.4} side={-2.6}><Cyl c="#8a8a98" p={[0, 0.1, 0]} s={[1.0, 1.4, 0.7]} n={9} /><Cyl c="#ffffff" p={[0, 1.4, 0]} s={[0.55, 0.7, 2]} n={14} /><Cyl c="#ff3b3b" p={[0, 2.95, 0]} s={[0.46, 0.55, 1.1]} n={14} /><Cyl c="#ffffff" p={[0, 4, 0]} s={[0.4, 0.46, 1]} n={14} /><Cyl c="#3a3a48" p={[0, 4.55, 0]} s={[0.6, 0.6, 0.1]} n={14} /><Ball c="#fff3b0" g={2.6} p={[0, 4.9, 0]} s={0.32} /><mesh material={M('#ff3b3b')} position={[0, 5.4, 0]}><coneGeometry args={[0.5, 0.55, 14]} /></mesh></InHarbor>
+        {/* the boat shop */}
+        <InHarbor h={h} along={-3} side={5} turn={Math.PI / 2}><Box c="#46c2ff" p={[0, 1, 0]} s={[2.8, 2, 2]} /><Box c="#ffffff" p={[0, 2.08, 0]} s={[3.1, 0.18, 2.3]} /><Box c="#1d3a6a" p={[0, 0.75, 1.02]} s={[0.8, 1.5, 0.05]} />{[-1, 1].map((x) => <Box key={x} c="#dff4ff" p={[x, 1.15, 1.02]} s={[0.6, 0.7, 0.05]} />)}<Billboard position={[0, 2.8, 0]}><Label fontSize={0.34} color="#ffffff" outlineWidth={0.06} outlineColor="#0b2a4f">🚤 Boats</Label></Billboard></InHarbor>
+        <InHarbor h={h} along={-3.4} side={2.6} turn={Math.PI}><Sign text={`⚓ ${c.name} Harbor`} color="#1f5fd6" w={Math.min(4, 1.4 + c.name.length * 0.14)} /></InHarbor>
+        <InHarbor h={h} along={-1.6} side={-3.4}><RecycleBin /></InHarbor>
+      </Bake>
+      <InHarbor h={h} along={4.6} side={-3.2}><Bob><VehicleModel v={ferry} /></Bob></InHarbor>
+      <InHarbor h={h} along={1.6} side={-3.4}><Bob><group scale={0.8}><VehicleModel v={sail} /></group></Bob></InHarbor>
+      <InHarbor h={h} along={16}><Buoy /></InHarbor>
     </>
   );
 };
@@ -631,62 +545,38 @@ const InAirport: React.FC<{ a: Airport; x: number; z: number; rot?: number; lift
   return <At n={n} east={a.e} rot={rot} lift={lift}>{children}</At>;
 };
 const AirportView: React.FC<{ a: Airport }> = ({ a }) => {
+  const ice = !!a.small, k = a.k, half = 0.7 * k;
   const g = useMemo(() => {
-    const pts = Array.from({ length: Math.round(a.half * 8) + 1 }, (_, i) => new THREE.Vector3(...a.at(-a.half + i / 4, 0)));
-    return { run: ribbon(pts, 0.7, 0.045, false), dash: ribbon(pts, 0.05, 0.055, false, true) };
-  }, [a]);
-  const plane: Vehicle = useMemo(() => ({ id: 'parked-plane', name: 'Plane', emoji: '🛩️', model: 'plane', price: 0, speed: 1, what: '', c: '#ffffff', c2: '#46c2ff' }), []);
-  const ice = !!a.small, sock = useRef<THREE.Mesh>(null);
+    const line = (x0: number, z0: number, x1: number, z1: number) => { const N = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 2)); return Array.from({ length: N + 1 }, (_, i) => new THREE.Vector3(...a.at(x0 + ((x1 - x0) * i) / N, z0 + ((z1 - z0) * i) / N))); };
+    return { run: ribbon(line(-a.half, 0, a.half, 0), half, 0.045, false), dash: ribbon(line(-a.half, 0, a.half, 0), 0.05 * k, 0.057, false, true), apron: ribbon(line(-a.half * 0.8, half + 1.1, a.half * 0.8, half + 1.1), 1.2, 0.04, false) };
+  }, [a, half, k]);
+  const planes = useMemo<Vehicle[]>(() => [['#ffffff', '#46c2ff'], ['#ffffff', '#ff5f5f']].map(([c, c2], i) => ({ id: `parked-plane-${i}`, name: 'Plane', emoji: '🛩️', model: 'plane', price: 0, speed: 1, what: '', c, c2 })), []);
+  const sock = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => { if (sock.current) sock.current.rotation.y = 0.4 + Math.sin(clock.elapsedTime * 0.7) * 0.5; });
-  const side = 1; // (the buildings stand on this side of the runway, where the airport's space was saved)
+  const N = Math.round(a.half) * 2, door = a.small ? 1.3 : 4.5; // (the terminal stands between the runway and the front doors on the road side)
   return (
     <>
-      <mesh geometry={g.run} material={M(ice ? '#d8e8f4' : '#3a3a48')} />
-      <mesh geometry={g.dash} material={M(ice ? '#ff7a1a' : '#ffffff')} />
-      {Array.from({ length: Math.round(a.half) * 2 + 1 }, (_, i) => -a.half + i * (a.half * 2) / (Math.round(a.half) * 2)).flatMap((x) => [-0.75, 0.75].map((z) => <InAirport key={`${x}${z}`} a={a} x={x} z={z}><mesh material={G(z > 0 ? '#7fe8ff' : '#ffd23f', 2)} position={[0, 0.08, 0]}><sphereGeometry args={[0.06, 6, 5]} /></mesh></InAirport>))}
-      {/* the control tower */}
-      <InAirport a={a} x={a.half - 0.6} z={side * (ice ? 1.3 : 2.4)}>
-        <mesh material={M('#e8e8f0')} position={[0, 1.0, 0]}><cylinderGeometry args={[0.2, 0.28, 2.0, 10]} /></mesh>
-        <mesh material={G('#bfe8ff', 0.9)} position={[0, 2.2, 0]}><cylinderGeometry args={[0.45, 0.35, 0.45, 10]} /></mesh>
-        <mesh material={M('#3a3a48')} position={[0, 2.5, 0]}><cylinderGeometry args={[0.5, 0.5, 0.08, 10]} /></mesh>
-        <Spinner position={[0, 2.75, 0]} />
-      </InAirport>
-      {/* the terminal (or, on the ice, a little hut) */}
-      <InAirport a={a} x={0} z={side * (ice ? 1.3 : 2.3)} rot={Math.PI}>
-        <mesh material={M(ice ? '#ff7a1a' : '#ffffff')} position={[0, ice ? 0.4 : 0.55, 0]}><boxGeometry args={[ice ? 1.2 : 2.6, ice ? 0.8 : 1.1, ice ? 0.8 : 1.1]} /></mesh>
-        {!ice && <mesh material={G('#bfe8ff', 0.8)} position={[0, 0.65, -0.56]}><boxGeometry args={[2.3, 0.4, 0.02]} /></mesh>}
-        <Billboard position={[0, ice ? 1.45 : 1.75, 0]}><Label fontSize={0.3} color="#ffffff" outlineWidth={0.06} outlineColor="#0b2a4f">{`✈️ ${a.name}`}</Label></Billboard>
-      </InAirport>
-      {!ice && <InAirport a={a} x={-a.half + 0.9} z={side * 2.3} rot={Math.PI / 2}><mesh material={M('#b8c0cc')} position={[0, 0, 0]} rotation={[0, 0, 0]}><cylinderGeometry args={[0.9, 0.9, 1.6, 16, 1, false, -Math.PI / 2, Math.PI]} /></mesh></InAirport>}
-      <InAirport a={a} x={1.3} z={side * 1.25} rot={Math.PI / 2}><group scale={0.75}><VehicleModel v={plane} /></group></InAirport>
-      <InAirport a={a} x={-a.half + 0.2} z={side * -1.1}>
+      <mesh geometry={g.run} material={M(ice && a.id === 'ap-an' ? '#d8e8f4' : '#3a3a48')} />{!ice && <mesh geometry={g.apron} material={M('#8a8a98')} />}
+      <mesh geometry={g.dash} material={M(a.id === 'ap-an' ? '#ff7a1a' : '#ffffff')} />
+      <Bake>
+        {Array.from({ length: N + 1 }, (_, i) => -a.half + (i * a.half * 2) / N).flatMap((x) => [-1, 1].map((s) => <InAirport key={`${x}${s}`} a={a} x={x} z={s * (half + 0.06)}><Ball c={s > 0 ? '#7fe8ff' : '#ffd23f'} g={2} p={[0, 0.08, 0]} s={0.07} /></InAirport>))}
+        {/* the control tower */}
+        <InAirport a={a} x={a.half - (ice ? 0.6 : 1.6)} z={door}><group scale={k}>
+          <Cyl c="#e8e8f0" p={[0, 1.0, 0]} s={[0.2, 0.28, 2.0]} n={10} /><Cyl c="#bfe8ff" g={0.9} p={[0, 2.2, 0]} s={[0.45, 0.35, 0.45]} n={10} /><Cyl c="#3a3a48" p={[0, 2.5, 0]} s={[0.5, 0.5, 0.08]} n={10} /><Spinner position={[0, 2.75, 0]} />
+        </group></InAirport>
+        {/* the terminal (or a little hut) */}
+        <InAirport a={a} x={0} z={door}><group scale={ice ? 1 : 1.6}>
+          <Box c={a.id === 'ap-an' ? '#ff7a1a' : '#ffffff'} p={[0, ice ? 0.4 : 0.6, 0]} s={[ice ? 1.2 : 3.4, ice ? 0.8 : 1.2, ice ? 0.8 : 1.2]} />
+          {!ice && <><mesh material={M('#46c2ff')} position={[0, 1.2, 0]} rotation={[0, 0, Math.PI / 2]} scale={[0.4, 1, 1]}><cylinderGeometry args={[0.75, 0.75, 3.6, 18, 1, false, 0, Math.PI]} /></mesh>{[-1, 1].map((s) => <Box key={s} c="#bfe8ff" g={0.7} p={[0, 0.72, s * 0.61]} s={[3.1, 0.42, 0.02]} />)}<Box c="#1d3a6a" p={[0, 0.34, 0.62]} s={[0.7, 0.68, 0.04]} /></>}
+          <Billboard position={[0, ice ? 1.45 : 2.1, 0]}><Label fontSize={0.3} color="#ffffff" outlineWidth={0.06} outlineColor="#0b2a4f">{`✈️ ${a.name}`}</Label></Billboard>
+        </group></InAirport>
+        {!ice && <InAirport a={a} x={-a.half + 1.8} z={4.6}><mesh material={M('#b8c0cc')} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[1.6, 1.6, 2.8, 16, 1, false, 0, Math.PI]} /></mesh></InAirport>}
+      </Bake>
+      {(ice ? [[1.3, 1.25]] : [[4, 2.5], [-3.6, 2.5]]).map(([x, z], i) => <InAirport key={i} a={a} x={x} z={z} rot={Math.PI / 2}><group scale={ice ? 0.75 : 1.15}><VehicleModel v={planes[i]} /></group></InAirport>)}
+      <InAirport a={a} x={-a.half + 0.2} z={-half - 0.5}>
         <mesh material={M('#5a5a6a')} position={[0, 0.7, 0]}><cylinderGeometry args={[0.03, 0.03, 1.4, 5]} /></mesh>
         <mesh ref={sock} material={M('#ff7a1a')} position={[0, 1.3, 0]}><coneGeometry args={[0.12, 0.6, 8, 1, true]} /></mesh>
       </InAirport>
-    </>
-  );
-};
-
-// ---------------------------------------------------------------- the highway bridges over the Arctic Ocean (from Violet Island to the northern cities)
-const Bridges: React.FC = () => {
-  const parts = useMemo(() => HIGHWAYS.flatMap((az) => {
-    const out: { p: number; az: number }[] = [];
-    for (let p = BELT_POLAR; p <= CITY_POLAR; p += 0.5) { const d = dirAt(p, az); if (landSdf({ x: d[0], y: d[1], z: d[2] }) < 0.6) out.push({ p, az }); }
-    return out;
-  }), []);
-  // the railings: one long strip per side of each bridge (not hundreds of little boxes: far fewer draw calls)
-  const rails = useMemo(() => {
-    const runs: { p: number; az: number }[][] = [];
-    parts.forEach((q, i) => { const prev = parts[i - 1]; if (prev && prev.az === q.az && Math.abs(q.p - prev.p - 0.5) < 1e-6) runs[runs.length - 1].push(q); else runs.push([q]); });
-    return runs.filter((r) => r.length > 1).flatMap((r) => [-1, 1].map((sd) => {
-      const pts = r.map(({ p, az }) => { const d = new THREE.Vector3(...dirAt(p, az)), e = new THREE.Vector3(-Math.sin((az * Math.PI) / 180), 0, Math.cos((az * Math.PI) / 180)); return d.multiplyScalar(TR).addScaledVector(e, sd * (ROAD_HALF + 0.02)).normalize(); });
-      return wall(pts, BRIDGE_H, BRIDGE_H + 0.4); // (Golden Gate orange)
-    }));
-  }, [parts]);
-  return (
-    <>
-      {parts.filter((_, i) => i % 6 === 0).map(({ p, az }) => <AtSpot key={`${p}-${az}`} p={p} a={az}><mesh material={M('#c8c8d4')} position={[0, -0.4, 0]}><boxGeometry args={[2.4, 1.0, 0.35]} /></mesh></AtSpot>)}
-      {rails.map((g, i) => <mesh key={i} geometry={g} material={M('#e8563a')} />)}
     </>
   );
 };
@@ -697,6 +587,7 @@ const SiteView: React.FC<{ m: Mark }> = ({ m }) => {
   const smoke = useRef<THREE.Group>(null);
   useFrame(({ clock }) => { if (smoke.current) smoke.current.children.forEach((c, i) => { const t = (clock.elapsedTime * 0.35 + i / 4) % 1; c.position.y = 3.4 + t * 2.4; c.scale.setScalar(0.3 + t * 0.7); ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - t); }); });
   const label = <Billboard position={[0, m.look === 'volcano' ? 4.4 : 2.6, 0]}><Label fontSize={0.3} color="#ffffff" outlineWidth={0.06} outlineColor="#1d0b4f">{`${m.emoji || '🔬'} ${m.name}`}</Label></Billboard>;
+  const Out = m.look && OUTDOOR[m.look]; if (Out) return <AtSpot p={m.polar} a={m.az} rot={m.look === 'cadillac' || m.look === 'wigwam' ? Math.PI : 0}><Bake><Out /></Bake></AtSpot>;
   let body: React.ReactNode = null;
   switch (m.look) {
     case 'amazon': body = <>
@@ -758,7 +649,7 @@ const SiteView: React.FC<{ m: Mark }> = ({ m }) => {
       <Buoy text="🌊 11 km deep down here!" color="#46c2ff" />
     </>; break;
   }
-  return <AtSpot p={m.polar} a={m.az}>{body}{m.look !== 'patch' && m.look !== 'trench' && m.look !== 'reef' && label}</AtSpot>;
+  return <AtSpot p={m.polar} a={m.az}><Bake>{body}</Bake>{m.look !== 'patch' && m.look !== 'trench' && m.look !== 'reef' && label}</AtSpot>;
 };
 
 // ---------------------------------------------------------------- trash floating in the oceans (scoop it up with a boat, recycle it)
@@ -785,7 +676,7 @@ const OceanTrash: React.FC<{ got: number[] }> = ({ got }) => {
   return (
     <>
       {list.map((x) => got.includes(x.i) ? null : (
-        <Near key={x.i} n={x.d} deg={48}><At n={x.d} east={[-x.d[2], 0, x.d[0]]}>
+        <Near key={x.i} n={x.d} d={52}><At n={x.d} east={[-x.d[2], 0, x.d[0]]}>
           <group ref={(g) => { refs.current[x.i] = g; }}><TrashPiece id={x.item.id} /></group>
           <mesh material={RING} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.45, 0.6, 20]} /></mesh>
         </At></Near>
@@ -799,19 +690,25 @@ export const EarthCities: React.FC<{ me: React.MutableRefObject<V3>; season?: Se
   const ports = useMemo(() => PORTS.map(harborOf), []), aps = useMemo(() => airports(), []);
   return (
     <MeCtx.Provider value={me}>
-      <Sea />
+      <Sea me={me} />
+      <Clouds />
+      <Forests season={season} />
       <Roads />
-      <Bridges />
+      <HighwayScenery />
       {CITIES.map((c) => (
-        <Near key={c.id} n={cityDir(c, 0, 0)} deg={95}>
+        <Near key={c.id} n={cityDir(c, 0, 0)} d={c.r + 74}>
           <Plaza c={c} />
-          {c.lots.map((l, i) => <InCity key={i} c={c} x={l.x} z={l.z} rot={FACE[l.face]}><Lot l={l} /></InCity>)}
-          <CityDecor c={c} season={season} />
+          <Bake key={season || 'any'}>
+            {c.lots.map((l, i) => <InCity key={i} c={c} x={l.x} z={l.z} rot={FACE[l.face]}><Lot l={l} /></InCity>)}
+            <CityDecor c={c} season={season} />
+          </Bake>
         </Near>
       ))}
-      {ports.map((h) => <Near key={h.city.id} n={h.quay} deg={72}><HarborPier h={h} /></Near>)}
-      {aps.map((a) => <Near key={a.id} n={a.n} deg={72}><AirportView a={a} /></Near>)}
-      {sites.map((m) => <Near key={m.name} n={markDir(m)} deg={72}><SiteView m={m} /></Near>)}
+      {PLACES.map((p) => <Near key={p.id} n={dirAt(p.polar, p.az)} d={94}><Bake>{p.lots.map((l, i) => <InCity key={i} c={p} x={l.x} z={l.z} rot={FACE[l.face]}><Lot l={l} /></InCity>)}</Bake></Near>)}
+      {ports.map((h) => <Near key={h.city.id} n={h.quay} d={74}><HarborPier h={h} /></Near>)}
+      {aps.map((a) => <Near key={a.id} n={a.n} d={78}><AirportView a={a} /></Near>)}
+      {sites.map((m) => <Near key={m.name} n={markDir(m).toArray() as V3} d={82}><SiteView m={m} /></Near>)}
+      {GROUNDS.map((g) => { const n = groundDir(g.id); return <Near key={g.id} n={n} d={70}><At n={n} east={[n[2], 0, -n[0]]}><Buoy text={`🎣 ${g.name}: ${g.fish}`} color="#ff9a3d" /></At></Near>; })}
       <OceanTrash got={trashGot} />
       <Traffic me={me} />
     </MeCtx.Provider>

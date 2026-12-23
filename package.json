@@ -7,7 +7,9 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs && node scripts/legacy-css.mjs",
     "preview": "vite preview",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:shops": "node --disable-warning=ExperimentalWarning scripts/test-shop-exits.mjs",
+    "test:map": "node --disable-warning=ExperimentalWarning scripts/test-earth-map.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",

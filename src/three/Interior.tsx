@@ -22,9 +22,13 @@ import type { PetKind } from '../data/shop';
 import type { RealRocket } from '../data/realRockets';
 import type { LabItem } from '../data/labs';
 import { movieOf } from '../data/movies';
+import { LANDMARKS, landmarkById, type LandmarkId } from '../data/landmarks';
+import { usePassport } from '../store/passport';
+import { Exhibits, EXHIBIT_AT } from './LandmarkRooms';
 
-export type RoomId = 'garage' | 'mechanic' | 'recycle' | 'shop' | 'realty' | 'gas' | 'diner' | 'cinema';
+export type RoomId = 'garage' | 'mechanic' | 'recycle' | 'shop' | 'realty' | 'gas' | 'diner' | 'cinema' | LandmarkId;
 export type Hot =
+  | { k: 'exhibit'; room: LandmarkId; i: number; name: string }
   | { k: 'talk'; who: string; role: string; panel: RoomId }
   | { k: 'rocket'; id: string; name: string }
   | { k: 'ride'; own: boolean }
@@ -119,6 +123,15 @@ Object.assign(ROOMS, {
     staff: [S('Ray', 'Snack bar', 'cinema', [[-4.3, 4.2]], { name: 'Ray', skin: '#5c3a21', hair: '#111111', hairStyle: 'locs', shirt: '#ff5f5f', top: 'tee', build: 'boy' }),
       S('Zoe', 'Usher', 'cinema', [[5.4, 3.6], [5.4, -2.4], [-1.6, 3.6]], { name: 'Zoe', skin: '#f1c27d', hair: '#e8c35a', hairStyle: 'pigtails', shirt: '#ffd23f', top: 'tee', build: 'girl' })] },
 } as Partial<Record<RoomId, Room>>);
+// ------------------------------------------------ Earth's landmarks: three exhibits, benches to rest on and a guide who walks around
+for (const l of LANDMARKS) (ROOMS as Record<string, Room>)[l.id] = {
+  name: l.name, emoji: l.emoji, W: 18, D: 13, floor: l.floor, floorKind: l.floorKind, wall: l.wall, trim: l.trim,
+  props: [
+    { id: 'bench', x: -5.6, z: 2.6, r: Math.PI, rad: 0.8 }, { id: 'bench', x: 5.6, z: 2.6, r: Math.PI, rad: 0.8 }, { id: 'plant-monstera', x: -8.1, z: 5.4, rad: 0.5 }, { id: 'plant-monstera', x: 8.1, z: 5.4, rad: 0.5 },
+    { id: 'clock', x: 7.9, z: 0, wall: 'back', y: 2.4 },
+  ],
+  staff: [S(l.guide.name, 'Guide', l.id, [[-2.8, 0.6], [2.8, 0.6], [2.4, 2.8], [-2.4, 2.8]], l.guide.look)],
+};
 export const roomName = (id: RoomId) => `${ROOMS[id].emoji} ${ROOMS[id].name}`;
 // the movie theater's seats
 const SEATS: [number, number][] = Array.from({ length: 3 }, (_, r) => Array.from({ length: 6 }, (_, c) => [(c - 2.5) * 1.1 + 0.6, -1.6 + r * 1.6] as [number, number])).flat();
@@ -141,6 +154,7 @@ type Mover = { x: number; z: number; a: number; walk: React.MutableRefObject<num
 
 export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, active, vehicle, ownsVehicle, spec, mods, rockets, seen, brands, ev, origin, title }) => {
   const R = ROOMS[kind];
+  const mark = landmarkById(kind), passport = usePassport(), seenEx = mark ? passport.seen[mark.id] || [] : [];
   const { camera } = useThree();
   const me = useMemo<Mover>(() => ({ x: 0, z: R.D / 2 - 1.4, a: Math.PI, walk: { current: 0 } }), [R]);
   const petM = useMemo<Mover>(() => ({ x: 0.8, z: R.D / 2 - 0.8, a: Math.PI, walk: { current: 0 } }), [R]);
@@ -154,6 +168,7 @@ export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, act
     if (kind === 'garage') { b.push({ x: PODIUM[0], z: PODIUM[1], r: 2.2 }); plinthSpots.forEach(([x, z]) => b.push({ x, z, r: 0.75 })); }
     if (kind === 'mechanic') { b.push({ x: LIFT[0], z: LIFT[1], r: 1.8 }); BROKEN.forEach(([x, z]) => { b.push({ x: x - 1.0, z, r: 1.0 }, { x: x + 0.9, z, r: 1.0 }); }); }
     if (kind === 'shop' && brands.length) BRANDS.slice(0, brands.length).forEach(([x, z]) => b.push({ x, z, r: 0.6 }));
+    if (mark) EXHIBIT_AT.forEach(([x, z]) => b.push({ x, z, r: 1.75 }));
     if (kind === 'cinema') SEATS.forEach(([x, z]) => b.push({ x, z, r: 0.5 }));
     return b;
   }, [R, kind, brands.length]);
@@ -212,13 +227,14 @@ export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, act
     if (kind === 'garage') { consider(PODIUM[0], PODIUM[1], 3.3, { k: 'ride', own: ownsVehicle }); rockets.forEach((r, i) => plinthSpots[i] && consider(plinthSpots[i][0], plinthSpots[i][1], 1.7, { k: 'rocket', id: r.id, name: r.name })); }
     if (kind === 'mechanic') { consider(5.6, 4.4, 2.0, { k: 'hangar' }); consider(LIFT[0], LIFT[1], 2.6, { k: 'hangar' }); BROKEN.forEach(([x, z]) => consider(x, z, 2.4, { k: 'broken' })); }
     if (kind === 'shop') brands.forEach((b, i) => BRANDS[i] && consider(BRANDS[i][0], BRANDS[i][1], 1.5, { k: 'brand', id: b.id, name: b.name }));
+    if (mark) mark.exhibits.forEach((e, i) => consider(EXHIBIT_AT[i][0], EXHIBIT_AT[i][1], 3.1, { k: 'exhibit', room: mark.id, i, name: `${e.emoji} ${e.name}` }));
     const key = hot ? JSON.stringify(hot) : '';
     if (key !== hotKey.current) { hotKey.current = key; ev.onHot(hot); }
 
     // the camera looks in from the front and a bit above, like a dollhouse
     const cx = Math.max(-R.W / 2 + 5, Math.min(R.W / 2 - 5, me.x)) * 0.85;
     const want = new THREE.Vector3(cx, 6.3, Math.min(me.z + 7.2, R.D / 2 + 5)).add(O);
-    const look2 = new THREE.Vector3(me.x * 0.9, 0.7, me.z - 1.8).add(O);
+    const look2 = new THREE.Vector3(me.x * 0.9, mark ? 2.4 : 0.7 /* (exhibits are tall: look up at them, clear of the buttons) */, me.z - 1.8).add(O);
     if (cam.first) { cam.p.copy(want); cam.l.copy(look2); cam.first = false; } else { cam.p.lerp(want, 1 - Math.exp(-dt * 4)); cam.l.lerp(look2, 1 - Math.exp(-dt * 6)); }
     camera.position.copy(cam.p); camera.up.set(0, 1, 0); camera.lookAt(cam.l);
   });
@@ -243,13 +259,14 @@ export const Interior: React.FC<Props> = ({ kind, look, pet, petWear, input, act
       {[-1, 1].map((s) => <mesh key={'f' + s} material={wallM} position={[s * (R.W / 4 + 0.65), 0.35, R.D / 2 + 0.1]}><boxGeometry args={[R.W / 2 - 1.3, 0.7, 0.2]} /></mesh>)}
       <mesh position={[0, 0.012, R.D / 2 - 0.4]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[2.4, 0.9]} /><meshStandardMaterial color={R.trim} /></mesh>
       <Billboard position={[0, 1.2, R.D / 2 + 0.3]}><Label fontSize={0.32} color="#ffffff" outlineWidth={0.05} outlineColor="#1d0b4f">🚪 EXIT</Label></Billboard>
-      {kind !== 'cinema' && <Label position={[0, 2.95, -R.D / 2 + 0.05]} fontSize={0.55} color={R.trim} outlineWidth={0.04} outlineColor="#ffffff">{(title || `${R.emoji} ${R.name}`).toUpperCase()}</Label>}
+      {kind !== 'cinema' && !mark && <Label position={[0, 2.95, -R.D / 2 + 0.05]} fontSize={0.55} color={R.trim} outlineWidth={0.04} outlineColor="#ffffff">{(title || `${R.emoji} ${R.name}`).toUpperCase()}</Label>}
 
       {R.props.map((p, i) => {
         if (p.wall) { const w = wallPos(p); return <group key={i} position={w.pos} rotation={[0, w.rot, 0]} scale={p.s || 1}><Model id={p.id} c={p.c} /></group>; }
         return <group key={i} position={[p.x, 0, p.z]} rotation={[0, p.r || 0, 0]} scale={p.s || 1}><Model id={p.id} c={p.c} /></group>;
       })}
 
+      {mark && <Exhibits list={mark.exhibits} seen={seenEx} trim={R.trim} />}
       {kind === 'garage' && <Showroom vehicle={vehicle} rockets={rockets} seen={seen} />}
       {kind === 'cinema' && <Theater W={R.W} D={R.D} title={title} />}
       {kind === 'diner' && <Sparkles count={16} scale={[0.8, 1.6, 0.6]} position={[-1.6, 1.8, -5.0]} size={10} speed={0.5} color="#ffffff" opacity={0.6} />}

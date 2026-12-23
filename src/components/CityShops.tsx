@@ -1,7 +1,7 @@
 // The shops in Earth's cities (and the galaxy's space gas stations and Starland Park's snack stands):
 // snacks (a fun little speed boost, never hunger), souvenirs for your home, today's movie, and the business itself,
 // which you can buy like an investor so it pays you Science Coins every day.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useProgress, spend, wallet, addStars } from '../store/progress';
 import { addInv, ownedCount } from '../store/labs';
 import { learnFact, useSpace, refuel, repair } from '../store/space';
@@ -157,7 +157,8 @@ export const MyBusinesses: React.FC = () => {
 
 /** "Now entering Los Angeles!" */
 export const CityBanner: React.FC<{ city: City; onDone: () => void }> = ({ city, onDone }) => {
-  useEffect(() => { const t = setTimeout(onDone, 4200); return () => clearTimeout(t); }, [onDone]);
+  const done = useRef(onDone); done.current = onDone; // (the screen redraws often: that mustn't restart the clock)
+  useEffect(() => { const t = setTimeout(() => done.current(), 4200); return () => clearTimeout(t); }, [city]);
   return (
     <div className="hud fixed left-1/2 -translate-x-1/2 top-24 sm:top-28 z-30 pointer-events-none pop-in">
       <div className="rounded-3xl bg-gradient-to-r from-[#1d0b4f] via-[#7c4dff] to-[#1d0b4f] text-white text-center px-6 py-3 shadow-[0_8px_0_rgba(0,0,0,0.25)] border-4 border-white/70">

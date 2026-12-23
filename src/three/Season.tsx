@@ -6,7 +6,8 @@ import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { candy } from './Toys';
-import { OnGround, townPoint, buildingPoint, BUILDINGS, homePoint, carportPoint, TR, HOLI_POINT, TELE_POINT } from './Town';
+import { OnGround, townPoint, buildingPoint, BUILDINGS, homePoint, carportPoint, holiPoint, telePoint } from './Town';
+import { TR, town } from './planet';
 import { terrainHeight, terrainSolids } from './Terrain';
 import type { Season } from '../data/holidays';import { earthBusy } from '../data/earth';
 
@@ -28,9 +29,9 @@ const LOOK: Record<Season, Look> = {
 function useSpots() {
   return useMemo(() => {
     const keep: THREE.Vector3[] = [];
-    const avoid = [...BUILDINGS.map((b) => buildingPoint(b.az)), ...[0, 1, 2, 3, 4].flatMap((k) => [homePoint(k), carportPoint(k)]), HOLI_POINT, TELE_POINT].map((p) => new THREE.Vector3(...p).normalize());
+    const avoid = [...BUILDINGS.map((b) => buildingPoint(b.az)), ...[0, 1, 2, 3, 4].flatMap((k) => [homePoint(k), carportPoint(k)]), holiPoint(), telePoint()].map((p) => new THREE.Vector3(...p).normalize());
     for (let i = 0; i < 60 && keep.length < 28; i++) {
-      const polar = (24 + ((i * 17.3) % 46)) * deg, az = i * 137.5 * deg;
+      const polar = town(24 + ((i * 17.3) % 46)), az = i * 137.5 * deg;
       const n = new THREE.Vector3(...townPoint(polar, az)).normalize();
       if (terrainHeight(n) < -0.05) continue;
       if (earthBusy(n)) continue; // not on Earth's roads

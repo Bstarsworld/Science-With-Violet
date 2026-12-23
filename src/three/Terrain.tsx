@@ -3,7 +3,7 @@
 // methane lakes under orange haze on Titan, Pluto's icy heart, cloud cities over Jupiter and Saturn, and so on.
 // The ground's height is shared with the town (terrainHeight) so you walk on it, not through it.
 import { ArenaBuilding, ParkLand, Lander } from './Attractions';
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Season } from '../data/holidays';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -13,9 +13,8 @@ import { planetTexture, ringTexture, glowTexture } from './planetLook';
 import { bodyById, type Body } from '../data/universe';
 import { SURF, type SurfaceSpec, type Mark, type SkyThing } from '../data/surfaces';
 import { earthWild, landSdf, biomeAt, WATER_H } from '../data/earth';
+import { TR, setPlanet } from './planet';
 
-
-const TR = 26; // the town planet's radius (same as Town.tsx)
 const D2R = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 const pt = (polar: number, az: number) => new THREE.Vector3(Math.sin(polar * D2R) * Math.cos(az * D2R), Math.cos(polar * D2R), Math.sin(polar * D2R) * Math.sin(az * D2R));
@@ -69,7 +68,7 @@ function buildWorld(id: string): World {
   return { id, s, N, craters, deco, flats, solids, cells, streaks, duneDir: new THREE.Vector3(0.3, 0.1, 1).normalize(), bandDir: new THREE.Vector3(1, 0.25, 0.35).normalize() };
 }
 /** pick the world the town is on (call before drawing anything on it) */
-export function setTerrainWorld(id: string) { let w = worlds.get(id); if (!w) { w = buildWorld(id); worlds.set(id, w); } cur = w; return w; }
+export function setTerrainWorld(id: string) { setPlanet(id); let w = worlds.get(id); if (!w) { w = buildWorld(id); worlds.set(id, w); } cur = w; return w; }
 /** solid landmarks you bump into (unit direction + radius in world units) */
 export const terrainSolids = () => cur?.solids || [];
 /** named landmarks with a fact */
@@ -77,7 +76,7 @@ export const terrainMarks = () => (cur ? cur.s.marks.filter((m) => m.name && m.f
 const flatCloud = (p: string) => p === 'clouds' || p === 'deck';
 /** how much the ground can be bumpy here (0 in the town, 1 out in the wild) */
 function wildness(w: World, n: THREE.Vector3) {
-  const polar = Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R;
+  const polar = (Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R) * (TR / 26); // (town degrees)
   let m = smooth(27, 35, polar) * (1 - 0.75 * smooth(33, 37, polar) * (1 - smooth(46, 50, polar)));
   for (const f of w.flats) m *= smooth(f.r, f.r + 2.5, angle(f.c, n) * TR);
   if (w.id === 'earth' && m > 0) m *= earthWild(n); // Earth's roads and cities sit on flat, dry ground
@@ -91,7 +90,7 @@ export function terrainHeight(nIn: { x: number; y: number; z: number }): number 
     const s = landSdf(n);
     if (s < -0.3) return -0.42 - 0.8 * smooth(0, 4, -s - 0.3); // the sea floor gets deeper away from the coast
     const base = -0.42 * (1 - smooth(-0.3, 1.4, s));
-    return s > 1.4 ? Math.max(WATER_H + 0.08, base + wildness(w, n) * w.s.rough * w.N(n, 2.2) * smooth(1.4, 3.5, s)) : base;
+    return s > 1.4 ? Math.max(WATER_H + 0.08, base + wildness(w, n) * w.s.rough * 1.6 * w.N(n, 5) * smooth(1.4, 5, s)) : base;
   }
   const m = wildness(w, n);
   let h = m * w.s.rough * w.N(n, 2.2);
@@ -109,7 +108,7 @@ const C = (h: string) => new THREE.Color(h);
 function paint(w: World, n: THREE.Vector3, out: THREE.Color) {
   const s = w.s, N = w.N, [c0, c1, c2] = s.ground.map(C), acc = C(s.accent || s.ground[1]), acc2 = C(s.accent2 || s.ground[2]);
   const m = w.id === 'earth' ? 0 : wildness(w, n), polar = Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R; // (Earth's colors come from its map below)
-  const a = N(n, 2.5), b = N(n, 6, 3), big = N(n, 0.9, 11);
+  const z = w.id === 'earth' ? 3.4 : 1, a = N(n, 2.5 * z), b = N(n, 6 * z, 3), big = N(n, 0.9, 11);
   out.copy(c0).lerp(c1, smooth(0.05, 0.8, a) * 0.7).lerp(c2, smooth(0.1, 0.8, -a) * 0.5);
   switch (s.pattern) {
     case 'regolith':
@@ -196,6 +195,8 @@ function paint(w: World, n: THREE.Vector3, out: THREE.Color) {
         if (bio === 'ice') { out.copy(C('#f4faff')).lerp(C('#cfe6ff'), smooth(0.2, 0.9, a) * 0.6); break; }
         if (bio === 'desert') { out.copy(C('#ecd08a')).lerp(C('#d9b066'), smooth(0, 0.9, b) * 0.6); break; }
         if (bio === 'outback') { out.copy(C('#c8643a')).lerp(C('#e08a4a'), smooth(0, 0.9, b) * 0.5); break; }
+        if (bio === 'plains') { out.copy(C('#d9cf6a')).lerp(C('#a8cf5a'), smooth(-0.2, 0.7, a) * 0.8); break; }
+        if (bio === 'canyon') { out.copy(C('#d98a52')).lerp(C('#c25a38'), smooth(0, 0.8, b) * 0.6).lerp(C('#e8b880'), smooth(0.2, 0.9, a) * 0.4); break; }
         if (bio === 'jungle') { out.copy(C('#2a8a4a')).lerp(C('#1f6e3a'), smooth(0, 0.9, a) * 0.6); break; }
         if (b > 0.6) out.lerp(C('#ffe680'), 0.25);
         break;
@@ -242,19 +243,81 @@ function lumpy(detail = 1, seed = 3, squash = 0.8) {
 const ROCKY = ['regolith', 'rust', 'comet', 'sulfur'];
 /** the season paints the dry land (the sea stays blue): white snow in winter, fresh green in spring, deep green in summer, gold and orange in fall */
 const SNOW = new THREE.Color('#f4f8ff'), SPRING = new THREE.Color('#a6ec72'), SUMMER = new THREE.Color('#36b848'), GOLD = new THREE.Color('#e8b03c'), RUST = new THREE.Color('#d0662a'), tint = new THREE.Color();
-function seasonOn(season: Season, n: THREE.Vector3, c: THREE.Color) {
-  if (terrainHeight(n) < -0.05) return; // the sea
+const FLIP: Record<Season, Season> = { winter: 'summer', summer: 'winter', spring: 'fall', fall: 'spring' };
+/** the season at a spot on Earth: south of the equator it's the opposite one, and near the equator (and in the deserts) it stays warm all year */
+export function seasonHere(season: Season | undefined, n: { x: number; y: number; z: number }): Season | undefined {
+  if (!season) return undefined;
+  const lat = 90 - Math.acos(Math.max(-1, Math.min(1, n.y))) / D2R; if (Math.abs(lat) < 24.5) return undefined;
+  const bio = biomeAt(n); if (bio === 'desert' || bio === 'outback' || bio === 'canyon' || bio === 'jungle' || bio === 'ice' || (bio === 'beach' && lat < 60)) return undefined;
+  return lat < 0 ? FLIP[season] : season;
+}
+function seasonOn(season0: Season, n: THREE.Vector3, c: THREE.Color) {
+  const season = seasonHere(season0, n); if (!season) return;
   const patch = 0.5 + 0.5 * Math.sin(n.x * 9.1 + Math.cos(n.z * 7.3) * 2) * Math.cos(n.y * 8.7 - n.z * 5.2);
   if (season === 'winter') c.lerp(SNOW, 0.72 + 0.25 * patch);
   else if (season === 'spring') c.lerp(SPRING, 0.25);
   else if (season === 'summer') c.lerp(SUMMER, 0.22);
   else c.lerp(tint.copy(GOLD).lerp(RUST, patch), 0.4 + 0.2 * patch);
 }
-export const Terrain: React.FC<{ b: Body; season?: Season }> = ({ b, season }) => {
+// Earth is big, so its ground is made in 320 pieces: the ones around you first, then the rest a few at a time while you play.
+// Pieces over the horizon aren't drawn.
+type Piece = { mid: THREE.Vector3; geo: THREE.BufferGeometry | null; corners: [THREE.Vector3, THREE.Vector3, THREE.Vector3] };
+const SPLIT = 22; // each piece's edge is split into this many steps (about 2 world units each)
+function earthPieces(): Piece[] {
+  const p = new THREE.IcosahedronGeometry(1, 3).attributes.position, out: Piece[] = []; // (detail 3: 20 × 16 triangles)
+  for (let i = 0; i < p.count; i += 3) { const c = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k).normalize()) as Piece['corners']; out.push({ mid: c[0].clone().add(c[1]).add(c[2]).normalize(), geo: null, corners: c }); }
+  return out;
+}
+const upAt = (n: THREE.Vector3, out: THREE.Vector3) => { // which way the ground faces at a spot
+  const e = 1.2 / TR, t1 = new THREE.Vector3().crossVectors(n, Math.abs(n.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize(), t2 = new THREE.Vector3().crossVectors(n, t1), q = new THREE.Vector3();
+  const h = terrainHeight(n), hx = terrainHeight(q.copy(n).addScaledVector(t1, e)), hz = terrainHeight(q.copy(n).addScaledVector(t2, e));
+  return out.copy(n).addScaledVector(t1, -(hx - h) / 1.2).addScaledVector(t2, -(hz - h) / 1.2).normalize();
+};
+function buildPiece(w: World, q: Piece, season?: Season) {
+  const N = SPLIT, count = ((N + 1) * (N + 2)) / 2, pos = new Float32Array(count * 3), col = new Float32Array(count * 3), nor = new Float32Array(count * 3), idx: number[] = [], v = new THREE.Vector3(), c = new THREE.Color(), u = new THREE.Vector3();
+  const at = (i: number, j: number) => (i * (i + 1)) / 2 + j; // row i has i+1 points
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= i; j++) {
+    v.copy(q.corners[0]).multiplyScalar(N - i).addScaledVector(q.corners[1], i - j).addScaledVector(q.corners[2], j).normalize(); const k = at(i, j) * 3;
+    const sea = landSdf(v) < -9;
+    if (sea) c.set('#1d4f8a'); else { paint(w, v, c); if (season) seasonOn(season, v, c); }
+    col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+    if (sea) u.copy(v); else upAt(v, u);
+    nor[k] = u.x; nor[k + 1] = u.y; nor[k + 2] = u.z;
+    v.multiplyScalar(TR + terrainHeight(v)); pos[k] = v.x; pos[k + 1] = v.y; pos[k + 2] = v.z;
+    if (i < N) { idx.push(at(i, j), at(i + 1, j), at(i + 1, j + 1)); if (j < i) idx.push(at(i, j), at(i + 1, j + 1), at(i, j + 1)); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere();
+  q.geo = g;
+}
+const EarthGround: React.FC<{ w: World; season?: Season; me: React.MutableRefObject<[number, number, number]> }> = ({ w, season, me }) => {
+  const g = useRef<THREE.Group>(null), you = useMemo(() => new THREE.Vector3(), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }), []);
+  const pieces = useMemo(() => { const l = earthPieces(); you.set(...me.current).normalize(); for (const q of l) if (q.mid.dot(you) > Math.cos(50 / TR)) buildPiece(w, q, season); return l; }, [w, season]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => pieces.forEach((q) => q.geo?.dispose()), [pieces]);
+  useFrame(() => {
+    if (!g.current) return; you.set(...me.current).normalize();
+    const end = performance.now() + 6; let near: Piece | null = null, best = -2;
+    const far = Math.cos(118 / TR);
+    g.current.children.forEach((m, i) => { const q = pieces[i], d = q.mid.dot(you); m.visible = !!q.geo && d > far; if (!q.geo && d > best) { best = d; near = q; } });
+    while (near) { // make a few more pieces, nearest first
+      const q: Piece = near; buildPiece(w, q, season); const m = g.current.children[pieces.indexOf(q)] as THREE.Mesh; m.geometry = q.geo!;
+      if (performance.now() > end) break; near = null; best = -2; for (const x of pieces) if (!x.geo) { const d = x.mid.dot(you); if (d > best) { best = d; near = x; } }
+    }
+  });
+  return <group ref={g}>{pieces.map((q, i) => <mesh key={i} material={mat} geometry={q.geo || EMPTY} />)}</group>;
+};
+const EMPTY = new THREE.BufferGeometry();
+
+export const Terrain: React.FC<{ b: Body; season?: Season; me: React.MutableRefObject<[number, number, number]> }> = ({ b, season, me }) => {
+  const w = setTerrainWorld(b.id);
+  if (b.id === 'earth') return <><EarthGround w={w} season={season} me={me} />{w.s.marks.map((m, i) => <Landmark key={i} m={m} i={i} />)}</>;
+  return <SmallTerrain b={b} />;
+};
+const SmallTerrain: React.FC<{ b: Body }> = ({ b }) => {
   const w = setTerrainWorld(b.id), s = w.s;
   const geo = useMemo(() => {
     const cloud = flatCloud(s.pattern);
-    const g = new THREE.IcosahedronGeometry(TR, b.id === 'earth' ? 44 : 34); const pos = g.attributes.position as THREE.BufferAttribute; // (Earth: finer, for smooth coastlines)
+    const g = new THREE.IcosahedronGeometry(TR, 34); const pos = g.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3), v = new THREE.Vector3(), c = new THREE.Color(), cen = new THREE.Vector3();
     const seen = new Map<string, [number, number, number, number]>(); // each corner is shared by ~6 triangles: work it out once
     const perFace = ROCKY.includes(s.pattern); // rocky worlds get crisp facets; ice, clouds and grass get smooth color
@@ -265,7 +328,7 @@ export const Terrain: React.FC<{ b: Body; season?: Season }> = ({ b, season }) =
       } else for (let k = 0; k < 3; k++) {
         v.fromBufferAttribute(pos, i + k); const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`, got = seen.get(key);
         if (got) { col.set([got[0], got[1], got[2]], (i + k) * 3); continue; }
-        v.normalize(); paint(w, v, c); if (season) seasonOn(season, v, c); col.set([c.r, c.g, c.b], (i + k) * 3); seen.set(key, [c.r, c.g, c.b, NaN]);
+        v.normalize(); paint(w, v, c); col.set([c.r, c.g, c.b], (i + k) * 3); seen.set(key, [c.r, c.g, c.b, NaN]);
       }
       for (let k = 0; k < 3; k++) {
         v.fromBufferAttribute(pos, i + k); const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`, got = seen.get(key);
@@ -275,7 +338,7 @@ export const Terrain: React.FC<{ b: Body; season?: Season }> = ({ b, season }) =
       }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
-  }, [w, s, season]);
+  }, [w, s]);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 - (s.shine || 0) * 0.65, metalness: s.pattern === 'deck' ? 0.4 : 0, flatShading: ROCKY.includes(s.pattern) || s.pattern === 'grooves' }), [s]);
   return (
     <>
@@ -565,7 +628,8 @@ const Dome: React.FC<{ s: SurfaceSpec }> = ({ s }) => {
     for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 380; const t = haze ? smooth(-0.05, 0.16, y) : smooth(-0.15, 0.75, y); c.copy(hor).lerp(top, t); if (haze && y > -0.05 && y < 0.1) c.lerp(C('#7aa8ff'), 0.35 * (1 - Math.abs(y - 0.02) / 0.08)); col.push(c.r, c.g, c.b); }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return geo;
   }, [s]);
-  useFrame(() => { const m = g.current; if (!m) return; m.position.copy(camera.position); m.quaternion.setFromUnitVectors(UP, camera.up); });
+  const inv = useMemo(() => new THREE.Matrix4(), []), q = useMemo(() => new THREE.Quaternion(), []);
+  useFrame(() => { const m = g.current; if (!m?.parent) return; m.parent.updateWorldMatrix(true, false); m.position.copy(camera.position).applyMatrix4(inv.copy(m.parent.matrixWorld).invert()); m.quaternion.setFromUnitVectors(UP, camera.up).premultiply(m.parent.getWorldQuaternion(q).invert()); }); // (the sky around it may be turning)
   return <mesh ref={g} geometry={geo} renderOrder={-10}><meshBasicMaterial vertexColors side={THREE.BackSide} depthWrite={false} fog={false} /></mesh>;
 };
 const charonTex = () => {
@@ -645,7 +709,7 @@ const SkyClouds: React.FC<{ color: string; n: number; high: number }> = ({ color
 export const TerrainSky: React.FC<{ b: Body }> = ({ b }) => {
   const s = setTerrainWorld(b.id).s; const sky = s.sky;
   const glow = useMemo(() => glowTexture('#fff2cc'), []);
-  const sunP = useMemo(() => SUN_DIR.clone().multiplyScalar(300), []);
+  const sunP = useMemo(() => SUN_DIR.clone().multiplyScalar(300).add(new THREE.Vector3(0, TR - 26, 0)), [b.id]);
   const fog = sky.fog;
   return (
     <>
@@ -665,7 +729,7 @@ export const TerrainSky: React.FC<{ b: Body }> = ({ b }) => {
       {sky.extras?.includes('aurora') && <Aurora />}
       {sky.extras?.includes('lightning') && <Lightning />}
       {sky.extras?.includes('streaks') && <Streaks />}
-      {sky.extras?.includes('clouds') && <SkyClouds color={b.id === 'venus' ? '#f6dc9a' : '#ffffff'} n={b.id === 'venus' ? 18 : 14} high={b.id === 'venus' ? 16 : 13} />}
+      {sky.extras?.includes('clouds') && b.id !== 'earth' && <SkyClouds color={b.id === 'venus' ? '#f6dc9a' : '#ffffff'} n={b.id === 'venus' ? 18 : 14} high={b.id === 'venus' ? 16 : 13} />}
     </>
   );
 };

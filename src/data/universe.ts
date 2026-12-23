@@ -13,11 +13,19 @@ export type Step =
   | { k: 'collect'; n: number; thing: string; emoji: string; say: string }
   | { k: 'visit'; b: BuildingId; say: string }
   | { k: 'ride'; secs: number; say: string }
-  | { k: 'quiz'; q: string; a: string[]; right: number; fact: string };
+  | { k: 'quiz'; q: string; a: string[]; right: number; fact: string }
+  // Earth's big missions
+  | { k: 'city'; id: string; say: string } // get to a city
+  | { k: 'mark'; site: string; name: string; say: string } // walk up to a famous place outdoors
+  | { k: 'stamp'; room: string; say: string } // go inside a landmark and earn its passport stamp
+  | { k: 'circle'; place: string; say: string } // sail all the way around an island
+  | { k: 'catch'; n: number; say: string } // catch crates of fish
+  | { k: 'sell'; n: number; say: string } // sell crates of fish at a harbor
+  | { k: 'oceans'; n: number; say: string }; // sail on different oceans
 export type Quest = { id: string; title: string; intro: string; steps: Step[]; coins: number; prize?: string; done: string };
 
 export type Gear = { id: string; name: string; emoji: string; what: string };
-export type Vehicle = { id: string; name: string; emoji: string; model: 'bike' | 'rover' | 'blimp' | 'glider' | 'sled' | 'sub' | 'drone' | 'hopper' | 'board' | 'jetpack' | 'crawler' | 'sail' | 'car' | 'kart' | 'scooter' | 'monster' | 'boat' | 'balloon' | 'bobsled' | 'ufo' | 'mech' | 'plane' | 'sailboat'; price: number; speed: number; what: string; c?: string; c2?: string /* paint colors */ };
+export type Vehicle = { id: string; name: string; emoji: string; model: 'bike' | 'rover' | 'blimp' | 'glider' | 'sled' | 'sub' | 'drone' | 'hopper' | 'board' | 'jetpack' | 'crawler' | 'sail' | 'car' | 'kart' | 'scooter' | 'monster' | 'boat' | 'balloon' | 'bobsled' | 'ufo' | 'mech' | 'plane' | 'sailboat' | 'rowboat' | 'jetski' | 'fishboat' | 'yacht'; price: number; speed: number; what: string; c?: string; c2?: string /* paint colors */ };
 export type Land = {
   surface: Surface; weather: Weather; town: string; outpost?: boolean;
   palette: { ground: string; ground2: string; sky: string; fog: string; light: string; accent: string };
@@ -157,6 +165,60 @@ export const BODIES: Body[] = [
           { k: 'visit', b: 'recycle', say: 'Visit the Recycling Center to see what happens to space junk.' },
           quiz('Why is space junk a problem?', ['It zooms so fast it can hit spacecraft', 'It smells bad', 'It makes noise'], 0, 'Junk near Earth can go about 28,000 km/h, so even a tiny chip of paint can dent a spacecraft window!'),
         ], coins: 10, done: 'Thanks for helping keep space clean!' },
+        { id: 'earth-road', title: 'Coast to Coast Road Trip', intro: 'Drive all the way across America, from New York to Los Angeles, and stop at the sights along the way!', steps: [
+          { k: 'city', id: 'nyc', say: 'Get to New York City. Fly from Violet Island Airport ✈️ or sail from the harbor ⚓.' },
+          { k: 'mark', site: 'bean', name: 'The Bean, Chicago', say: 'Follow the highway west to The Bean in Chicago.' },
+          { k: 'stamp', room: 'arch', say: 'Go inside the Gateway Arch in St. Louis and earn its stamp.' },
+          { k: 'mark', site: 'whale', name: 'The Blue Whale of Catoosa', say: 'Find the Blue Whale beside the road in Oklahoma.' },
+          { k: 'mark', site: 'cadillac', name: 'Cadillac Ranch, Texas', say: 'Find the painted cars at Cadillac Ranch in Texas.' },
+          { k: 'mark', site: 'canyon', name: 'The Grand Canyon', say: 'See the Grand Canyon in Arizona.' },
+          { k: 'city', id: 'la', say: 'Drive on to Los Angeles, on the Pacific coast!' },
+          quiz('Where does the real Route 66 go?', ['From Chicago to the Los Angeles coast', 'From New York to London', 'All the way around the Moon'], 0, 'Route 66 opened in 1926 and ran about 3,900 km from Chicago to Santa Monica, beside Los Angeles. People call it the Mother Road.'),
+        ], coins: 40, done: 'You drove from the Atlantic to the Pacific! In real life that’s about 4,500 km.' },
+        { id: 'earth-liberty', title: 'Sail Around Lady Liberty', intro: 'The Statue of Liberty stands on her own island. Take a boat or a jet ski all the way around her!', steps: [
+          { k: 'circle', place: 'liberty', say: 'Launch a boat at New York’s harbor and sail all the way around the Statue of Liberty.' },
+          { k: 'stamp', room: 'liberty', say: 'Hop off on Liberty Island, go inside the statue and earn its stamp.' },
+          { k: 'stamp', room: 'ellis', say: 'Ellis Island is right next door. Visit its museum and earn the stamp.' },
+          quiz('Which island is the Statue of Liberty on?', ['Liberty Island', 'Ellis Island', 'Coney Island'], 0, 'She stands on Liberty Island. Ellis Island, right next door, is where more than 12 million people arrived to start new lives in America.'),
+        ], coins: 30, done: 'What a view! Lady Liberty has welcomed ships since 1886.' },
+        { id: 'earth-fish', title: 'Feed the City', intro: 'Cities need food from the sea. Catch some fish, but leave enough for tomorrow!', steps: [
+          { k: 'catch', n: 3, say: 'Take a fishing boat to a fishing ground (look for the buoys 🎣 on the map) and catch 3 crates of fish.' },
+          { k: 'sell', n: 3, say: 'Sell 3 crates at any city’s harbor.' },
+          quiz('What is overfishing?', ['Catching fish faster than they can have babies', 'Fishing on a rainy day', 'Eating fish for breakfast'], 0, 'If too many fish are caught, there aren’t enough left to have babies, and the fish can disappear. Resting a fishing ground lets them come back.'),
+        ], coins: 25, done: 'The city eats well, and there are still fish in the sea. That’s smart fishing!' },
+        { id: 'earth-dino', title: 'Fossil Detective', intro: 'Two museums on two coasts hold clues to giant animals from long ago.', steps: [
+          { k: 'stamp', room: 'amnh', say: 'Meet the T. rex at the Museum of Natural History in New York.' },
+          { k: 'stamp', room: 'labrea', say: 'Now see the mammoths at the La Brea Tar Pits in Los Angeles.' },
+          quiz('Did a T. rex ever meet a mammoth?', ['No, they lived millions of years apart', 'Yes, they were best friends', 'Yes, every winter'], 0, 'T. rex died out 66 million years ago. The mammoths at La Brea lived in the last 50,000 years or so. You live much closer in time to the mammoths than T. rex did!'),
+        ], coins: 30, done: 'Case solved, fossil detective!' },
+        { id: 'earth-towers', title: 'Tower Hunter', intro: 'Three famous towers, in three cities, on three continents. Go inside them all!', steps: [
+          { k: 'stamp', room: 'empire', say: 'Go up the Empire State Building in New York.' },
+          { k: 'stamp', room: 'bigben', say: 'Visit Big Ben in London.' },
+          { k: 'stamp', room: 'tokyotower', say: 'Visit Tokyo Tower in Tokyo.' },
+          quiz('Which of the three is the tallest?', ['The Empire State Building', 'Big Ben’s tower', 'Tokyo Tower'], 0, 'With its antenna the Empire State Building is 443 meters tall. Tokyo Tower is 333 meters, and Big Ben’s tower is 96.'),
+        ], coins: 35, done: 'You’ve seen the world from the top!' },
+        { id: 'earth-space', title: 'Calling Mars', intro: 'Los Angeles is where people talk to robots on Mars. Find out how!', steps: [
+          { k: 'stamp', room: 'griffith', say: 'Look through the telescope at Griffith Observatory in Los Angeles.' },
+          { k: 'stamp', room: 'jpl', say: 'Visit the Jet Propulsion Lab, where Mars rovers are built.' },
+          quiz('How do we talk to a rover on Mars?', ['With radio waves and giant dish antennas', 'By shouting really loud', 'With a very long wire'], 0, 'Radio waves travel at the speed of light, and they still take between about 3 and 22 minutes to reach Mars!'),
+        ], coins: 25, done: 'Message received, mission control!' },
+        { id: 'earth-oceans', title: 'Around the World by Boat', intro: 'All the oceans join up, so a boat can sail right around the planet. Try it!', steps: [
+          { k: 'oceans', n: 4, say: 'Sail a boat on 4 different oceans or seas.' },
+          { k: 'stamp', room: 'reef', say: 'Visit the Reef Aquarium in Sydney and earn its stamp.' },
+          quiz('Which ocean is the biggest?', ['The Pacific', 'The Arctic', 'The Atlantic'], 0, 'The Pacific Ocean is so big that all the land on Earth could fit inside it.'),
+        ], coins: 40, done: 'You’re a real ocean explorer!' },
+        { id: 'earth-islands', title: 'Island Hopper', intro: 'Some islands are the tops of volcanoes, and some have animals found nowhere else.', steps: [
+          { k: 'mark', site: 'hawaii', name: 'Hawaii', say: 'Sail or fly to Hawaii, in the middle of the Pacific.' },
+          { k: 'mark', site: 'galapagos', name: 'The Galápagos Islands', say: 'Find the giant tortoises of the Galápagos, off South America.' },
+          { k: 'mark', site: 'iceland', name: 'Iceland’s geysers', say: 'See the geysers of Iceland, in the North Atlantic.' },
+          quiz('How were these islands made?', ['Volcanoes under the sea built them up', 'People dug them', 'They fell from space'], 0, 'Hot melted rock came up from the sea floor, cooled and piled up until it poked out of the water.'),
+        ], coins: 40, done: 'Three volcano islands in one trip!' },
+        { id: 'earth-time', title: 'Time Traveler', intro: 'Visit three places that tell us about time, from today to hundreds of thousands of years ago.', steps: [
+          { k: 'stamp', room: 'greenwich', say: 'Stand where the world’s time begins, at Greenwich in London.' },
+          { k: 'stamp', room: 'giza', say: 'Go inside a 4,500-year-old pyramid in Cairo.' },
+          { k: 'stamp', room: 'station', say: 'See ancient ice at the Science Base in Antarctica.' },
+          quiz('How can ice tell us about long ago?', ['Tiny bubbles in it hold air from long ago', 'It has dates written on it', 'It tastes like history'], 0, 'Snow piles up every year and traps little bubbles of air. The oldest ice cores drilled so far hold air that is over 800,000 years old.'),
+        ], coins: 40, done: 'You traveled 800,000 years without a time machine!' },
       ],
       vehicle: { id: 'e-bike', name: 'Electric Bike', emoji: '🚲', model: 'bike', price: 0, speed: 1.8, what: 'Runs on a battery, so it doesn’t make smoke. Free for every scientist!' },
     },

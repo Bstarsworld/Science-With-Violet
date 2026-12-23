@@ -20,6 +20,11 @@ const EXTRA: Record<string, Row[]> = {
     ['beach-buggy', 'Beach Buggy', '🏖️', 'kart', '#ffd23f', '#46c2ff', 50, 2.3, 'Only in summer! Big soft tires float over sand.', 'summer'],
     ['biplane', 'Biplane', '🛩️', 'plane', '#ff3b3b', '#ffd23f', 120, 3.0, 'Two wings stacked up give lots of lift. The Wright brothers’ first airplane, in 1903, was a biplane. Fly it over the oceans to any continent!'],
     ['sailboat', 'Sailboat', '⛵', 'sailboat', '#ffffff', '#46c2ff', 65, 2.3, 'The wind pushes on the sail, so it needs no fuel at all. Sail it across the oceans to other continents!'],
+    // (boats are sold at the harbors, not at the dealership)
+    ['rowboat', 'Little Motorboat', '🛶', 'rowboat', '#c89a64', '#ff5fa2', 0, 1.8, 'Free for every scientist! Boats float because they push water out of the way, and the water pushes back.'],
+    ['jet-ski', 'Jet Ski', '🌊', 'jetski', '#ff5fa2', '#ffd23f', 45, 2.9, 'It sucks in water and shoots it out the back. Pushing water backward pushes you forward: that’s Newton’s third law!'],
+    ['fishing-boat', 'Fishing Boat', '🎣', 'fishboat', '#1f5fd6', '#ffffff', 40, 2.0, 'Has a net and room for 5 crates of fish. Sail to a fishing ground, then sell your catch at any harbor.'],
+    ['explorer-yacht', 'Explorer Yacht', '🛥️', 'yacht', '#ffffff', '#46c2ff', 160, 3.1, 'A big, fast ship for ocean scientists, with radar and a deck on top. Great for sailing all the way around the world.'],
   ],
   mercury: [
     ['sun-shade-car', 'Sun Shade Car', '🚗', 'car', '#c0c0c0', '#ffd23f', 45, 2.0, 'Shiny paint bounces back Mercury’s fierce sunlight.'],
@@ -243,6 +248,8 @@ export function ridesFor(world: string): Ride[] {
   const b = bodyById(world); if (!b?.land) return [];
   r = [b.land.vehicle, ...(EXTRA[world] || []).map(toRide)]; cache.set(world, r); return r;
 }
+/** boats that sail Earth's oceans (they're sold, launched and parked at the harbors) */
+export const isBoat = (v: Pick<Vehicle, 'model'> | null | undefined) => !!v && ['boat', 'sailboat', 'rowboat', 'jetski', 'fishboat', 'yacht'].includes(v.model);
 export const rideById = (id: string): Ride | undefined => { for (const b of BODIES) if (b.land) { const v = ridesFor(b.id).find((x) => x.id === id); if (v) return v; } return undefined; };
 /** a small number for a ride (world × 16 + place), sent online so other kids see it; 0 = on foot */
 export function rideCode(id: string | null | undefined): number {

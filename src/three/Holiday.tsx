@@ -7,7 +7,8 @@ import { useFrame } from '@react-three/fiber';
 import { Billboard, Sparkles } from '@react-three/drei';
 import { Label } from './Label';
 import { candy } from './Toys';
-import { OnGround, townPoint, buildingPoint, BUILDINGS, TR, HOLI_POINT } from './Town';
+import { OnGround, townPoint, buildingPoint, BUILDINGS, holiPoint } from './Town';
+import { TR, town } from './planet';
 import { type Holiday, type HolidayId, useNow, newYearAt } from '../data/holidays';
 
 type Prop = 'present' | 'cane' | 'snowman' | 'balloon' | 'heart' | 'egg' | 'flower' | 'pumpkin' | 'jack' | 'lantern' | 'diya' | 'clover' | 'gold' | 'star' | 'pie';
@@ -44,8 +45,8 @@ export const HolidayDecor: React.FC<{ h: Holiday }> = ({ h }) => {
   return (
     <>
       <ShopLights colors={kit.lights} />
-      <OnGround p={HOLI_POINT}><Centerpiece h={h} kit={kit} /></OnGround>
-      {SPOTS.map(([p, a], i) => <OnGround key={i} p={townPoint(p * deg, a * deg)}><PropModel kind={kit.props[i % kit.props.length]} color={kit.lights[i % kit.lights.length]} seed={i} /></OnGround>)}
+      <OnGround p={holiPoint()}><Centerpiece h={h} kit={kit} /></OnGround>
+      {SPOTS.map(([p, a], i) => <OnGround key={i} p={townPoint(town(p), a * deg)}><PropModel kind={kit.props[i % kit.props.length]} color={kit.lights[i % kit.lights.length]} seed={i} /></OnGround>)}
       {kit.fall?.map((c) => <Sparkles key={c} count={Math.round(120 / kit.fall!.length)} scale={[60, 30, 60]} position={[0, TR + 8, 0]} size={5} speed={0.6} color={c} />)}
       {kit.fireworks && <Fireworks colors={kit.fireworks} />}
     </>
