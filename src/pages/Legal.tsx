@@ -26,7 +26,7 @@ const Contact: React.FC = () => (
 // ---------------------------------------------------------------- online safety guide
 export const OnlineSafetyPage: React.FC = () => (
   <Page kicker="For parents & guardians" title="Online play, explained">
-    <p className="text-xl">Science with Violet works fully <b>offline</b> by default: no accounts, no chat, nothing sent anywhere. <b>Planet Violet Online</b> is an extra you can turn on, so your child can play Space Explorers with friends, visit their labs and race rockets.</p>
+    <p className="text-xl">Science with Violet works fully <b>offline</b> by default: no account needed, no chat, nothing sent anywhere. <b>Planet Violet Online</b> is an extra you can turn on, so your child can play Space Explorers with friends, visit their labs and race rockets.</p>
     <Box tone="bg-mint/15">
       <div className="font-display text-xl text-white">How we keep it safe</div>
       <ul className="mt-3 space-y-2 list-disc pl-5">
@@ -77,15 +77,16 @@ export const OnlineSafetyPage: React.FC = () => (
 // ---------------------------------------------------------------- privacy policy
 export const PrivacyPage: React.FC = () => (
   <Page kicker={`Effective ${EFFECTIVE}`} title="Privacy policy">
-    <p>Science with Violet is made for kids. This policy explains what information we collect, why, and the choices parents and guardians have. It covers the website at sciencewithviolet.com and Planet Violet Online, our optional multiplayer mode.</p>
+    <p>Science with Violet is made for kids. This policy explains what information we collect, why, and the choices parents and guardians have. It covers the website at sciencewithviolet.com, our optional family accounts, and Planet Violet Online, our optional multiplayer mode.</p>
     <Box tone="bg-mint/15">
       <div className="font-display text-xl text-white">The short version</div>
       <ul className="mt-2 list-disc pl-5 space-y-1">
-        <li>Without online play, all game progress stays on your device. We don’t receive it.</li>
+        <li>Without a family account or online play, all game progress stays on your device. We don’t receive it.</li>
+        <li>A family account is optional. A parent signs in, never a child, and we save only game progress under made-up nicknames.</li>
         <li>Online play is off until a parent or guardian turns it on.</li>
         <li>Online play never asks for names, emails, photos, locations or birthdays, and kids can’t type messages to each other.</li>
         <li>No ads, no tracking, and we never sell or share personal information.</li>
-        <li>Parents can see, download and delete their child’s online data at any time.</li>
+        <li>Parents can see, download and delete their child’s saved and online data at any time.</li>
       </ul>
     </Box>
 
@@ -93,8 +94,19 @@ export const PrivacyPage: React.FC = () => (
     <p>{OPERATOR.site} is produced and operated by:</p>
     <Contact />
 
-    <H id="offline">Playing without online play</H>
+    <H id="offline">Playing without an account or online play</H>
     <p>Everything your child makes and earns (their scientist, Science Coins, labs, rockets, photos and the name they type for their scientist) is saved only in your browser’s storage on your device. It is never sent to us. Clearing your browser’s site data deletes it. The website has no ads, no analytics and no social media trackers. Our fonts come from our own website. On pages with videos, your browser loads video pictures from YouTube, and our videos play from YouTube in its privacy-enhanced mode. Like any website, those services receive your device’s IP address, and YouTube’s own privacy policy applies when a video plays.</p>
+
+    <H id="family">Family accounts: what we collect</H>
+    <p>A family account is optional. It lets a child’s game follow them to another device. Only a parent or guardian may create one, by signing in with their own Google account and giving permission. Children don’t sign in, and we never ask for a child’s name, age, email or photo.</p>
+    <p><b>About the parent.</b> When you sign in with Google, Google sends us your email address, your name, a link to your Google profile picture and a Google account number. We use them only to sign you in and to answer you if you write to us about your account. We also keep the date you gave permission, which version of this policy you agreed to, and when your family last played. Our sign-in system keeps the internet address and browser type of each sign-in to protect your account. We never see your Google password.</p>
+    <p><b>About each child’s player.</b></p>
+    <ul className="list-disc pl-5 space-y-1.5">
+      <li><b>A random player number, a nickname</b> built from our word lists (like “Cosmic Otter”) <b>and a picture</b> picked from our list.</li>
+      <li><b>Game progress</b>: Science Coins, badges, missions, discoveries, scores, labs, robots, rides, pets, coloring pages, and the colors and styles of their scientist.</li>
+    </ul>
+    <p><b>What stays on your device.</b> The name typed for a scientist, photos taken in the game, and everything about online play are never uploaded to the family account. Family accounts and online play are kept in separate systems, and we don’t connect them.</p>
+    <p>If you sign in but don’t give permission, we delete your sign-in within about a week.</p>
 
     <H id="online">Planet Violet Online: what we collect</H>
     <p>Only if a parent or guardian turns online play on, our game server keeps:</p>
@@ -112,10 +124,10 @@ export const PrivacyPage: React.FC = () => (
     </ul>
     <p>While your child plays, the server also passes along live game information: where their scientist is standing, which preset phrase or emote they used, and race positions and times. This is shared with the other players in the same world and is not stored.</p>
     <p><b>Internet (IP) addresses.</b> Every connection on the internet uses one. Our server uses it only in memory, to limit how many connections can come from one place, and never stores or logs it. Our network provider, Cloudflare, handles it to deliver the connection.</p>
-    <p><b>We do not collect</b> names, email addresses, phone numbers, home or school addresses, photos, video, voice recordings, precise location, birthdays, contacts or any typed messages.</p>
+    <p><b>Online play does not collect</b> names, email addresses, phone numbers, home or school addresses, photos, video, voice recordings, precise location, birthdays, contacts or any typed messages.</p>
 
     <H>How we use it</H>
-    <p>Only to run online play and keep it safe: showing your child’s scientist to other players in the same world, friends, shared labs and races, moderation, rate limits and blocking, and fixing problems. We never use it for advertising, building profiles or contacting your child.</p>
+    <p>We use family accounts only to save each child’s game and load it on your family’s devices. We use online play information only to run online play and keep it safe: showing your child’s scientist to other players in the same world, friends, shared labs and races, moderation, rate limits and blocking, and fixing problems. We never use it for advertising, building profiles or contacting your child.</p>
     <p>Under the U.S. Children’s Online Privacy Protection Act (COPPA), the random player number and device key are persistent identifiers. We rely on COPPA’s “support for the internal operations” exception for them: we use them only to keep your child signed in to their online scientist, deliver game data between players, keep the service secure, and fix problems. We make sure they are used for nothing else: our server contains only game code, there is no advertising or analytics code in online play, and only the adults who run Science with Violet can access the server. Because online play collects no other personal information, we don’t ask for your name or email. A parent or guardian still has to turn online play on and agree to this policy.</p>
 
     <H>Who can see what</H>
@@ -127,14 +139,15 @@ export const PrivacyPage: React.FC = () => (
     </ul>
 
     <H>Sharing</H>
-    <p>We do not sell, rent or share children’s personal information, and we don’t let third parties collect it through our site. We use a few service providers, only to deliver the site and the game: <b>GitHub Pages</b> hosts the website files, <b>Cloudflare</b> carries connections to our game server (which runs on our own computer), and <b>Google</b>, through YouTube, serves our videos. Each handles visitors’ IP addresses to deliver what you asked for. None of them receive anything from online play. We may share information only if the law requires it or to protect a child’s safety.</p>
+    <p>We do not sell, rent or share children’s personal information, and we don’t let third parties collect it through our site. We use a few service providers, only to deliver the site and the game: <b>GitHub Pages</b> hosts the website files, <b>Cloudflare</b> carries connections to our game server (which runs on our own computer), and <b>Google</b>, through YouTube, serves our videos. Each handles visitors’ IP addresses to deliver what you asked for. None of them receive anything from online play. If you create a family account, <b>Google</b> handles your sign-in and <b>Supabase</b> stores the account and saved games for us in the United States. Supabase may use them only to provide that service. We may share information only if the law requires it or to protect a child’s safety.</p>
 
     <H id="retention">How long we keep it</H>
     <ul className="list-disc pl-5 space-y-1.5">
       <li>An online scientist with no online play for <b>{RETAIN.inactiveMonths} months</b> is deleted automatically, with its friends and shared lab.</li>
       <li>Reports are deleted after <b>{RETAIN.reportDays} days</b>, and unanswered friend requests after <b>{RETAIN.requestDays} days</b>.</li>
       <li>We keep nightly backups for <b>{RETAIN.backupDays} days</b>. Deleted data leaves the backups within {RETAIN.backupDays} days.</li>
-      <li>IP addresses are never stored.</li>
+      <li>A family account that hasn’t been used for <b>{RETAIN.inactiveMonths} months</b> is deleted automatically, with every player and saved game in it.</li>
+      <li>Online play never stores IP addresses.</li>
     </ul>
 
     <H id="choices">Parents’ choices and rights</H>
@@ -145,13 +158,14 @@ export const PrivacyPage: React.FC = () => (
       <li><b>Stop</b>: pause online play at any time. We won’t collect anything while it’s off.</li>
       <li><b>Delete</b>: remove all online data from our server right away.</li>
     </ul>
-    <p>You can also email us. Because we don’t collect names or emails, please include the friend code shown in the Grown-ups screen so we can find the right scientist. We never require a child to share more information than the game needs.</p>
+    <p>For a family account, tap the player button at the top of any page (💾 or your child’s picture) → <b>Grown-ups</b> to download everything, delete one child’s player, or delete the whole account right away. You can also take back your permission by deleting the account. Progress on your own device isn’t affected unless we tell you so first.</p>
+    <p>You can also email us. For a family account, write from the email address you sign in with. For online play, because we don’t collect names or emails, please include the friend code shown in the Grown-ups screen so we can find the right scientist. We never require a child to share more information than the game needs.</p>
 
     <H>Keeping it secure</H>
     <p>We follow a written information security program, reviewed at least once a year. Connections are encrypted. The game server isn’t open to the internet except through an encrypted Cloudflare tunnel, and its controls are reachable only on our private network with a long password. Device keys are stored hashed, we keep as little as possible, everything a browser sends is checked before it’s stored, and backups are kept private. One named adult is responsible for the program.</p>
 
     <H>Changes to this policy</H>
-    <p>If we change what online play collects or how we use it, we’ll update this page and ask a parent or guardian to agree again before online play continues on your child’s device.</p>
+    <p>If we change what family accounts or online play collect or how we use it, we’ll update this page and ask a parent or guardian to agree again before it continues.</p>
 
     <H>Contact us</H>
     <Contact />
@@ -173,9 +187,9 @@ export const TermsPage: React.FC = () => (
       </ol>
     </Box>
     <H>For parents and guardians</H>
-    <p>These terms apply to sciencewithviolet.com and Planet Violet Online, run by {OPERATOR.name}. By turning on online play, you agree to them for yourself and your child, along with our <Link to="/privacy/" className="underline">privacy policy</Link>.</p>
+    <p>These terms apply to sciencewithviolet.com and Planet Violet Online, run by {OPERATOR.name}. By creating a family account or turning on online play, you agree to them for yourself and your child, along with our <Link to="/privacy/" className="underline">privacy policy</Link>.</p>
     <p><b>Free, with no purchases.</b> Science with Violet is free. Science Coins, rocket parts and lab items are earned by playing and can’t be bought, sold or traded for anything outside the game. They have no real-world value.</p>
-    <p><b>Permission.</b> Online play may only be turned on by a parent or legal guardian who is 18 or older.</p>
+    <p><b>Permission.</b> Family accounts and online play may only be set up by a parent or legal guardian who is 18 or older.</p>
     <p><b>Behavior.</b> Players must follow the rules above. To keep everyone safe, we may mute a player, send them back to the menu, or pause their online play, with or without notice. Players reported by several kids are muted automatically until an adult checks.</p>
     <p><b>What kids make.</b> Labs and rockets your child builds stay theirs. By sharing a lab with friends, you let us show it to those friends inside the game.</p>
     <p><b>The service.</b> Online play runs on our own small server and may sometimes be offline for maintenance. We may change, pause or end online play at any time. The site and game are provided “as is”, without warranties, and to the extent the law allows, {OPERATOR.name} isn’t liable for indirect or incidental damages from using them.</p>

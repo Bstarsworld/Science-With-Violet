@@ -1,6 +1,7 @@
 // The ocean cleanup (saved on this device): which floating trash you scooped up today (it drifts back in tomorrow),
 // every kind you've found (the Ocean Log), and how many pieces you've ever cleaned up.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import { today } from './business';
 
 type State = { day: number; got: number[]; log: string[]; total: number };
@@ -13,6 +14,7 @@ function load() {
 }
 function save(s: State) { state = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } subs.forEach((f) => f()); }
 export const getOcean = () => { load(); if (state.day !== today()) state = { ...state, day: today(), got: [] }; return state; };
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const useOcean = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getOcean, () => state);
 /** scooped up a piece: returns true the first time you find that kind */
 export function scoop(i: number, id: string): boolean {

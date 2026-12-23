@@ -114,7 +114,7 @@ export const OnlineHost: React.FC = () => {
   </>);
 };
 
-const Shell: React.FC<{ children: React.ReactNode; title: string; onClose?: () => void }> = ({ children, title, onClose = closeOnline }) => (
+export const Shell: React.FC<{ children: React.ReactNode; title: string; onClose?: () => void }> = ({ children, title, onClose = closeOnline }) => (
   <div className="fixed inset-0 z-[70] bg-night/70 backdrop-blur-sm grid place-items-center p-3 sm:p-4 overflow-y-auto" onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()}>
     <div className="card-solid text-grape w-full max-w-lg p-5 sm:p-6 pop-in max-h-[92svh] overflow-y-auto">
       <div className="flex items-start justify-between gap-3 mb-3">
@@ -277,7 +277,7 @@ export const GrownUpGate: React.FC<{ why?: string; onPass: () => void; onCancel?
 };
 
 const MINUTES = [[0, 'No limit'], [30, '30 min'], [60, '1 hour'], [120, '2 hours']] as const;
-const Check: React.FC<{ on: boolean; set: (v: boolean) => void; children: React.ReactNode }> = ({ on, set, children }) => (
+export const Check: React.FC<{ on: boolean; set: (v: boolean) => void; children: React.ReactNode }> = ({ on, set, children }) => (
   <label className="flex gap-3 items-start rounded-xl bg-white px-3 py-2.5 cursor-pointer border-2 border-[#e3d9ff] has-[:checked]:border-mint">
     <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="mt-1 w-5 h-5 accent-[#3ee0b5] shrink-0" />
     <span className="text-[14px] leading-snug">{children}</span>

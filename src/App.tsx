@@ -8,6 +8,7 @@ import { MissionHost } from './components/Missions';
 import { Rewards } from './components/Rewards';
 import { OnlineHost } from './components/Online';
 import { SocialHost } from './components/Social';
+import { FamilyHost } from './components/Family';
 
 function Page({ path }: { path: string }) {
   const k = pageKey(path);
@@ -55,6 +56,7 @@ export default function App() {
       <MissionHost />
       <OnlineHost />
       <SocialHost />
+      <FamilyHost />
     </>
   );
 }

@@ -6,6 +6,7 @@ import { useProgress, addOnce, addStars } from '../store/progress';
 import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
 import { toast, VioletFace } from '../ui';
+import { onCloudSave } from '../cloud/live';
 
 const KEY = 'swv-coloring-v1';
 type Fills = Record<string, Record<number, string>>;
@@ -41,6 +42,7 @@ export default function Coloring() {
     if (filled >= Math.ceil(page.shapes.filter((s) => !s.line).length * 0.8) && addOnce('badges', `color-${pageId}`)) { addStars(3); toast('Beautiful coloring! +3 Science Coins', '🎨'); }
   }, [fills, pageId, page]);
   const pf = fills[pageId] || {};
+  useEffect(() => { onCloudSave(KEY, () => setFills(load())); return () => onCloudSave(KEY, () => {}); }, []); // colored on another device
   const save = (fn: (f: Fills) => Fills) => setFills((prev) => { const f = fn(prev); try { localStorage.setItem(KEY, JSON.stringify(f)); } catch { /* ignore */ } return f; });
 
   const tap = (i: number) => {

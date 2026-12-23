@@ -1,6 +1,7 @@
 // The Landmark Passport (saved on this device): a stamp for every landmark you explored inside, which exhibits you've
 // looked at, and the islands you've sailed around.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 
 type State = { stamps: string[]; seen: Record<string, number[]>; laps: string[] };
 const KEY = 'swv-passport-v1';
@@ -12,6 +13,7 @@ function load() {
 }
 function save(s: State) { state = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } subs.forEach((f) => f()); }
 export const getPassport = () => { load(); return state; };
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const usePassport = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getPassport, () => state);
 export function seeExhibit(room: string, i: number) { const s = getPassport(), had = s.seen[room] || []; if (!had.includes(i)) save({ ...s, seen: { ...s.seen, [room]: [...had, i] } }); }
 /** returns true the first time */

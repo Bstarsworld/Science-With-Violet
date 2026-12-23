@@ -12,3 +12,7 @@ export const OPERATOR = {
 };
 export const EFFECTIVE = 'December 8, 2026';
 export const RETAIN = { inactiveMonths: 12, reportDays: 90, requestDays: 30, backupDays: 14 };
+
+// Family accounts: which version of the permission a parent agrees to. Raise it only when the privacy policy's
+// family account section changes; every family is then asked again.
+export const FAMILY_CONSENT = 1;

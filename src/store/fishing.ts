@@ -1,6 +1,7 @@
 // Fishing on Earth (saved on this device): how many fish are left in each fishing ground, what's in your boat, and
 // what you've caught and sold. Take too many from one ground and it closes until the fish come back.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import { GROUNDS, FULL, CLOSED, HOLD, regrow, groundById } from '../data/fishing';
 import { addStars } from './progress';
 
@@ -14,6 +15,7 @@ function load() {
 }
 function save(s: State) { state = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } subs.forEach((f) => f()); }
 export const getFishing = () => { load(); return state; };
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const useFishing = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getFishing, () => state);
 
 /** a ground opens again once it's half full (so it really gets a rest) */

@@ -1,5 +1,6 @@
 // Your Starland Park on Ceres, saved on this device: which ride is on each spot and the park's cash box.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import { RIDES, SLOTS, BANK_CAP, rideById, type RideId } from '../data/park';
 import { spend, addStars } from './progress';
 
@@ -20,6 +21,7 @@ function save(next: Partial<Park>) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full or private mode */ }
   subs.forEach((l) => l());
 }
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const usePark = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getPark, () => BASE);
 export const parkIncome = (p: Park) => p.slots.reduce((a, id) => a + (id ? rideById(id)!.income : 0), 0); // coins a minute
 export const parkGuests = (p: Park) => p.slots.reduce((a, id) => a + (id ? rideById(id)!.guests : 0), 0);

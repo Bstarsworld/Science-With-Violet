@@ -483,7 +483,7 @@ const About: React.FC = () => (
     </div>
     <div className="mt-10 grid md:grid-cols-2 gap-4">
       <div className="card p-5"><h2 className="font-display text-xl">🧑‍🔬 Make your scientist</h2><p className="mt-2 text-white/75">Pick skin, hair, lab coat, goggles, hats and a science buddy. Earn Science Coins to unlock the space helmet, star goggles, an alien buddy and the Science Crown.</p></div>
-      <div className="card p-5"><h2 className="font-display text-xl">🛡️ Safe for kids</h2><p className="mt-2 text-white/75">No sign-up, no typed chat and no ads. Progress is saved on your own device. Online play with friends is optional: a grown-up turns it on, kids talk only with preset phrases, and nicknames come from word lists. <Link to="/online-safety/" className="text-sun underline">How online play works</Link>.</p></div>
+      <div className="card p-5"><h2 className="font-display text-xl">🛡️ Safe for kids</h2><p className="mt-2 text-white/75">No sign-up needed, no typed chat and no ads. Progress is saved on your own device. Online play with friends is optional: a grown-up turns it on, kids talk only with preset phrases, and nicknames come from word lists. <Link to="/online-safety/" className="text-sun underline">How online play works</Link>.</p></div>
     </div>
   </section>
 );

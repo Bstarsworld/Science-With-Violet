@@ -54,6 +54,9 @@ export const SoundToggle: React.FC = () => {
 // the game corner: Online + full screen, pinned in the header on every game screen.
 // Online.tsx registers its chip here (it imports from this file, so it can't be imported back).
 let NavOnline: React.FC | null = null;
+// (Family.tsx does the same for the player button)
+let NavFamily: React.FC | null = null;
+export const setNavFamily = (c: React.FC) => { NavFamily = c; };
 export const setNavOnline = (c: React.FC) => { NavOnline = c; };
 export const GAME_PATHS = ['/galaxy/', '/play/', '/my-lab/', '/lab/'];
 export const isGamePath = (path: string) => GAME_PATHS.some((g) => path.startsWith(g));
@@ -91,10 +94,10 @@ export const Nav: React.FC = () => {
   useEffect(() => setOpen(false), [path]);
   return (
     <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled ? 'bg-night/75 backdrop-blur-xl shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)]' : ''}`}>
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center gap-3">
+      <nav className={`max-w-7xl mx-auto h-16 sm:h-[72px] flex items-center sm:gap-3 sm:px-6 ${game ? 'px-2 gap-1' : 'px-4 gap-3'}`}>
         <Link to="/" onClick={() => soundFx.playPop(1.3)} className="shrink-0 flex items-center gap-2" aria-label="Science with Violet home">
           <span className="w-10 h-10 rounded-2xl grid place-items-center text-xl bg-gradient-to-br from-candy to-violet shadow-[0_4px_0_#4b22b3] hover-wiggle">🔬</span>
-          <Wordmark small />
+          <span className={game ? 'hidden lg:inline' : ''}><Wordmark small /></span>
         </Link>
         <div className={`hidden items-center gap-2 ml-auto ${game ? '2xl:flex' : 'xl:flex'}`}>
           {NAV.map((n) => (
@@ -104,13 +107,14 @@ export const Nav: React.FC = () => {
             </Link>
           ))}
         </div>
-        <div className={`flex items-center gap-2 ml-auto ${game ? '2xl:ml-2' : 'xl:ml-2'}`}>
+        <div className={`flex items-center sm:gap-2 ml-auto ${game ? 'gap-1 2xl:ml-2' : 'gap-2 xl:ml-2'}`}>
           {game && NavOnline && <NavOnline />}
+          {NavFamily && <NavFamily />}
           <ReadModeToggle />
           {game && <NotifyBell />}
           {game && <FullscreenButton />}
           <StarBadge />
-          <SoundToggle />
+          <span className={game ? 'hidden sm:contents' : 'contents'}><SoundToggle /></span>
           <button onClick={() => { setOpen(!open); soundFx.playPop(1); }} className={`w-10 h-10 rounded-full bg-white/10 border border-white/20 grid place-items-center ${game ? '2xl:hidden' : 'xl:hidden'}`} aria-label="Menu">
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -118,6 +122,7 @@ export const Nav: React.FC = () => {
       </nav>
       {open && (
         <div className={`px-4 pb-5 pt-1 grid grid-cols-2 gap-3 bg-night/95 backdrop-blur-xl ${game ? '2xl:hidden' : 'xl:hidden'}`}>
+          {game && <div className="col-span-2 sm:hidden flex items-center justify-center gap-3 font-display"><SoundToggle /> Sound on or off</div>}
           {[...NAV, { to: '/experiments/', label: 'Experiments', emoji: '🔬', cls: 'btn-violet' }, { to: '/coloring/', label: 'Coloring', emoji: '🎨', cls: 'btn-sun' }, { to: '/worlds/', label: 'Worlds', emoji: '🪐', cls: 'btn-sky' }, { to: '/grown-ups/', label: 'Grown-ups', emoji: '👨‍👩‍👧', cls: 'btn-white' }].map((n) => (
             <Link key={n.to} to={n.to} className={`btn ${n.cls}`}><span>{n.emoji}</span>{n.label}</Link>
           ))}

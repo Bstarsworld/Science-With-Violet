@@ -1,6 +1,7 @@
 // Everyone's lab layouts and the stuff they own. Saved only on this device (localStorage).
 // The layout is plain JSON so it can be shared with friends' labs when multiplayer opens.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 
 export type Placed = { u: number; id: string; x: number; z: number; y: number; r: number; c?: string; wall?: 'back' | 'left' };
 export type LabState = { wall: string; floor: string; items: Placed[]; collected?: string };
@@ -21,6 +22,7 @@ export function setLabs(fn: (s: Labs) => Partial<Labs>) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full or private */ }
   listeners.forEach((l) => l());
 }
+onCloudSave(KEY, () => { loaded = false; load(); listeners.forEach((l) => l()); });
 export const useLabs = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, getLabs, () => BASE);
 
 export const newLab = (): LabState => ({ wall: 'lilac', floor: 'wood', items: [] });

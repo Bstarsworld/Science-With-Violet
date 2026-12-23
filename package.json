@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test:shops": "node --disable-warning=ExperimentalWarning scripts/test-shop-exits.mjs",
-    "test:map": "node --disable-warning=ExperimentalWarning scripts/test-earth-map.mjs"
+    "test:map": "node --disable-warning=ExperimentalWarning scripts/test-earth-map.mjs",
+    "test:cloud": "node --disable-warning=ExperimentalWarning scripts/test-cloud.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",
@@ -17,6 +18,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@supabase/supabase-js": "2.121.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/canvas-confetti": "^1.9.0",
     "@types/three": "^0.187.0",

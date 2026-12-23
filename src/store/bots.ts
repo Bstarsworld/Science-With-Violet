@@ -1,5 +1,6 @@
 // Your robots for the Moon BattleBot Arena, saved on this device.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import { STARTER, FREE_PARTS, BAY_PRICE, type BotBuild } from '../data/bots';
 import { spend, addStars } from './progress';
 
@@ -19,6 +20,7 @@ export function setBots(fn: (s: Bots) => Partial<Bots>) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full or private mode */ }
   subs.forEach((l) => l());
 }
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const useBots = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getBots, () => BASE);
 export const myBot = (s: Bots = getBots()) => s.robots[Math.min(s.pick, s.robots.length - 1)] || STARTER;
 

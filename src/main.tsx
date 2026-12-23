@@ -1,3 +1,4 @@
+import './cloud/boot'; // first: swaps players before anything reads the saves
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { LOADERS, loadPage, pageKey } from './pages/registry';

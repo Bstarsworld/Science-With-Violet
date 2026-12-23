@@ -1,5 +1,6 @@
 // Which businesses this kid owns (saved on this device), and the coins they've earned since the last visit.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import { setProgress, spend } from './progress';
 import { bizById, HOLD_DAYS, type Biz } from '../data/business';
 
@@ -13,6 +14,7 @@ function save(s: State) { state = s; try { localStorage.setItem(KEY, JSON.string
 /** today's day number on this kid's calendar */
 export const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); };
 export const getBiz = () => { load(); return state; };
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const useBiz = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getBiz, () => state);
 export const owns = (id: string) => !!getBiz().owned[id];
 /** coins waiting at a business (up to a week's worth) */

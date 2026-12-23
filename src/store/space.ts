@@ -2,6 +2,7 @@
 // pets, backpack, rocket fuel and the daily gift. Saved only on this device (localStorage), like the rest.
 // Science Coins live in the progress store (stars = coins earned, spent = coins spent).
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import { addStars, spend } from './progress';
 import { DAILY, BACKPACK, JUNK_COINS, ROCK_COINS, junkById, type PetKind } from '../data/shop';
 import { HOME } from '../data/universe';
@@ -51,6 +52,7 @@ export function setSpace(fn: (s: Space) => Partial<Space>) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* full or private mode */ }
   subs.forEach((l) => l());
 }
+onCloudSave(KEY, () => { loaded = false; load(); subs.forEach((l) => l()); });
 export const useSpace = () => useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l); }, getSpace, () => BASE);
 
 const once = <K extends 'visited' | 'survived' | 'quests' | 'gear' | 'vehicles' | 'outfits' | 'facts' | 'gdone' | 'sky' | 'seenRockets' | 'junkLog' | 'probes'>(k: K, id: string) => {

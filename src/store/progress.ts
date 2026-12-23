@@ -1,6 +1,7 @@
 // The player's progress: their scientist, Science Coins, badges, story and lab discoveries.
 // Saved only on this device (localStorage). Nothing is sent anywhere.
 import { useSyncExternalStore } from 'react';
+import { onCloudSave } from '../cloud/live';
 import type { Slot } from '../data/rocketParts';
 
 export type HairStyle =
@@ -113,6 +114,7 @@ export function addOnce<K extends 'badges' | 'found' | 'quests' | 'reactions' | 
   return true;
 }
 
+onCloudSave(KEY, () => { loaded = false; load(); listeners.forEach((l) => l()); });
 function subscribe(l: () => void) { listeners.add(l); return () => listeners.delete(l); }
 export function useProgress(): Progress {
   return useSyncExternalStore(subscribe, getProgress, () => BASE);

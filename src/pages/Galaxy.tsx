@@ -332,7 +332,7 @@ const About: React.FC = () => (
       <div className="card p-5"><h3 className="font-display text-xl">🔧 The Rocket Garage</h3><p className="mt-2 text-white/75">Kids spend the Science Coins they earn on {PARTS.filter((x) => !x.stock).length} rocket parts: bigger engines, side boosters, grid fins, wings, extra stages, trails, paint and decals with their own race number. Every part comes with the real science behind it.</p></div>
       <div className="card p-5"><h3 className="font-display text-xl">🏁 Races and team missions</h3><p className="mt-2 text-white/75">Race rival pilots in three cups, or team up with a robot crew or friends online for team missions on Earth, Mars and Comet 67P.</p></div>
       <div className="card p-5"><h3 className="font-display text-xl">☄️ Challenges</h3><p className="mt-2 text-white/75"><b>Meteor Dodge</b> in the asteroid belt teaches what shooting stars really are, and <b>Raindrop Rescue</b> on Earth teaches the water cycle.</p></div>
-      <div className="card p-5 md:col-span-2"><h3 className="font-display text-xl">🛡️ Safe for kids</h3><p className="mt-2 text-white/75">No sign-up, no chat and no ads. No loot boxes, and missing a day never costs anything. Progress is saved on your own device. <Link to="/grown-ups/" className="text-sun underline">More for grown-ups</Link>.</p></div>
+      <div className="card p-5 md:col-span-2"><h3 className="font-display text-xl">🛡️ Safe for kids</h3><p className="mt-2 text-white/75">No sign-up needed, no chat and no ads. No loot boxes, and missing a day never costs anything. Progress is saved on your own device. <Link to="/grown-ups/" className="text-sun underline">More for grown-ups</Link>.</p></div>
     </div>
   </section>
 );
