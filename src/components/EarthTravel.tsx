@@ -1,6 +1,6 @@
 // Getting around the big Earth: harbors (drive your own boat, ferries, new boats, selling fish), airports, the autopilot,
 // the fishing net, the landmark guides, and the Explorer's Map with the Landmark Passport.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useProgress, spend, wallet, addStars } from '../store/progress';
 import { useSpace, buyVehicle, learnFact } from '../store/space';
 import { useFishing, crates, worth, sellFish, haul, groundNow } from '../store/fishing';
@@ -203,7 +203,23 @@ function drawMap(): string {
 const CUT = 292, azOfX = (px: number) => (((-(px / MW) * 360 - CUT) % 360) + 720) % 360;
 const xOfAz = (az: number) => ((((-az - CUT) % 360) + 720) % 360) / 360 * 100, yOfPolar = (p: number) => (p / 180) * 100;
 const spotOf = (n: [number, number, number]) => { const l = Math.hypot(...n) || 1; return { polar: (Math.acos(Math.max(-1, Math.min(1, n[1] / l))) * 180) / Math.PI, az: ((Math.atan2(n[2], n[0]) * 180) / Math.PI + 360) % 360 }; };
-const Pin: React.FC<{ polar: number; az: number; children: React.ReactNode; className?: string; title?: string }> = ({ polar, az, children, className = '', title }) => <div title={title} className={`absolute -translate-x-1/2 -translate-y-1/2 leading-none ${className}`} style={{ left: `${xOfAz(az)}%`, top: `${yOfPolar(polar)}%` }}>{children}</div>;
+const SHADOW = { textShadow: '0 0 3px #000, 0 0 3px #000' }, EDGE = 4;
+/** a marker on the map. Near an edge it slides just far enough to stay whole; with a name, only the name slides sideways, so the picture stays on its city */
+const Pin: React.FC<{ polar: number; az: number; children?: React.ReactNode; name?: string; below?: number; className?: string; title?: string }> = ({ polar, az, children, name, below = 0, className = '', title }) => {
+  const pin = useRef<HTMLDivElement>(null), label = useRef<HTMLDivElement>(null);
+  const fit = useRef(() => {});
+  fit.current = () => {
+    const el = pin.current, box = el?.parentElement; if (!el || !box) return;
+    const slide = (at: number, size: number, room: number) => Math.max(0, EDGE + size / 2 - at) - Math.max(0, at + size / 2 - (room - EDGE));
+    const moved = label.current ?? el, dx = slide((xOfAz(az) / 100) * box.clientWidth, moved.offsetWidth, box.clientWidth);
+    if (label.current) label.current.style.left = `${dx}px`; else el.style.marginLeft = `${dx}px`;
+    const y = (yOfPolar(polar) / 100) * box.clientHeight, at = below ? Math.max(y, EDGE + 12) + below : y; // 12: half of the pink dot
+    el.style.marginTop = `${at - y + slide(at, el.offsetHeight, box.clientHeight)}px`;
+  };
+  useLayoutEffect(() => fit.current());
+  useEffect(() => { const o = new ResizeObserver(() => fit.current()); if (pin.current) { o.observe(pin.current); o.observe(pin.current.parentElement!); } return () => o.disconnect(); }, []);
+  return <div ref={pin} title={title} className={`absolute w-max -translate-x-1/2 -translate-y-1/2 leading-none ${className}`} style={{ left: `${xOfAz(az)}%`, top: `${yOfPolar(polar)}%` }}>{children}{name && <div ref={label} className="relative w-max mx-auto text-[9px] sm:text-[11px] font-bold text-white whitespace-nowrap" style={SHADOW}>{name}</div>}</div>;
+};
 
 export const ExplorerPanel: React.FC<{ where: React.MutableRefObject<[number, number, number]>; goal: [number, number, number] | null; act: string | null; onStart: (q: Quest) => void; onDrop: () => void; onClose: () => void }> = ({ where, goal, act, onStart, onDrop, onClose }) => {
   const [tab, setTab] = useState<'map' | 'missions' | 'passport' | 'fish'>('map'), [url, setUrl] = useState(mapUrl), [, tick] = useState(0);
@@ -217,11 +233,12 @@ export const ExplorerPanel: React.FC<{ where: React.MutableRefObject<[number, nu
         <div className="relative w-full rounded-2xl overflow-hidden bg-[#2882cd] ring-2 ring-grape/20" style={{ aspectRatio: '2 / 1' }}>
           {url ? <img src={url} alt="Map of the Earth" className="absolute inset-0 w-full h-full" /> : <div className="absolute inset-0 grid place-items-center text-white font-display">Drawing the map…</div>}
           {GROUNDS.map((x) => <Pin key={x.id} {...spotOf(groundDir(x.id))} title={x.name} className="text-xs sm:text-sm">🎣</Pin>)}
-          {CITIES.map((c) => <Pin key={c.id} polar={c.polar} az={c.az} className="text-center"><div className="text-base sm:text-xl">{c.emoji}</div><div className="text-[8px] sm:text-[11px] font-bold text-white whitespace-nowrap" style={{ textShadow: '0 0 3px #000, 0 0 3px #000' }}>{c.name}</div></Pin>)}
+          {CITIES.map((c) => <Pin key={c.id} polar={c.polar} az={c.az} className="text-center" name={c.name}><div className="text-base sm:text-xl">{c.emoji}</div></Pin>)}
           {PLACES.filter((x) => x.id === 'arch').map((x) => <Pin key={x.id} polar={x.polar} az={x.az} title={x.name} className="text-xs sm:text-sm">{x.emoji}</Pin>)}
-          <Pin polar={3} az={me.polar < 20 ? me.az : 112}><div className="text-[9px] sm:text-xs font-bold text-white whitespace-nowrap" style={{ textShadow: '0 0 3px #000, 0 0 3px #000' }}>💜 Violet Town</div></Pin>
+          {/* when you are in Violet Town its name sits under the pink dot, not behind it */}
+          <Pin polar={me.polar < 20 ? me.polar : 3} az={me.polar < 20 ? me.az : 112} below={me.polar < 20 ? 21 : 0} name="💜 Violet Town" />
           {g && <Pin polar={g.polar} az={g.az}><div className="text-2xl animate-bounce">🚩</div></Pin>}
-          <Pin polar={me.polar} az={me.az}><div className="w-4 h-4 rounded-full bg-candy ring-4 ring-white shadow-lg animate-pulse" /></Pin>
+          <Pin polar={me.polar} az={me.az}><div className="p-1"><div className="w-4 h-4 rounded-full bg-candy ring-4 ring-white shadow-lg animate-pulse" /></div></Pin>
         </div>
         <p className="text-sm mt-2">The pink dot is you{g ? ', and the 🚩 is your mission' : ''}. Every city has a harbor ⚓ and an airport ✈️. The highway from New York to Los Angeles crosses North America. The top of the map gets stretched wide, because Earth is round and a map is flat!</p>
       </>}
