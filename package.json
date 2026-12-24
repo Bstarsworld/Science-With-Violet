@@ -10,7 +10,8 @@
     "lint": "tsc --noEmit",
     "test:shops": "node --disable-warning=ExperimentalWarning scripts/test-shop-exits.mjs",
     "test:map": "node --disable-warning=ExperimentalWarning scripts/test-earth-map.mjs",
-    "test:cloud": "node --disable-warning=ExperimentalWarning scripts/test-cloud.mjs"
+    "test:cloud": "node --disable-warning=ExperimentalWarning scripts/test-cloud.mjs",
+    "test:play": "node --disable-warning=ExperimentalWarning scripts/test-play.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",

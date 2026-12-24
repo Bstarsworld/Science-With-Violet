@@ -2,7 +2,7 @@
 // space pets and their outfits, trinkets from every planet (they go in your labs), space junk, and daily rewards.
 // Prices are set so a few missions buy something fun, and the coolest things take a while.
 import type { LabItem } from './labs';
-import { oceanTrashById, type OceanTrash } from './ocean';
+import { oceanTrashById, type OceanTrash } from './ocean.ts';
 
 // ------------------------------------------------------------------ space pets (they follow you everywhere)
 export type PetKind = 'robo' | 'comet' | 'blip' | 'bunny' | 'rocky' | 'jelly' | 'ringcat' | 'waterbear' | 'owl' | 'starfish';

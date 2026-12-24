@@ -1,7 +1,7 @@
 // Trash floating in Earth's oceans: scoop it up with a boat (or a low-flying plane) and recycle it for coins.
 // Every piece is a real kind of ocean trash with a true fact (NOAA, Ocean Conservancy, The Ocean Cleanup).
 // into: what a recycling center can really turn it into.
-import { oceanTrashSpots } from './earth';
+import { oceanTrashSpots } from './earth.ts';
 
 export type OceanTrash = { id: string; name: string; emoji: string; kind: 'Ocean trash'; fact: string; into: string; coins: number; rare?: boolean; year?: string };
 export const OCEAN_TRASH: readonly OceanTrash[] = [

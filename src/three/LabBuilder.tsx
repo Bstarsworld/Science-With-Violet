@@ -1,69 +1,63 @@
-// My Lab: a 3D room on your own lot. Build mode places science gear, furniture and blocks; explore mode lets you walk around.
-import React, { useMemo, useRef } from 'react';
+// My Lab: a 3D room on your own lot. Build mode places science gear, furniture and blocks; play mode lets you walk around and use everything.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { FastCanvas } from './FastCanvas';
 import { Model, pattern } from './Furniture';
 export { Model } from './Furniture';
 import {useFrame, useThree, type ThreeEvent} from '@react-three/fiber';
 import { OrbitControls, Environment, Lightformer, Sparkles } from '@react-three/drei';
-import { Scientist } from './Scientist';
+import { Player } from './RoomPlay';
 import type { Look } from '../store/progress';
 import type { LabState, Placed } from '../store/labs';
-import { itemById, WALLS, FLOORS, STORY, floorOf, type Plot } from '../data/labs';
-import { LabGuests, MyBubble } from './OnlinePlayers';
-import { move as sendMove } from '../net/mmo';
+import { WALLS, FLOORS, STORY, floorOf, type Plot } from '../data/labs';
+import { dims, worldPos, type Act } from '../utils/roomPlan';
+import { ROCK, type Actor } from '../utils/actor';
+import { LabGuests } from './LabGuests';
+import { soundFx } from '../utils/audio';
 
 export type Cell = { x: number; z: number; wall?: 'back' | 'left' };
 export type Ghost = { id: string; x: number; z: number; y: number; r: number; c?: string; wall?: 'back' | 'left'; ok: boolean } | null;
-export const WALL_Y = 2.3, WALL_H = 4.2;
-
-// footprint after turning: odd turns swap width and depth
-export const dims = (id: string, r: number) => { const it = itemById(id); const w = it?.w || 1, d = it?.d || 1; return r % 2 ? [d, w] : [w, d]; };
-
-type V = [number, number, number];
+export const WALL_H = 4.2;
 const SUN = '#ffd23f';
 
-// ---------------- where things go ----------------
-export function worldPos(it: { id: string; x: number; z: number; y: number; r: number; wall?: 'back' | 'left' }, N: number): { p: V; rot: number } {
-  const [w, d] = dims(it.id, it.wall ? 0 : it.r);
-  if (it.wall === 'back') return { p: [-N / 2 + it.x + w / 2, WALL_Y + it.y, -N / 2 + 0.06], rot: 0 }; // (y is the floor it's on)
-  if (it.wall === 'left') return { p: [-N / 2 + 0.06, WALL_Y + it.y, -N / 2 + it.x + w / 2], rot: Math.PI / 2 };
-  return { p: [-N / 2 + it.x + w / 2, it.y, -N / 2 + it.z + d / 2], rot: (it.r * Math.PI) / 2 };
-}
-
-const PlacedItem: React.FC<{ it: Placed; N: number; selected: boolean; onClick: (e: ThreeEvent<MouseEvent>) => void; onMove: (e: ThreeEvent<PointerEvent>) => void; onDown?: (e: ThreeEvent<PointerEvent>) => void }> = ({ it, N, selected, onClick, onMove, onDown }) => {
+const PlacedItem: React.FC<{ it: Placed; N: number; selected: boolean; off: boolean; actor: React.RefObject<Actor>; onClick: (e: ThreeEvent<MouseEvent>) => void; onMove: (e: ThreeEvent<PointerEvent>) => void; onDown?: (e: ThreeEvent<PointerEvent>) => void }> = ({ it, N, selected, off, actor, onClick, onMove, onDown }) => {
   const { p, rot } = worldPos(it, N);
   const [w, d] = dims(it.id, 0);
+  const inner = useRef<THREE.Group>(null), moved = useRef(false), was = useRef(false);
+  // it wiggles, bounces or takes off while someone plays with it
+  useFrame(() => {
+    const a = actor.current, o = inner.current; if (!o) return;
+    const how = a?.act?.it.u === it.u && a.phase === 'do' ? a.act.play.item : undefined;
+    if (!how) { if (moved.current) { moved.current = false; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); } return; }
+    const t = a.t, on = Math.min(1, t * 3); moved.current = true;
+    if (how === 'shake') { o.position.x = Math.sin(t * 34) * 0.018 * on; o.rotation.z = Math.sin(t * 27) * 0.02 * on; }
+    else if (how === 'bounce') { const k = Math.abs(Math.sin(t * 6.6)); o.position.y = it.wall ? 0 : k * 0.12 * on; o.scale.set(1 + (1 - k) * 0.06, 1 - (1 - k) * 0.08, 1 + (1 - k) * 0.06); }
+    else if (how === 'wobble') o.rotation.z = Math.sin(t * 6) * 0.09 * on;
+    else if (how === 'rock') o.rotation.z = ROCK(t);
+    else if (how === 'launch') { const k = Math.min(1, Math.max(0, (t - 1) / 3.2)); o.position.y = Math.sin(k * Math.PI) * 2.1; o.position.x = k > 0 && k < 1 ? Math.sin(t * 40) * 0.012 : 0; }
+  });
+  // lights: dark when they're switched off (same number of lamps in the room, so nothing has to be rebuilt)
+  useEffect(() => {
+    if (!off && !was.current) return; was.current = true;
+    inner.current?.traverse((o) => {
+      const L = o as THREE.PointLight, M = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (L.isPointLight) { L.userData.on ??= L.intensity; L.intensity = off ? 0 : L.userData.on; }
+      if (M && !Array.isArray(M) && M.emissiveIntensity !== undefined) { M.userData.on ??= M.emissiveIntensity; M.emissiveIntensity = off ? 0 : M.userData.on; }
+    });
+  }, [off, it.c]);
   return (
     <group position={p} rotation={[0, rot, 0]} onClick={onClick} onPointerMove={onMove} onPointerDown={onDown}>
-      <Model id={it.id} c={it.c} />
+      <group ref={inner}><Model id={it.id} c={it.c} /></group>
       {selected && <mesh position={[0, it.wall ? 0 : 0.04, it.wall ? 0.1 : 0]} rotation={it.wall ? [0, 0, 0] : [-Math.PI / 2, 0, 0]}><ringGeometry args={[Math.max(w, d) * 0.55, Math.max(w, d) * 0.64, 40]} /><meshBasicMaterial color={SUN} toneMapped={false} /></mesh>}
     </group>
   );
-};
-
-// ---------------- the player in explore mode ----------------
-const Walker: React.FC<{ look: Look; target: React.MutableRefObject<{ x: number; y: number; z: number } | null>; start: V; hop: React.MutableRefObject<number>; online?: boolean }> = ({ look, target, start, hop, online }) => {
-  const g = useRef<THREE.Group>(null); const walk = useRef(0);
-  useFrame((_, dt) => {
-    const o = g.current; if (!o) return;
-    const t = target.current;
-    if (t) {
-      const dx = t.x - o.position.x, dz = t.z - o.position.z, dist = Math.hypot(dx, dz);
-      if (dist > 0.05) { const step = Math.min(dist, dt * 2.6); o.position.x += (dx / dist) * step; o.position.z += (dz / dist) * step; o.rotation.y = Math.atan2(dx, dz); walk.current = Math.min(1, walk.current + dt * 4); }
-      else walk.current = Math.max(0, walk.current - dt * 4);
-      o.position.y += (t.y - o.position.y) * Math.min(1, dt * 10);
-    }
-    if (online) sendMove([o.position.x, o.position.y, o.position.z, o.rotation.y, walk.current > 0.5 ? 1 : 0]);
-  });
-  return <group ref={g} position={start}><Scientist look={look} walk={walk} happy={hop} scale={0.6} />{online && <MyBubble y={2.75} />}</group>;
 };
 
 // ---------------- the room ----------------
 export type LabProps = {
   plot: Plot; lab: LabState; look: Look; mode: 'build' | 'explore'; ghost: Ghost; selected: number | null;
   onHover: (c: Cell | null) => void; onCell: (c: Cell) => void; onItem: (it: Placed, c: Cell) => void;
-  walkTarget: React.MutableRefObject<{ x: number; y: number; z: number } | null>; hop: React.MutableRefObject<number>;
+  actor: React.RefObject<Actor>; onStep: (act: Act, step: number) => void; // the kid in play mode, and what they just started doing (components/RoomPlay.tsx)
   online?: boolean; // friends can be in the lab with you
   level?: number; stories?: number; // which floor you're on, and how many the home has
   onItemDown?: (it: Placed, e: PointerEvent) => void; // pressed on something (to drag it)
@@ -75,6 +69,7 @@ export default function LabBuilder(props: LabProps) {
       <Room {...props} />
       <FitCamera N={N} />
       <LevelCam level={props.level || 0} />
+      <FollowPlay actor={props.actor} on={props.mode === 'explore'} level={props.level || 0} />
       <OrbitControls target={[0, -0.9, 0]} enablePan={false} minPolarAngle={0.35} maxPolarAngle={1.28} minDistance={N * 0.6} maxDistance={N * 2.6} minAzimuthAngle={-0.35} maxAzimuthAngle={1.9} makeDefault />
     </FastCanvas>
   );
@@ -93,6 +88,22 @@ function LevelCam({ level }: { level: number }) {
   return null;
 }
 
+// while the kid plays with something, the camera glides over and closer so it's in the middle of the screen, then glides back
+function FollowPlay({ actor, on, level }: { actor: React.RefObject<Actor>; on: boolean; level: number }) {
+  const { camera, controls } = useThree();
+  const at = useRef(new THREE.Vector3()), near = useRef(1), want = useMemo(() => new THREE.Vector3(), []);
+  useFrame((_, dt) => {
+    const a = actor.current, c = controls as unknown as { target?: THREE.Vector3 } | null; if (!c?.target) return;
+    const busy = on && !!a?.act && a.phase !== 'walk', high = a?.act?.play.move === 'bounce' || a?.act?.play.move === 'float' || a?.act?.play.move === 'hop', q = 1 - Math.exp(-dt * 2.6);
+    const zoom = near.current + ((busy ? (high ? 0.85 : 0.66) : 1) - near.current) * q;
+    if (Math.abs(zoom - near.current) > 1e-5) { camera.position.sub(c.target).multiplyScalar(zoom / near.current).add(c.target); near.current = zoom; }
+    if (busy && a?.act) { const b = a.act.on || a.act.stand; want.set(b[0] * 0.85, Math.max(0, b[1] - level * STORY) * 0.5 + (high ? 2.1 : 1.1), b[2] * 0.85); } else want.set(0, 0, 0);
+    if (at.current.distanceToSquared(want) < 1e-5) return;
+    want.sub(at.current).multiplyScalar(q); at.current.add(want); camera.position.add(want); c.target.add(want);
+  });
+  return null;
+}
+
 // start far enough back that the whole room fits, closer on wide screens, further on phones
 function FitCamera({ N }: { N: number }) {
   const { camera, size } = useThree();
@@ -106,7 +117,7 @@ function FitCamera({ N }: { N: number }) {
   return null;
 }
 
-function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem, walkTarget, hop, online, level = 0, stories = 1, onItemDown }: LabProps) {
+function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem, actor, onStep, online, level = 0, stories = 1, onItemDown }: LabProps) {
   const N = plot.size;
   const wall = WALLS.find((w) => w.id === lab.wall) || WALLS[0];
   const floor = FLOORS.find((f) => f.id === lab.floor) || FLOORS[0];
@@ -119,7 +130,7 @@ function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem,
   // dragging furniture: the camera holds still until you let go
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
   React.useEffect(() => { const up = () => { if (controls) controls.enabled = true; }; addEventListener('pointerup', up); addEventListener('pointercancel', up); return () => { removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; }, [controls]);
-  const base = level * STORY;
+  const [off, setOff] = useState<number[]>([]); // lights that are switched off
   const wallMat = useMemo(() => new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 }), [wallTex]);
   return (
     <>
@@ -162,7 +173,7 @@ function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem,
 
       {/* everything in the lab */}
       {lab.items.filter((it) => floorOf(it.y) <= level).map((it) => (
-        <PlacedItem key={it.u} it={it} N={N} selected={selected === it.u}
+        <PlacedItem key={it.u} it={it} N={N} selected={selected === it.u} off={off.includes(it.u)} actor={actor}
           onDown={onItemDown && floorOf(it.y) === level ? (e) => { e.stopPropagation(); if (controls) controls.enabled = false; onItemDown(it, e.nativeEvent); } : undefined}
           onMove={(e) => { if (mode !== 'build') return; e.stopPropagation(); onHover(it.wall ? { x: it.x, z: 0, wall: it.wall } : cellOf(e.point)); }}
           onClick={(e) => { if (!clicky(e)) return; e.stopPropagation(); onItem(it, it.wall ? { x: it.x, z: 0, wall: it.wall } : cellOf(e.point)); }} />
@@ -177,7 +188,7 @@ function Room({ plot, lab, look, mode, ghost, selected, onHover, onCell, onItem,
         </group>
       )}
 
-      {mode === 'explore' && <Walker look={look} target={walkTarget} start={[0.5, base, N / 2 - 1.5]} hop={hop} online={online} />}
+      {mode === 'explore' && <Player look={look} actor={actor} lab={lab} N={N} online={online} onStep={(act, step) => { if (act.play.toggle && step === 0) { soundFx.playPop(1.6); setOff((l) => (l.includes(act.it.u) ? l.filter((u) => u !== act.it.u) : [...l, act.it.u])); } onStep(act, step); }} />}
       {online && <LabGuests />}
       <Sparkles count={24} scale={[N, 3, N]} position={[0, 2, 0]} size={3} color="#ffffff" speed={0.3} opacity={0.5} />
     </>

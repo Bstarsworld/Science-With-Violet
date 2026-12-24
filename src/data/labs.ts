@@ -1,11 +1,11 @@
 import type { LabState } from '../store/labs';
-import { TRINKETS } from './shop';
-import { SPONSOR_ITEMS } from './sponsors';
+import { TRINKETS } from './shop.ts';
+import { SPONSOR_ITEMS } from './sponsors.ts';
 
 // Science Real Estate: homes and labs for sale on the real planets and moons, and everything you can put in them.
 // Every scientist gets a free home lab on Earth. Kids spend Science Coins they earned. Spending never lowers their rank.
 
-import { HOME_AT } from './earth';
+import { HOME_AT } from './earth.ts';
 export type Plot = {
   id: string; planet: string; name: string; emoji: string; price: number; size: number;
   blurb: string; bonus: number; // extra Science Coins the lab makes each day

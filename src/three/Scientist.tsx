@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useFrame, type ThreeElements } from '@react-three/fiber';
 import type { Look } from '../store/progress';
 import { HairModel, CLASSIC } from './Hair';
+import { joints, type PoseState } from './poses';
 
 // matched to the real Violet: warm brown skin, dark curls with golden-brown ends, royal blue shirt
 export const VIOLET_LOOK: Look = {
@@ -20,12 +21,14 @@ type Props = {
   wave?: boolean;
   happy?: React.MutableRefObject<number>; // bump this to make them jump for joy
   sit?: boolean; // sitting with legs out (Violet on her planet)
+  pose?: React.RefObject<PoseState>; // using something at home: sleeping, dancing, eating… (three/poses.ts)
+  hand?: React.ReactNode; onBody?: React.ReactNode; onHead?: React.ReactNode; atFeet?: React.ReactNode; // things they hold or wear while doing it
   onClick?: (e: any) => void;
   onPointerOver?: (e: any) => void;
   onPointerOut?: (e: any) => void;
 } & Omit<ThreeElements['group'], 'onClick' | 'onPointerOver' | 'onPointerOut'>;
 
-export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...group }) => {
+export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, pose, hand, onBody, onHead, atFeet, ...group }) => {
   const m = useMemo(() => ({
     skin: soft(look.skin, 0.55, { sheen: 0.12 }),
     hair: soft(look.hair, 0.75, { sheen: 0.6, sheenRoughness: 0.45, sheenColor: new THREE.Color(look.tips || '#5a3a1a') }),
@@ -68,6 +71,8 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
   const phase = useRef(0);
   const jump = useRef(0);
   const lastHappy = useRef(0);
+  const petAt = useRef<THREE.Group>(null);
+  const mix = useRef({ k: 0, now: null as number[] | null, want: [] as number[] });
 
   useFrame((_, dt) => {
     const t = (t0.current += dt);
@@ -92,6 +97,24 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
     }
     if (head.current) { head.current.rotation.y = Math.sin(t * 0.7) * 0.12 * (1 - s); head.current.rotation.z = Math.sin(t * 1.3) * 0.04; }
     if (eyes.current) { const blink = (t % 3.6) < 0.12 ? 0.1 : 1; eyes.current.scale.y = blink; }
+    // using something at home: blend from the usual standing and walking into the pose, and back again
+    const P = pose?.current, M = mix.current;
+    if (P && body.current && armL.current && armR.current && legL.current && legR.current && head.current && eyes.current) {
+      M.k += (P.k - M.k) * Math.min(1, dt * 14); if (M.k < 0.004) { if (M.now) { M.now = null; body.current.position.z = 0; body.current.rotation.set(0, 0, body.current.rotation.z); armL.current.rotation.y = armR.current.rotation.y = 0; legL.current.rotation.z = legR.current.rotation.z = 0; head.current.rotation.x = 0; petAt.current?.position.set(0, 0, 0); } }
+      else {
+        if (P.k > 0) joints(P.id, P.t, M.want);
+        if (!M.now) M.now = [...M.want];
+        const N = M.now, q = Math.min(1, dt * 16), k = M.k; for (let i = 0; i < N.length; i++) N[i] = i === 4 && Math.abs(M.want[i]) > 3.2 ? M.want[i] : N[i] + (M.want[i] - N[i]) * q;
+        if (P.k > 0 && Math.abs(M.want[4]) <= 3.2 && Math.abs(N[4]) > Math.PI) N[4] = Math.atan2(Math.sin(N[4]), Math.cos(N[4])); // finished twirling: no unwinding
+        const mx = (a: number, b: number) => a + (b - a) * k, b = body.current, h = head.current;
+        b.position.y = mx(b.position.y, N[1]); b.position.z = mx(0, N[2]); b.rotation.set(mx(0, N[3]), P.k > 0 ? N[4] : Math.atan2(Math.sin(N[4]), Math.cos(N[4])) * k, mx(b.rotation.z, N[5]));
+        armL.current.rotation.set(mx(armL.current.rotation.x, N[6]), 0, mx(armL.current.rotation.z, -N[7])); armR.current.rotation.set(mx(armR.current.rotation.x, N[8]), 0, mx(armR.current.rotation.z, N[9]));
+        legL.current.rotation.set(mx(legL.current.rotation.x, N[10]), 0, mx(0, -N[11])); legR.current.rotation.set(mx(legR.current.rotation.x, N[12]), 0, mx(0, N[13]));
+        h.rotation.set(mx(0, N[14]), mx(h.rotation.y, N[15]), mx(h.rotation.z, N[16])); if (N[17] < 0.8 || N[17] > 1.05) eyes.current.scale.y = mx(eyes.current.scale.y, N[17]);
+        // a pet with feet waits on the floor beside them
+        if (petAt.current && (look.pet === 'cat' || look.pet === 'dino')) petAt.current.position.set(P.lift > 0.05 ? k * 0.8 : 0, -P.lift / 0.6, 0);
+      }
+    }
   });
 
   const classic = CLASSIC.includes(look.hairStyle);
@@ -171,10 +194,13 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
               : <mesh material={top === 'hoodie' || top === 'flightsuit' ? m.shirt : suitUp ? m.suit : m.coat} position={[sx * 0.04, -0.27, 0]} castShadow><capsuleGeometry args={[suitUp ? 0.15 : 0.12, 0.36, 6, 14]} /></mesh>}
             {suitUp && <mesh material={m.stripe} position={[sx * 0.04, -0.15, 0]}><cylinderGeometry args={[0.155, 0.155, 0.05, 16]} /></mesh>}
             <mesh material={suitUp ? m.suitGrey : m.skin} position={[sx * 0.05, -0.56, 0]}><sphereGeometry args={[suitUp ? 0.14 : 0.12, 16, 14]} /></mesh>
+            {sx > 0 && hand && <group position={[0.05, -0.68, 0.06]} rotation={[Math.PI / 2, 0, 0]}>{hand}</group>}
           </group>
         ))}
+        {onBody}
         {/* head */}
         <group ref={head} position={[0, 1.95, 0]}>
+          {onHead}
           <mesh material={m.skin} castShadow><sphereGeometry args={[0.58, 40, 32]} /></mesh>
           {[-1, 1].map((sx) => <mesh key={sx} material={m.skin} position={[sx * 0.56, -0.02, 0]} scale={[0.5, 1, 0.8]}><sphereGeometry args={[0.15, 16, 12]} /></mesh>)}
           <group ref={eyes} position={[0, 0.02, 0]}>
@@ -265,7 +291,8 @@ export const Scientist: React.FC<Props> = ({ look, walk, wave, happy, sit, ...gr
           </group>)}
         </group>
       </group>
-      {look.pet !== 'none' && <Pet kind={look.pet} />}
+      {atFeet}
+      {look.pet !== 'none' && <group ref={petAt}><Pet kind={look.pet} /></group>}
     </group>
   );
 };

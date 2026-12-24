@@ -294,6 +294,42 @@ class SoundEffectsManager {
       });
     } catch { /* ignore */ }
   }
+
+  // ---- playing with things at home ----
+  /** one note: for pianos, guitars and little tunes */
+  playNote(freq: number, seconds = 0.4, type: OscillatorType = 'triangle', loud = 0.12) {
+    if (!this.enabled) return; this.init(); if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(loud, now + 0.012); g.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+      o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + seconds + 0.02);
+    } catch { /* ignore */ }
+  }
+
+  /** a drum: 0 boom, 1 snare, 2 cymbal */
+  playDrum(kind: 0 | 1 | 2) {
+    if (!this.enabled) return; this.init(); if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (kind === 0) {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.setValueAtTime(150, now); o.frequency.exponentialRampToValueAtTime(45, now + 0.14);
+        g.gain.setValueAtTime(0.35, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.22); return;
+      }
+      const len = kind === 1 ? 0.14 : 0.3, n = this.noise(len), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain(); f.type = 'highpass'; f.frequency.value = kind === 1 ? 1200 : 6500;
+      g.gain.setValueAtTime(kind === 1 ? 0.16 : 0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + len); n.connect(f); f.connect(g); g.connect(this.ctx.destination); n.start(now); n.stop(now + len);
+    } catch { /* ignore */ }
+  }
+
+  /** a soft sleepy breath */
+  playSnore() {
+    if (!this.enabled) return; this.init(); if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(110, now); o.frequency.linearRampToValueAtTime(170, now + 0.6); o.frequency.linearRampToValueAtTime(420, now + 0.75); o.frequency.linearRampToValueAtTime(300, now + 1.2);
+      g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.07, now + 0.4); g.gain.linearRampToValueAtTime(0.02, now + 0.7); g.gain.linearRampToValueAtTime(0.035, now + 0.8); g.gain.linearRampToValueAtTime(0.0001, now + 1.2);
+      o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 1.25);
+    } catch { /* ignore */ }
+  }
 }
 
 class BackgroundMusicManager {

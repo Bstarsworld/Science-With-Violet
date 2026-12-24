@@ -8,35 +8,17 @@ import { bodyById } from '../data/universe';
 import type { Cell, Ghost, LabProps } from '../three/LabBuilder';
 import { soundFx } from '../utils/audio';
 import { say } from '../utils/voice';
-import { toast, VioletFace } from '../ui';
+import { toast } from '../ui';
 import { MissionsButton } from '../components/Missions';
 import { TalkBar, autoConnect, openFriendLab, openOnline } from '../components/Online';
 import { useMmo, useFamily, getFamily, getMmo, shareLab, unshareLab, goMyLab, leaveWorld, visitLab, invite, setHosting, labAllowed } from '../net/mmo';
 import { useGameLock } from '../utils/fullscreen';
+import { useRoomPlay, PlayCard } from '../components/RoomPlay';
+import { dims as dimsOf, isBlock, layout } from '../utils/roomPlan';
+import { playFor } from '../data/play';
 
 const LabBuilder = lazy(() => import('../three/LabBuilder'));
 const today = () => new Date().toISOString().slice(0, 10);
-const isBlock = (id: string) => id === 'block' || id === 'glass' || id === 'glow';
-const dimsOf = (id: string, r: number) => { const it = itemById(id); const w = it?.w || 1, d = it?.d || 1; return r % 2 ? [d, w] : [w, d]; };
-
-// what's under each floor square: how high you can build there, and whether something is in the way
-function layout(lab: LabState, N: number, skip?: number, level = 0) {
-  const top = Array.from({ length: N }, () => new Array(N).fill(level * STORY)); // (each floor starts at its own height)
-  const blocked = Array.from({ length: N }, () => new Array(N).fill(false));
-  for (const it of lab.items) {
-    if (it.wall || it.u === skip || floorOf(it.y) !== level) continue;
-    const info = itemById(it.id); const [w, d] = dimsOf(it.id, it.r);
-    for (let x = it.x; x < it.x + w; x++) for (let z = it.z; z < it.z + d; z++) {
-      if (x >= N || z >= N) continue;
-      if (isBlock(it.id)) top[x][z] = Math.max(top[x][z], it.y + 1);
-      else if (info?.flat) top[x][z] = Math.max(top[x][z], it.y);
-      else if (info?.surface) top[x][z] = Math.max(top[x][z], it.y + info.surface);
-      else blocked[x][z] = true;
-    }
-  }
-  return { top, blocked };
-}
-
 export default function MyLab() {
   const p = useProgress();
   const [mounted, setMounted] = useState(false);
@@ -195,15 +177,13 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const [rot, setRot] = useState(0);
   const [hover, setHover] = useState<Cell | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  const [fact, setFact] = useState<{ name: string; text: string } | null>(null);
-  const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
-  const hop = useRef(0);
   const w = wallet(p);
   // upstairs: which floor you're on, and how many your home has
   const stories = storiesOf(lab, labs.stories?.[plot.id] || 1);
   const [level, setLevel] = useState(0);
   const base = level * STORY;
-  const goFloor = (k: number) => { setLevel(k); setHand(null); setSelected(null); soundFx.playWhoosh?.(); if (mode === 'explore') walkTarget.current = { x: 0.5, y: k * STORY, z: N / 2 - 1.5 }; };
+  const room = useRoomPlay(lab, N, level, plot.id);
+  const goFloor = (k: number) => { setLevel(k); setHand(null); setSelected(null); soundFx.playWhoosh?.(); room.enter(k); };
   const addStory = () => {
     const price = STORY_PRICE[stories] || 0; if (stories >= MAX_STORIES) return;
     if (!spend(price)) { toast(`You need ${price - wallet(getProgress())} more Science Coins to build another floor`, '🪙'); return; }
@@ -301,24 +281,11 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   }, [plot.id]);
 
   const onCell = (c: Cell) => {
-    if (mode === 'explore') {
-      if (c.wall) return;
-      const { top, blocked } = layout(lab, N, undefined, level);
-      if (blocked[c.x][c.z]) return;
-      walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 };
-      return;
-    }
+    if (mode === 'explore') { room.walk(c); return; }
     if (hand) place(c); else setSelected(null);
   };
   const onItem = (it: Placed, c: Cell) => {
-    if (mode === 'explore') {
-      const info = itemById(it.id);
-      if (it.id === 'trampoline') { hop.current++; soundFx.playBubble?.(); }
-      else if (it.id === 'robot' || it.id === 'arcade') soundFx.playZap?.();
-      else soundFx.playChime?.();
-      if (info?.fact) setFact({ name: info.name, text: info.fact });
-      return;
-    }
+    if (mode === 'explore') { if (floorOf(it.y) === level) room.use(it, c); return; }
     if (hand) { place(c); return; }
     setSelected(it.u); soundFx.playHover?.();
   };
@@ -363,7 +330,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
   const here = mmo.world?.w === 'lab' && mmo.world.key === `lab:${mmo.me?.id}:${plot.id}`;
   useEffect(() => { if (!here) return; for (const id of waiting) invite(id); waiting.clear(); }, [here]);
   useEffect(() => { if (!shared) return; const t = setTimeout(() => shareLab(plot.id, lab), 1500); return () => clearTimeout(t); }, [lab, shared]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, walkTarget, hop, online: shared && mmo.world?.w === 'lab', level, stories, onItemDown: mode === 'build' && !hand ? grab : undefined };
+  const sceneProps: LabProps = { plot, lab, look, mode, ghost, selected, onHover: setHover, onCell, onItem, actor: room.actor, onStep: room.onStep, online: shared && mmo.world?.w === 'lab', level, stories, onItemDown: mode === 'build' && !hand ? grab : undefined };
   return (
     <>
       <section data-game className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="Your 3D lab">
@@ -383,7 +350,7 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
             <InviteButton plotId={plot.id} lab={lab} />
             <div className="flex bg-white/95 rounded-2xl p-1 shadow-[0_4px_0_rgba(0,0,0,.2)]">
               {(['build', 'explore'] as const).map((m) => (
-                <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); setFact(null); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🚶 Explore'}</button>
+                <button key={m} onClick={() => { setMode(m); setHand(null); setSelected(null); room.enter(); soundFx.playWhoosh?.(); }} className={`px-3 sm:px-4 py-1.5 rounded-xl font-display text-sm ${mode === m ? 'bg-violet text-white' : 'text-grape'}`}>{m === 'build' ? '🔨 Build' : '🎮 Play'}</button>
               ))}
             </div>
             <FloorPicker level={level} stories={stories} onPick={goFloor} onAdd={stories < MAX_STORIES && mode === 'build' ? addStory : undefined} price={STORY_PRICE[stories]} />
@@ -397,18 +364,19 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
 
         {/* the selected thing */}
         {mode === 'build' && sel && selInfo && (
-          <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] pop-in bg-white text-grape rounded-2xl p-2 flex items-center gap-2 shadow-[0_6px_0_rgba(0,0,0,.2)]">
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[214px] sm:bottom-[232px] pop-in bg-white text-grape rounded-2xl p-2 flex flex-wrap justify-center items-center gap-2 w-max max-w-[94vw] shadow-[0_6px_0_rgba(0,0,0,.2)]">
             <span className="font-display px-2">{selInfo.emoji} {selInfo.name}</span>
+            <button className="btn btn-mint btn-sm" onClick={() => { setMode('explore'); setSelected(null); room.enter(); room.use(sel); }}>{playFor(sel.id).e} {playFor(sel.id).do}</button>
             {!sel.wall && <button className="btn btn-sky btn-sm" onClick={() => turn(sel)}>↪️ Turn</button>}
             <button className="btn btn-sun btn-sm" onClick={() => remove(sel, true)}>✋ Move</button>
             <button className="btn btn-white btn-sm" onClick={() => remove(sel)}>{isBlock(sel.id) ? '🗑️ Remove' : '📦 Put away'}</button>
           </div>
         )}
         {mode === 'build' && !hand && !sel && (
-          <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] bg-white/85 text-grape rounded-2xl px-3 py-1.5 text-xs font-semibold pointer-events-none">✋ Press and drag anything to move it · tap it to turn or put it away</div>
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[214px] sm:bottom-[232px] bg-white/85 text-grape rounded-2xl px-3 py-1.5 text-xs font-semibold pointer-events-none">✋ Drag anything to move it · tap it to use, turn or put it away</div>
         )}
         {mode === 'build' && hand && (
-          <div className="absolute left-1/2 -translate-x-1/2 bottom-[210px] sm:bottom-[200px] bg-white/95 text-grape rounded-2xl px-3 py-2 flex items-center gap-2 text-sm shadow-[0_6px_0_rgba(0,0,0,.2)]">
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[214px] sm:bottom-[232px] bg-white/95 text-grape rounded-2xl px-3 py-2 flex items-center gap-2 text-sm shadow-[0_6px_0_rgba(0,0,0,.2)]">
             <span>Tap the {itemById(hand)?.wall ? 'wall' : 'floor'} to place {itemById(hand)?.name || 'a block'}</span>
             {!itemById(hand)?.wall && <button className="btn btn-sky btn-sm" onClick={() => setRot((r) => (r + 1) % 4)}>↪️ Turn</button>}
             <button className="btn btn-white btn-sm" onClick={() => setHand(null)}>✖</button>
@@ -457,19 +425,11 @@ const LabView: React.FC<{ plot: Plot; onRealty: () => void; onSwitch: (id: strin
         )}
 
         <TalkBar className="absolute z-10 left-3 sm:left-5 bottom-24" />
-        {mode === 'explore' && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(92vw,520px)]">
-            {fact ? (
-              <button onClick={() => setFact(null)} className="pop-in w-full text-left flex items-center gap-3 bg-white text-grape rounded-3xl px-4 py-3 shadow-[0_6px_0_#d9c9ff]">
-                <VioletFace size={44} /><span><span className="block font-display text-[11px] tracking-widest text-candy uppercase">{fact.name}</span><span className="font-semibold leading-snug">{fact.text}</span></span>
-              </button>
-            ) : <div className="bg-white/90 text-grape rounded-2xl px-4 py-2 text-sm text-center">Tap the floor to walk. Tap your science gear to learn something cool!</div>}
-          </div>
-        )}
+        {mode === 'explore' && <PlayCard card={room.card} onClose={room.close} hint={lab.items.length ? '🎮 Tap anything to play with it! Tap the floor to walk.' : 'Tap 🔨 Build to add a bed, a trampoline and more, then come back to play!'} />}
       </section>
       <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-white">
         <h1 className="font-display text-3xl sm:text-4xl">Build your own science lab</h1>
-        <p className="mt-3 text-white/80 text-lg">Every Science with Violet explorer can buy a lot on a planet and build a lab of their own. Place microscopes, telescopes, Tesla coils, fish tanks and robots, then decorate with posters, rugs, couches and free building blocks. Science gear makes discoveries every day that turn into Science Coins, so the more you build, the more you earn.</p>
+        <p className="mt-3 text-white/80 text-lg">Every Science with Violet explorer can buy a lot on a planet and build a lab of their own. Place microscopes, telescopes, Tesla coils, fish tanks and robots, then decorate with posters, rugs, couches and free building blocks. Then play with all of it: nap in the bed, bounce on the trampoline, rock out on the drums or cook in the kitchen. Science gear makes discoveries every day that turn into Science Coins, so the more you build, the more you earn.</p>
         <p className="mt-3 text-white/60 text-sm">Your lab is saved on this device. If a grown-up turns on online play, you can invite your friends to visit your homes. Homes are private: friends can only come in when you invite them. There are no accounts, no free chat and no ads.</p>
       </section>
     </>
@@ -552,9 +512,6 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
   useGameLock();
   const mmo = useMmo(), p = useProgress();
   const look = p.look || DEFAULT_LOOK;
-  const walkTarget = useRef<{ x: number; y: number; z: number } | null>(null);
-  const hop = useRef(0);
-  const [fact, setFact] = useState<{ name: string; text: string } | null>(null);
   const [level, setLevel] = useState(0);
   useEffect(() => { autoConnect(); }, []);
   const ok = labAllowed(id);
@@ -562,6 +519,8 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
   const v = mmo.visit && mmo.visit.owner === id ? mmo.visit : null;
   const plot = v ? plotById(v.plot) : undefined;
   const lab = (v?.lab || { wall: 'lilac', floor: 'wood', items: [] }) as LabState;
+  const N = plot?.size || 8, stories = storiesOf(lab), floor = Math.min(level, stories - 1);
+  const room = useRoomPlay(lab, N, floor, v ? `${id}:${v.plot}` : '');
   if (!v || !plot) return (
     <section className="relative h-[100svh] min-h-[560px] grid place-items-center text-center text-white bg-gradient-to-b from-[#2a1166] to-night">
       <div><div className="text-6xl bob">{ok ? '🏡' : '🔒'}</div><div className="font-display text-2xl mt-3">{!getFamily() ? 'Online play is off on this device.' : mmo.status !== 'online' ? 'Connecting to Planet Violet…' : !ok ? 'This home is private.' : 'Flying to your friend’s home…'}</div>
@@ -569,12 +528,9 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
         <button className="btn btn-white mt-5" onClick={onBack}>← My labs</button></div>
     </section>
   );
-  const N = plot.size;
-  const stories = storiesOf(lab);
   const sceneProps: LabProps = {
-    plot, lab, look, mode: 'explore', ghost: null, selected: null, onHover: () => {}, hop, walkTarget, online: mmo.world?.w === 'lab', level: Math.min(level, stories - 1), stories,
-    onCell: (c) => { if (c.wall) return; const { top, blocked } = layout(lab, N, undefined, level); if (blocked[c.x]?.[c.z]) return; walkTarget.current = { x: -N / 2 + c.x + 0.5, y: top[c.x][c.z], z: -N / 2 + c.z + 0.5 }; },
-    onItem: (it) => { const info = itemById(it.id); if (it.id === 'trampoline') { hop.current++; soundFx.playBubble?.(); } else soundFx.playChime?.(); if (info?.fact) setFact({ name: info.name, text: info.fact }); },
+    plot, lab, look, mode: 'explore', ghost: null, selected: null, onHover: () => {}, actor: room.actor, onStep: room.onStep, online: mmo.world?.w === 'lab', level: floor, stories,
+    onCell: room.walk, onItem: (it, c) => { if (floorOf(it.y) === floor) room.use(it, c); },
   };
   return (
     <section data-game className="relative h-[100svh] min-h-[640px] w-full overflow-hidden select-none" style={{ background: `linear-gradient(180deg, ${plot.sky[0]}, ${plot.sky[1]})` }} aria-label="A friend's 3D lab">
@@ -585,17 +541,11 @@ const FriendLab: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack })
           <div className="font-display text-lg leading-tight">{v.nick}’s lab · {plot.emoji} {plot.name}</div>
         </div>
         <button className="btn btn-white btn-sm" onClick={onBack}>← My labs</button>
-        <FloorPicker level={Math.min(level, stories - 1)} stories={stories} onPick={(k) => { setLevel(k); walkTarget.current = { x: 0.5, y: k * STORY, z: N / 2 - 1.5 }; soundFx.playWhoosh?.(); }} />
+        <FloorPicker level={floor} stories={stories} onPick={(k) => { setLevel(k); room.enter(k); soundFx.playWhoosh?.(); }} />
         {(v.plots?.length || 0) > 1 && <div className="flex flex-wrap gap-1.5">{v.plots!.map((pid) => { const pp = plotById(pid); return pp ? <button key={pid} className={`btn btn-sm ${pid === v.plot ? 'btn-sun' : 'btn-white'}`} onClick={() => visitLab(id, pid)}>{pp.emoji} {pp.name}</button> : null; })}</div>}
       </div>
       <TalkBar className="absolute z-10 left-3 sm:left-5 bottom-24" />
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[min(92vw,520px)]">
-        {fact ? (
-          <button onClick={() => setFact(null)} className="pop-in w-full text-left flex items-center gap-3 bg-white text-grape rounded-3xl px-4 py-3 shadow-[0_6px_0_#d9c9ff]">
-            <VioletFace size={44} /><span><span className="block font-display text-[11px] tracking-widest text-candy uppercase">{fact.name}</span><span className="font-semibold leading-snug">{fact.text}</span></span>
-          </button>
-        ) : <div className="bg-white/90 text-grape rounded-2xl px-4 py-2 text-sm text-center">Tap the floor to walk around your friend’s lab. Tap their science gear to learn something!</div>}
-      </div>
+      <PlayCard card={room.card} onClose={room.close} hint="🎮 Tap anything to play with it! Tap the floor to walk." />
     </section>
   );
 };

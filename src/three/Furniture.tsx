@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox, Sparkles } from '@react-three/drei';
 import { Label } from './Label';
+import { TRINKETS } from '../data/shop.ts';
 
 // ---------------- patterns ----------------
 const texCache = new Map<string, THREE.CanvasTexture>();
@@ -208,8 +209,24 @@ const Extra: React.FC<{ id: string; c?: string }> = ({ id, c }) => {
     case 'sign-sale': return <group><RB p={[0, 0.55, 0]} s={[0.06, 1.1, 0.06]} c={WOOD} rad={0.02} /><RB p={[0, 1.1, 0.05]} s={[0.9, 0.55, 0.05]} c={c || RED} rad={0.02} /><Label position={[0, 1.18, 0.09]} fontSize={0.15} color="#ffffff">FOR SALE</Label></group>;
     case 'balloons': return <group><Cy p={[0, 0.04, 0]} a={[0.08, 0.1, 0.08]} c={INK} />{([[0, 1.4, 0, PINK], [0.18, 1.25, 0.05, SKY], [-0.17, 1.28, -0.04, SUN], [0.05, 1.12, -0.15, MINT]] as [number, number, number, string][]).map(([x, y, z, col], i) => <Bob key={i} amp={0.04} speed={1.2 + i * 0.3} p={[x, y, z]}><S r={0.16} s={[1, 1.15, 1]} c={col} ro={0.2} /></Bob>)}{[0, 1, 2, 3].map((i) => <Cy key={'s' + i} p={[0, 0.6, 0]} a={[0.004, 0.004, 1.1]} c={WHITE} rot={[0, 0, (i - 1.5) * 0.12]} />)}</group>;
     case 'brand-box': return <group><RB p={[0, 0.45, 0]} s={[0.8, 0.9, 0.8]} c={c || WHITE} rad={0.06} /><Label position={[0, 0.5, 0.41]} fontSize={0.14} color="#2b1a4a">SPONSOR</Label></group>;
-    default: return <RB p={[0, 0.4, 0]} s={[0.8, 0.8, 0.8]} c={PINK} rad={0.1} />;
+    default: return SOUVENIRS.has(id) ? <Souvenir id={id} /> : <RB p={[0, 0.4, 0]} s={[0.8, 0.8, 0.8]} c={PINK} rad={0.1} />;
   }
+};
+
+// ---------------- souvenirs: each one's own picture, on a little gold-trimmed stand ----------------
+const SOUVENIRS = new Map(TRINKETS.map((t) => [t.id, t])), STANDS = [LILAC, MINTL, SKYL, ROSE, LEMON, PEACH];
+const souvenirPics = new Map<string, THREE.SpriteMaterial>();
+function souvenirPic(emoji: string) {
+  let m = souvenirPics.get(emoji); if (m) return m;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '100px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'; g.fillStyle = PURPLE; g.fillText(emoji, 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  m = new THREE.SpriteMaterial({ map: t, alphaTest: 0.35, toneMapped: false }); souvenirPics.set(emoji, m); return m;
+}
+const Souvenir: React.FC<{ id: string }> = ({ id }) => {
+  const { emoji } = SOUVENIRS.get(id)!, col = STANDS[[...id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % STANDS.length];
+  return <group><RB p={[0, 0.06, 0]} s={[0.66, 0.12, 0.66]} c={col} rad={0.05} /><RB p={[0, 0.28, 0]} s={[0.5, 0.4, 0.5]} c={col} rad={0.06} /><RB p={[0, 0.5, 0]} s={[0.62, 0.07, 0.62]} c={SUN} rad={0.03} m={0.4} r={0.3} />
+    <sprite material={souvenirPic(emoji)} position={[0, 0.87, 0]} scale={0.7} /></group>;
 };
 const Belt: React.FC = () => {
   const g = useRef<THREE.Group>(null);
