@@ -17,7 +17,9 @@ function index(): Promise<Set<string>> {
 /** read some text aloud; resolves false when none of it has Violet's voice yet */
 export async function readText(text: string): Promise<boolean> {
   const keys = await index();
-  const urls = splitSentences(text).map(keyOf).filter((k) => keys.has(k)).map((k) => `${BASE}${k}.m4a`);
+  // a numbered step reaches us as "1 Pour the glue into the bowl.": its clip is the sentence without the number
+  const clip = (s: string) => [s, s.replace(/^\d+\s+(?=[A-Z])/, '')].map(keyOf).find((k) => keys.has(k));
+  const urls = splitSentences(text.replace(/✓/g, ' ')).map(clip).filter(Boolean).map((k) => `${BASE}${k}.m4a`);
   if (!urls.length) return false;
   playUrls(urls);
   return true;

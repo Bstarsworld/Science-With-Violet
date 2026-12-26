@@ -11,7 +11,7 @@ export const ReadButton: React.FC<{ box: React.RefObject<HTMLElement | null> }> 
       onClick={async () => {
         if (busy) { stopReading(); setBusy(false); return; }
         const el = box.current; if (!el) return;
-        const parts = [...el.querySelectorAll('h1, h2, h3, h4, p, li, td, .kicker')].filter((n) => !n.closest('button')).map((n) => (n as HTMLElement).innerText);
+        const parts = [...el.querySelectorAll('h1, h2, h3, h4, p, li, td, .kicker, [data-read]')].filter((n) => !n.closest('button')).map((n) => (n as HTMLElement).innerText);
         setBusy(true);
         const ok = await readText(parts.join('. '));
         if (!ok) { setBusy(false); toast('Violet hasn’t recorded this one yet!', '🔊'); return; }

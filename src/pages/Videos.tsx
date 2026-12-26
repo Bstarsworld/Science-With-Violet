@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Link } from '../router';
 import { SectionHead, VideoCard, VideoPlayer, Tilt, Sticker, toast } from '../ui';
+import { ReadButton } from '../components/ReadAloud';
 import { EXPERIMENTS, EPISODES, CATEGORY_LABEL, type Category, type Experiment, bySlug, thumb, embed, watchUrl, PLAYLIST_URL, hasSteps } from '../data/videos';
 import { soundFx, bgMusic } from '../utils/audio';
 import { addOnce, addStars } from '../store/progress';
@@ -77,6 +78,7 @@ export const ExperimentPage: React.FC<{ slug: string }> = ({ slug }) => {
   const [playing, setPlaying] = useState(false);
   const [have, setHave] = useState<number[]>([]);
   const [done, setDone] = useState<number[]>([]);
+  const needBox = useRef<HTMLElement>(null), stepBox = useRef<HTMLOListElement>(null);
   if (!e) return <div className="pt-40 text-center font-display text-3xl">Experiment not found. <Link className="underline" to="/experiments/">See all experiments</Link></div>;
   const cat = CATEGORY_LABEL[e.category];
   const toggle = (arr: number[], set: (a: number[]) => void, i: number, total: number, isSteps: boolean) => {
@@ -119,8 +121,8 @@ export const ExperimentPage: React.FC<{ slug: string }> = ({ slug }) => {
       {hasSteps(e) && (
         <>
           <div className="mt-16 grid lg:grid-cols-[1fr_1.4fr] gap-8 items-start">
-            <section className="card-solid rounded-[30px] p-6 sm:p-8 lg:sticky lg:top-24">
-              <h2 className="font-display text-3xl">🧺 What you need</h2>
+            <section ref={needBox} className="card-solid rounded-[30px] p-6 sm:p-8 lg:sticky lg:top-24">
+              <div className="flex items-start justify-between gap-3"><h2 className="font-display text-3xl">🧺 What you need</h2><ReadButton box={needBox} /></div>
               <p className="text-grape/60 font-semibold text-sm mt-1">Tap each one when you have it!</p>
               <ul className="mt-5 space-y-2.5">
                 {e.materials!.map((m, i) => (
@@ -132,11 +134,11 @@ export const ExperimentPage: React.FC<{ slug: string }> = ({ slug }) => {
                   </li>
                 ))}
               </ul>
-              {e.safety && <div className="mt-6 rounded-2xl bg-peach/25 p-4 text-sm font-semibold"><span className="font-display">⚠️ Safety first: </span>{e.safety}</div>}
+              {e.safety && <div className="mt-6 rounded-2xl bg-peach/25 p-4 text-sm font-semibold"><span className="font-display">⚠️ Safety first: </span><span data-read>{e.safety}</span></div>}
             </section>
             <section>
-              <h2 className="h-pop text-4xl">Let&apos;s do it!</h2>
-              <ol className="mt-6 space-y-4">
+              <div className="flex items-center gap-4"><h2 className="h-pop text-4xl">Let&apos;s do it!</h2><ReadButton box={stepBox} /></div>
+              <ol ref={stepBox} className="mt-6 space-y-4">
                 {e.steps!.map((s, i) => {
                   const on = done.includes(i);
                   return (
